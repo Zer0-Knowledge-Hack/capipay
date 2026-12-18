@@ -1,0 +1,12 @@
+title = "CapiPay secret detection"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "stellar-secret-seed"
+description = "Stellar secret seed"
+# Word boundaries match real seeds (standalone, after `=`, quotes or spaces)
+# and skip 56-character runs inside base64 XDR.
+regex = '''\bS[A-Z2-7]{55}\b'''
+keywords = ["S"]
