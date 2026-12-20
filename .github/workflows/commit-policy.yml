@@ -1,6 +1,6 @@
 name: Commit policy
 
-# Every commit subject is a Conventional Commit; no Co-Authored-By or AI attribution in any commit.
+# Every commit subject is a Conventional Commit; no AI Co-Authored-By trailer or AI attribution in any commit.
 # Rules: CONTRIBUTING.md ("Commits") and AGENTS.md. Logic: scripts/verify-commit-policy.sh.
 
 on:

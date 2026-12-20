@@ -31,7 +31,9 @@ check pass "a revert" 'Revert "feat(api): add stores"'
 check fail "a subject that is not a Conventional Commit" "add stores"
 check fail "an unknown type" "feature: add stores"
 check fail "an AI Co-Authored-By trailer" $'feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>'
-check fail "any Co-Authored-By trailer" $'feat: x\n\nCo-authored-by: Someone <someone@example.com>'
+check pass "a human Co-Authored-By trailer, as GitHub adds on squash" $'feat: x\n\nCo-authored-by: Someone <someone@example.com>'
+check fail "a Copilot Co-Authored-By trailer" $'feat: x\n\nCo-authored-by: Copilot <175728472+Copilot@users.noreply.github.com>'
+check fail "an AI Co-Authored-By trailer in any case" $'feat: x\n\nco-authored-by: Cursor Agent <cursoragent@cursor.com>'
 check fail "a Generated with line" $'feat: x\n\nGenerated with Codex'
 check fail "an unknown base commit" "feat: x" "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
 check pass "an all-zero base falls back to the last commit" "feat: x" "0000000000000000000000000000000000000000"

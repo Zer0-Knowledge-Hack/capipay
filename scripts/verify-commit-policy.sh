@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Commit policy (CONTRIBUTING.md, "Commits"): every subject is a Conventional Commit, and no
-# commit carries a Co-Authored-By trailer or an AI attribution line.
+# commit carries an AI Co-Authored-By trailer or an AI attribution line.
 # Usage: verify-commit-policy.sh [BASE_SHA] [HEAD_SHA]. Tests: scripts/tests/verify-commit-policy.test.sh
 set -euo pipefail
 
@@ -24,7 +24,9 @@ echo "Verifying commit messages in range: $RANGE"
 
 TYPES="feat|fix|docs|chore|ci|test|spike|build|refactor|perf|revert"
 SUBJECT_RE="^(($TYPES)(\([a-z0-9._/-]+\))?!?: .+|Revert \".+\")$"
-TRAILER_RE="^co-authored-by:|generated (with|by) .*(claude|anthropic|cursor|antigravity|chatgpt|openai|copilot|gemini|codex|aider|windsurf|devin)"
+# Human co-authors are allowed: GitHub adds them when it squashes a PR with commits by several people.
+AI_RE="(claude|anthropic|cursor|antigravity|chatgpt|openai|copilot|gemini|codex|aider|windsurf|devin)"
+TRAILER_RE="^co-authored-by:.*$AI_RE|generated (with|by) .*$AI_RE"
 
 failed=0
 for sha in $COMMITS; do
@@ -34,7 +36,7 @@ for sha in $COMMITS; do
     failed=1
   fi
   if git log -1 --format=%B "$sha" | grep -Eiq "$TRAILER_RE"; then
-    echo "ERROR: $sha has a Co-Authored-By trailer or AI attribution:"
+    echo "ERROR: $sha has an AI Co-Authored-By trailer or AI attribution:"
     git log -1 --format=%B "$sha" | grep -Ei "$TRAILER_RE"
     failed=1
   fi
@@ -42,7 +44,7 @@ done
 
 if [ "$failed" -ne 0 ]; then
   echo ""
-  echo "Policy: Conventional Commits only (types: ${TYPES//|/, }). No Co-Authored-By or AI attribution."
+  echo "Policy: Conventional Commits only (types: ${TYPES//|/, }). No AI Co-Authored-By trailers or AI attribution."
   exit 1
 fi
 
