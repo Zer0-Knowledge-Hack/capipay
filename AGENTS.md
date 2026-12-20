@@ -54,7 +54,7 @@ Run the checks before reporting work as done. If a check cannot run (no Docker, 
 1. **Language:** English only for code, comments, identifiers, docs, commit messages and PR descriptions. Spanish (neutral LATAM, *tú*) and Brazilian Portuguese appear only in locale files and in quoted brand examples in `docs/brand/`.
 2. **Git provenance:**
    - Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `docs: ...`, `chore: ...`).
-   - **Never add `Co-Authored-By` or AI attribution trailers** (Claude, Cursor, ChatGPT, Copilot, Gemini, Antigravity…) to commits or PR descriptions. CI rejects them in commit messages, together with subjects that are not Conventional Commits.
+   - **Never add AI `Co-Authored-By` or AI attribution trailers** (Claude, Cursor, ChatGPT, Copilot, Gemini, Antigravity…) to commits or PR descriptions. Human co-authors are fine. CI rejects them in commit messages, together with subjects that are not Conventional Commits.
    - Do not commit, push or open PRs unless the person you work with asks for it.
 3. **PR policy:**
    - Every change enters `main` through a PR, using `.github/pull_request_template.md` with the evidence section filled in.

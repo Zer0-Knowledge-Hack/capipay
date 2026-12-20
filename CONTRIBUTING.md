@@ -22,7 +22,7 @@ A pull request that skips step 1 may be closed without review, even if the code 
 | CapiPay is a payment gateway, not a wallet or an exchange. Custody is pass-through: funds are held only while an exception is resolved. Never claim it is "non-custodial" or that nobody is "responsible" | Legal wording must stay accurate. See the [product definition](docs/product-definition.md#3-core-decisions) |
 | Product decisions (pricing, fees, exception rules, limits) belong to the founder and are decided in issues, not in pull requests | Many rules are still marked **Proposed**. Do not turn a Proposed rule into code as if it were Decided without saying so |
 | Never commit secrets. Only `*.example` env files are tracked | The repository is public |
-| No AI attribution or `Co-Authored-By` trailers in commits or PR descriptions | Human ownership and clean git provenance. CI checks commit messages; PR descriptions follow the same rule |
+| No AI attribution or AI `Co-Authored-By` trailers in commits or PR descriptions. Human co-authors are fine | Human ownership and clean git provenance. CI checks commit messages; PR descriptions follow the same rule |
 | Testnet only until mainnet is approved. Never fabricate check results or transaction hashes | Evidence must be real |
 | No funding-application or grant material in the repository | The project stands on its own |
 
@@ -72,7 +72,7 @@ Examples: `feat/12-payment-watcher`, `docs/3-contributing`, `chore/20-ci`.
 - The types are the branch types, plus `build`, `refactor`, `perf` and `revert` when they apply.
 - Each commit is one coherent unit, with its tests and docs alongside the behavior.
 - Do not mix unrelated changes, formatting sweeps or dependency bumps into a feature commit.
-- Never add a `Co-Authored-By` trailer or AI attribution (Claude, Cursor, ChatGPT, Copilot, Gemini, Codex…). The `Commit policy` check rejects them, and any subject that is not a Conventional Commit.
+- Never add an AI `Co-Authored-By` trailer or AI attribution (Claude, Cursor, ChatGPT, Copilot, Gemini, Codex…). The `Commit policy` check rejects them, and any subject that is not a Conventional Commit. Human `Co-Authored-By` trailers are allowed: GitHub adds them when it squashes a PR with commits by several people.
 
 ## Working on code
 
@@ -161,7 +161,7 @@ The `Issue gate` check reads the `- [ ]` checkboxes under **Acceptance criteria*
 | Workflow | Runs | Checks |
 | --- | --- | --- |
 | `CI` | Every PR, push to `main` and merge queue run | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`. `landing`: typecheck and build of `apps/landing` |
-| `Commit policy` | Every PR, push to `main` and merge queue run | `verify`: Conventional Commit subjects, no `Co-Authored-By` or AI attribution. `policy-tests`: tests of the policy script and the issue gate |
+| `Commit policy` | Every PR, push to `main` and merge queue run | `verify`: Conventional Commit subjects, no AI `Co-Authored-By` trailers or AI attribution. `policy-tests`: tests of the policy script and the issue gate |
 | `Secrets` | Every PR, push to `main` and merge queue run | Gitleaks 8.30.1 with the Stellar seed rule |
 | `Issue gate` | Every PR to `main` | `issue-gate`: `Closes #N` needs every acceptance criterion of #N ticked; code changes need an issue reference |
 | `Deploy landing` | Pushes to `main` that touch `apps/landing` or the workflow, and manual runs | Typecheck, build and deploy to Cloudflare Pages |
