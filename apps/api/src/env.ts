@@ -51,9 +51,13 @@ export function parseEnv(bindings: Bindings): Config {
   const receivingAccount = bindings.RECEIVING_ACCOUNT ?? "";
   if (!isValidAccountId(receivingAccount)) throw new Error("RECEIVING_ACCOUNT must be a valid Stellar account ID");
   const token = bindings.ADMIN_TOKEN;
+  const adminToken = token !== undefined && token.length >= MIN_ADMIN_TOKEN_LENGTH ? token : null;
+  if (adminToken === null) {
+    console.warn(`ADMIN_TOKEN is missing or shorter than ${MIN_ADMIN_TOKEN_LENGTH} characters: admin requests will be rejected`);
+  }
   return {
     databaseUrl: url.data,
-    adminToken: token !== undefined && token.length >= MIN_ADMIN_TOKEN_LENGTH ? token : null,
+    adminToken,
     receivingAccount,
     openLinkLimiter: limiter(bindings.OPEN_LINK_LIMITER, "OPEN_LINK_LIMITER"),
     openIpLimiter: limiter(bindings.OPEN_IP_LIMITER, "OPEN_IP_LIMITER"),

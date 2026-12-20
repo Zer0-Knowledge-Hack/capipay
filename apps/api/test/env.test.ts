@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { parseEnv } from "../src/env";
 import { fakeLimiter, RECEIVING } from "./fakes";
 
@@ -58,5 +58,30 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...base, DATABASE_URL: DB, CHECKOUT_LIMITER: undefined })).toThrow(/CHECKOUT_LIMITER/);
     expect(() => parseEnv({ ...base, DATABASE_URL: DB, OPEN_IP_LIMITER: undefined })).toThrow(/OPEN_IP_LIMITER/);
     expect(() => parseEnv({ ...base, DATABASE_URL: DB, LINK_SESSION_LIMITER: undefined })).toThrow(/LINK_SESSION_LIMITER/);
+  });
+
+  describe("admin token warning", () => {
+    let warn: ReturnType<typeof spyOn>;
+    beforeEach(() => {
+      warn = spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => warn.mockRestore());
+
+    test("warns once when the token is missing", () => {
+      parseEnv({ ...base, DATABASE_URL: DB });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain("ADMIN_TOKEN");
+    });
+
+    test("warns when the token is too short, without printing it", () => {
+      parseEnv({ ...base, DATABASE_URL: DB, ADMIN_TOKEN: "short-secret" });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).not.toContain("short-secret");
+    });
+
+    test("stays quiet with a valid token", () => {
+      parseEnv({ ...base, DATABASE_URL: DB, ADMIN_TOKEN: TOKEN });
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 });

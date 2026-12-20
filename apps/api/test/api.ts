@@ -32,7 +32,7 @@ export function useApi(limits: { openLink?: number; checkout?: number; openIp?: 
     const init: RequestInit = { method, headers: all };
     if (body !== undefined) init.body = JSON.stringify(body);
     const res = await app().request(path, init);
-    return { status: res.status, body: (await res.json()) as Json };
+    return { status: res.status, headers: res.headers, body: (await res.json()) as Json };
   }
 
   async function newAccount(name = "Cafe Lima") {
