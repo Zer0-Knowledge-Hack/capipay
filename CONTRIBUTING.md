@@ -160,16 +160,16 @@ The `Issue gate` check reads the `- [ ]` checkboxes under **Acceptance criteria*
 
 | Workflow | Runs | Checks |
 | --- | --- | --- |
-| `CI` | Every PR and push to `main` | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`. `landing`: typecheck and build of `apps/landing` |
-| `Commit policy` | Every PR and push to `main` | `verify`: Conventional Commit subjects, no `Co-Authored-By` or AI attribution. `policy-tests`: tests of the policy script and the issue gate |
-| `Secrets` | Every PR and push to `main` | Gitleaks 8.30.1 with the Stellar seed rule |
+| `CI` | Every PR, push to `main` and merge queue run | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`. `landing`: typecheck and build of `apps/landing` |
+| `Commit policy` | Every PR, push to `main` and merge queue run | `verify`: Conventional Commit subjects, no `Co-Authored-By` or AI attribution. `policy-tests`: tests of the policy script and the issue gate |
+| `Secrets` | Every PR, push to `main` and merge queue run | Gitleaks 8.30.1 with the Stellar seed rule |
 | `Issue gate` | Every PR to `main` | `issue-gate`: `Closes #N` needs every acceptance criterion of #N ticked; code changes need an issue reference |
 | `Deploy landing` | Pushes to `main` that touch `apps/landing` or the workflow, and manual runs | Typecheck, build and deploy to Cloudflare Pages |
 
 ### Required `main` protection (repository admin)
 
 - Pull requests required, with at least one approval from someone other than the author.
-- Required checks (by job name): `check`, `landing`, `scan`, `verify`, `policy-tests` and `issue-gate`.
+- Required checks (by job name): `check`, `landing`, `scan`, `verify`, `policy-tests` and `issue-gate`. Every required workflow has a `merge_group` trigger; a required check without one never reports in the queue and blocks every merge.
 - Squash as the only merge method, through a required merge queue instead of requiring branches to be up to date.
 - Stale approvals dismissed on new commits, the most recent push approved by someone other than its author, conversations resolved before merge.
 - Automatically delete head branches after merge, so GitHub retargets chained PRs.
