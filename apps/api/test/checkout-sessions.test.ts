@@ -152,14 +152,17 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
       const repo = createSessionRepository(db.sql());
       const first = await newSession(account.id, { memo: 987654321n });
       await repo.createSession(first);
-      const error = await repo.createSession(await newSession(account.id, { memo: 987654321n })).catch((e) => e);
+      const second = await newSession(account.id, { memo: 987654321n });
+      const error = await repo.createSession(second).catch((e) => e);
       expect(error).toBeInstanceOf(SessionConflict);
       expect((error as SessionConflict).kind).toBe("memo");
       const [rows] = await db.sql()`select count(*)::int as n from checkout_sessions where memo = 987654321`;
       expect(rows?.n).toBe(1);
       const [events] = await db.sql()`select count(*)::int as n from session_events where session_id = ${first.id}`;
       expect(events?.n).toBe(1);
-      expect(events?.n).toBe(0);
+      // The losing insert rolled back with its first event.
+      const [lost] = await db.sql()`select count(*)::int as n from session_events where session_id = ${second.id}`;
+      expect(lost?.n).toBe(0);
     });
 
     test("a taken idempotency key raises SessionConflict(idempotency_key)", async () => {
