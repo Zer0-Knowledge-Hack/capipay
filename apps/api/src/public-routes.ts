@@ -1,0 +1,106 @@
+import {
+  assertTransition,
+  buildPayUri,
+  formatUsdc,
+  isExpiredAt,
+  TESTNET_NETWORK_PASSPHRASE,
+  type UsdcAsset,
+} from "@capipay/domain";
+import type { Context, Hono } from "hono";
+import { ApiError, type AppEnv } from "./app";
+import type { RateLimiter } from "./env";
+import type { PaymentLinkRepository } from "./link-repository";
+import type { CheckoutSession, SessionRepository } from "./session-repository";
+import { insertSession } from "./sessions";
+
+/** Circle's USDC on Stellar testnet. The receiving account only trusts this issuer. */
+export const TESTNET_USDC: UsdcAsset = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
+
+export interface PublicRouteDeps {
+  links: PaymentLinkRepository;
+  sessions: SessionRepository;
+  receivingAccount: string;
+  openLinkLimiter: RateLimiter;
+  checkoutLimiter: RateLimiter;
+  now?: () => Date;
+}
+
+const clientIp = (c: Context) => c.req.header("cf-connecting-ip") ?? "unknown";
+
+async function enforce(limiter: RateLimiter, key: string): Promise<void> {
+  if (!(await limiter.limit({ key })).success) {
+    throw new ApiError(429, "rate_limited", "Too many requests, try again in a minute");
+  }
+}
+
+export function mountPublicRoutes(app: Hono<AppEnv>, deps: PublicRouteDeps): void {
+  const { links, sessions, receivingAccount } = deps;
+  const now = deps.now ?? (() => new Date());
+
+  /** What the buyer sees: status and, while the session can still be paid, how to pay what is due. */
+  function publicJson(session: CheckoutSession) {
+    const due = session.amount - session.paidTotal;
+    const payable =
+      (session.status === "pending" || session.status === "partially_paid") && !isExpiredAt(session.expiresAt, now()) && due > 0n;
+    return {
+      id: session.id,
+      status: session.status,
+      amount: formatUsdc(session.amount),
+      paid_total: formatUsdc(session.paidTotal),
+      currency: "USDC",
+      expires_at: session.expiresAt.toISOString(),
+      instructions: payable
+        ? {
+            network: "testnet",
+            destination: receivingAccount,
+            amount: formatUsdc(due),
+            asset_code: TESTNET_USDC.code,
+            asset_issuer: TESTNET_USDC.issuer,
+            memo: session.memo.toString(),
+            memo_type: "MEMO_ID",
+            sep7_uri: buildPayUri({
+              destination: receivingAccount,
+              amount: due,
+              asset: TESTNET_USDC,
+              memo: session.memo,
+              networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
+            }),
+          }
+        : null,
+    };
+  }
+
+  /** Serving the instructions makes a `created` session `pending`, unless it has already expired. */
+  async function markPending(session: CheckoutSession): Promise<CheckoutSession> {
+    if (session.status !== "created" || isExpiredAt(session.expiresAt, now())) return session;
+    assertTransition("created", "pending");
+    return (await sessions.transition(session.id, "created", "pending")) ?? (await sessions.findSession(session.id)) ?? session;
+  }
+
+  app.post("/v1/public/payment_links/:id/sessions", async (c) => {
+    const linkId = c.req.param("id");
+    await enforce(deps.openLinkLimiter, `${clientIp(c)}:${linkId}`);
+    const link = await links.findPaymentLink(linkId);
+    if (!link) throw new ApiError(404, "not_found", "Payment link not found");
+    if (!link.active) throw new ApiError(410, "link_inactive", "This payment link is no longer active");
+    const session = await insertSession(
+      { sessions, now },
+      {
+        accountId: link.accountId,
+        storeId: link.storeId,
+        paymentLinkId: link.id,
+        amount: link.amount,
+        ttlSeconds: link.sessionTtlSeconds,
+        idempotency: null,
+      },
+    );
+    return c.json(publicJson(await markPending(session)), 201);
+  });
+
+  app.get("/v1/public/checkout_sessions/:id", async (c) => {
+    await enforce(deps.checkoutLimiter, clientIp(c));
+    const session = await sessions.findSession(c.req.param("id"));
+    if (!session) throw new ApiError(404, "not_found", "Checkout session not found");
+    return c.json(publicJson(await markPending(session)));
+  });
+}

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import worker from "../src/index";
 import { hasDatabase } from "./db";
+import { fakeLimiter, RECEIVING } from "./fakes";
 
 function context() {
   const pending: Promise<unknown>[] = [];
@@ -26,7 +27,12 @@ test("answers a JSON 500 when the database URL is missing", async () => {
 describe.skipIf(!hasDatabase)("with a database", () => {
   test("serves a request and closes its database client afterwards", async () => {
     const { ctx, settled } = context();
-    const env = { DATABASE_URL: process.env.TEST_DATABASE_URL! };
+    const env = {
+      DATABASE_URL: process.env.TEST_DATABASE_URL!,
+      RECEIVING_ACCOUNT: RECEIVING,
+      OPEN_LINK_LIMITER: fakeLimiter(),
+      CHECKOUT_LIMITER: fakeLimiter(),
+    };
     const res = await worker.fetch(new Request("http://api.test/v1/account"), env, ctx);
     expect(res.status).toBe(401);
     await settled();
