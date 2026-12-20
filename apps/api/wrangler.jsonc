@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "capipay-api",
+  "main": "src/index.ts",
+  // Node.js compatibility, which postgres.js needs, is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true }
+  // Deployed only: add the Hyperdrive binding once the Neon database exists, e.g.
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive id>" }]
+  // Secrets (never in this file): wrangler secret put ADMIN_TOKEN
+}

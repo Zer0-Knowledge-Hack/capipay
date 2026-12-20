@@ -33,6 +33,7 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 | Path | What it is |
 |---|---|
 | [`packages/domain`](packages/domain) | Backend domain: money, memos, the session state machine and payment reconciliation. Pure TypeScript, no framework or SDK imports |
+| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, payout address and stores so far |
 | [`apps/landing`](apps/landing) | Marketing landing (static MVP, not functional) in English, Spanish and Brazilian Portuguese |
 | [`docs/product-definition.md`](docs/product-definition.md) | Product definition: flows, exception rules, pricing, architecture, sprint plan |
 | [`docs/brand/`](docs/brand) | Brand guide, design tokens, logo files and boards |
@@ -64,6 +65,25 @@ The API integration tests need Postgres. Without `TEST_DATABASE_URL` they are sk
 docker compose -f apps/api/compose.yaml up -d --wait
 TEST_DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay bun run test
 ```
+
+## Run the API locally
+
+```bash
+docker compose -f apps/api/compose.yaml up -d --wait
+cd apps/api
+cp .dev.vars.example .dev.vars   # then set ADMIN_TOKEN (openssl rand -hex 32)
+DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay bun run migrate
+bun run dev                       # wrangler dev on http://localhost:8787
+```
+
+Create a testnet merchant account, which returns its API key once:
+
+```bash
+curl -X POST localhost:8787/v1/accounts \
+  -H "authorization: Bearer $ADMIN_TOKEN" -d '{"name":"My shop"}'
+```
+
+Every env var is documented in [`apps/api/.dev.vars.example`](apps/api/.dev.vars.example).
 
 ## Planned stack
 

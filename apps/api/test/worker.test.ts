@@ -1,0 +1,34 @@
+import { describe, expect, test } from "bun:test";
+import worker from "../src/index";
+import { hasDatabase } from "./db";
+
+function context() {
+  const pending: Promise<unknown>[] = [];
+  return {
+    ctx: { waitUntil: (p: Promise<unknown>) => void pending.push(p), passThroughOnException: () => {}, props: {} },
+    settled: () => Promise.all(pending),
+  };
+}
+
+test("answers a JSON 500 when the database URL is missing", async () => {
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const { ctx } = context();
+    const res = await worker.fetch(new Request("http://api.test/health"), {}, ctx);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: { code: "internal_error", message: "Something went wrong" } });
+  } finally {
+    console.error = original;
+  }
+});
+
+describe.skipIf(!hasDatabase)("with a database", () => {
+  test("serves a request and closes its database client afterwards", async () => {
+    const { ctx, settled } = context();
+    const env = { DATABASE_URL: process.env.TEST_DATABASE_URL! };
+    const res = await worker.fetch(new Request("http://api.test/v1/account"), env, ctx);
+    expect(res.status).toBe(401);
+    await settled();
+  });
+});
