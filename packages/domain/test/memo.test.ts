@@ -22,6 +22,10 @@ describe("generateMemoId", () => {
   });
 });
 
+test("generateMemoId rejects a source that does not return 8 bytes", () => {
+  expect(() => generateMemoId(fixed(0xff, 0xff))).toThrow();
+});
+
 test("isValidMemoId accepts 1 to 2^63 - 1", () => {
   expect(isValidMemoId(1n)).toBe(true);
   expect(isValidMemoId(MAX_MEMO_ID)).toBe(true);

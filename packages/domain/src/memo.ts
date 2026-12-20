@@ -15,6 +15,7 @@ export function isValidMemoId(memo: bigint): boolean {
 export function generateMemoId(randomBytes: RandomBytes): bigint {
   for (;;) {
     const bytes = randomBytes(8);
+    if (bytes.length !== 8) throw new Error(`randomBytes returned ${bytes.length} bytes, expected 8`);
     let value = 0n;
     for (const byte of bytes) value = (value << 8n) | BigInt(byte);
     value &= MAX_MEMO_ID;
