@@ -1,0 +1,15 @@
+export type DomainErrorCode =
+  | "invalid_amount"
+  | "invalid_session_ttl"
+  | "invalid_transition";
+
+/** A rule of the domain was broken. Adapters map `code` to their own errors (e.g. HTTP 422). */
+export class DomainError extends Error {
+  constructor(
+    readonly code: DomainErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "DomainError";
+  }
+}

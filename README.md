@@ -32,6 +32,7 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 
 | Path | What it is |
 |---|---|
+| [`packages/domain`](packages/domain) | Backend domain: money, memos, the session state machine and payment reconciliation. Pure TypeScript, no framework or SDK imports |
 | [`apps/landing`](apps/landing) | Marketing landing (static MVP, not functional) in English, Spanish and Brazilian Portuguese |
 | [`docs/product-definition.md`](docs/product-definition.md) | Product definition: flows, exception rules, pricing, architecture, sprint plan |
 | [`docs/brand/`](docs/brand) | Brand guide, design tokens, logo files and boards |
@@ -45,6 +46,16 @@ cd apps/landing
 bun install
 bun run dev      # http://localhost:5173
 bun run build    # production build in apps/landing/dist
+```
+
+## Run the backend checks
+
+The backend lives in a Bun workspace at the repository root (the landing keeps its own lockfile).
+
+```bash
+bun install
+bun run typecheck
+bun run test
 ```
 
 ## Planned stack
