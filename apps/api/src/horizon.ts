@@ -1,0 +1,134 @@
+import { parseUsdc, type IncomingMemo, type IncomingPayment, type PaymentSource } from "@capipay/domain";
+import { z } from "zod";
+
+/** Horizon answered with an error status. `retryAfterSeconds` comes from its Retry-After header, if any. */
+export class HorizonError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfterSeconds: number | null,
+  ) {
+    super(`Horizon answered ${status}`);
+    this.name = "HorizonError";
+  }
+}
+
+const ledgers = z.object({
+  _embedded: z.object({ records: z.array(z.object({ paging_token: z.string(), closed_at: z.string() })).min(1) }),
+});
+
+const record = z.object({
+  id: z.string(),
+  paging_token: z.string(),
+  type: z.string(),
+  created_at: z.string(),
+  transaction_hash: z.string(),
+  transaction_successful: z.boolean(),
+  // payment and path payments
+  to: z.string().optional(),
+  amount: z.string().optional(),
+  asset_type: z.string().optional(),
+  asset_code: z.string().optional(),
+  asset_issuer: z.string().optional(),
+  // create_account
+  account: z.string().optional(),
+  starting_balance: z.string().optional(),
+  // account_merge
+  into: z.string().optional(),
+  transaction: z.object({ memo_type: z.string(), memo: z.string().optional() }),
+});
+
+const payments = z.object({ _embedded: z.object({ records: z.array(record) }) });
+
+const effects = z.object({
+  _embedded: z.object({
+    records: z.array(z.object({ type: z.string(), account: z.string().optional(), amount: z.string().optional() })),
+  }),
+});
+
+type HorizonRecord = z.infer<typeof record>;
+
+const PAYMENT_TYPES = new Set(["payment", "path_payment_strict_receive", "path_payment_strict_send"]);
+
+function memoOf(tx: HorizonRecord["transaction"]): IncomingMemo | null {
+  const { memo_type: type, memo } = tx;
+  if (type === "none" || memo === undefined) return null;
+  if (type === "id") return { type: "id", value: BigInt(memo) };
+  if (type === "text" || type === "hash" || type === "return") return { type, value: memo };
+  return null;
+}
+
+export interface HorizonOptions {
+  horizonUrl: string;
+  /** The receiving account: only operations into it are returned. */
+  account: string;
+  fetch?: (url: string, init?: RequestInit) => Promise<Response>;
+}
+
+/** Reads payments into the receiving account from Horizon, oldest first. */
+export function createHorizonSource(options: HorizonOptions): PaymentSource {
+  const base = options.horizonUrl.replace(/\/$/, "");
+  const doFetch = options.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
+
+  async function get<T extends z.ZodType>(path: string, schema: T): Promise<z.infer<T>> {
+    const res = await doFetch(`${base}${path}`, { headers: { accept: "application/hal+json" } });
+    if (!res.ok) {
+      const retryAfter = Number(res.headers.get("retry-after"));
+      throw new HorizonError(res.status, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null);
+    }
+    return schema.parse(await res.json());
+  }
+
+  /** An account merge record has no amount; the credit to the account is in its effects. */
+  async function mergedAmount(operationId: string): Promise<bigint> {
+    const page = await get(`/operations/${operationId}/effects?limit=50`, effects);
+    const credit = page._embedded.records.find((e) => e.type === "account_credited" && e.account === options.account);
+    if (!credit?.amount) throw new Error(`account_merge ${operationId} has no credit to the receiving account`);
+    return parseUsdc(credit.amount);
+  }
+
+  async function toIncoming(r: HorizonRecord): Promise<IncomingPayment | null> {
+    const common = {
+      operationId: r.id,
+      transactionHash: r.transaction_hash,
+      successful: r.transaction_successful,
+      memo: memoOf(r.transaction),
+      ledgerClosedAt: new Date(r.created_at),
+    };
+    if (PAYMENT_TYPES.has(r.type) && r.to === options.account && r.amount !== undefined) {
+      const asset =
+        r.asset_type === "native" || r.asset_code === undefined || r.asset_issuer === undefined
+          ? ({ type: "native" } as const)
+          : ({ type: "credit", code: r.asset_code, issuer: r.asset_issuer } as const);
+      return { ...common, asset, amount: parseUsdc(r.amount) };
+    }
+    if (r.type === "create_account" && r.account === options.account && r.starting_balance !== undefined) {
+      return { ...common, asset: { type: "native" }, amount: parseUsdc(r.starting_balance) };
+    }
+    if (r.type === "account_merge" && r.into === options.account) {
+      return { ...common, asset: { type: "native" }, amount: await mergedAmount(r.id) };
+    }
+    // Outgoing operations and Soroban transfers (out of scope in week 1).
+    return null;
+  }
+
+  return {
+    async fetchPayments(cursor, limit) {
+      // The newest ledger is read first: once the page below is not full, every payment up to it has been seen.
+      const ledger = (await get("/ledgers?order=desc&limit=1", ledgers))._embedded.records[0]!;
+      const start = cursor ?? ledger.paging_token;
+      const query = `cursor=${encodeURIComponent(start)}&order=asc&limit=${limit}&join=transactions`;
+      const records = (await get(`/accounts/${options.account}/payments?${query}`, payments))._embedded.records;
+      const incoming: IncomingPayment[] = [];
+      for (const r of records) {
+        const payment = await toIncoming(r);
+        if (payment) incoming.push(payment);
+      }
+      const last = records.at(-1);
+      return {
+        payments: incoming,
+        nextCursor: last?.paging_token ?? start,
+        watermark: new Date(last && records.length >= limit ? last.created_at : ledger.closed_at),
+      };
+    },
+  };
+}
