@@ -1,5 +1,5 @@
 import { parsePaymentAmount, validateSessionTtl } from "@capipay/domain";
-import type { Hono, MiddlewareHandler } from "hono";
+import type { Context, Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { ApiError, readJson, type AppEnv } from "./app";
 import { sha256Hex } from "./auth";
@@ -25,6 +25,17 @@ const createBody = z.object({
   store_id: z.string().nullable().optional(),
   session_ttl_seconds: z.number().optional(),
 });
+
+/**
+ * A retry that returns the session an earlier request with the same `Idempotency-Key` created is
+ * marked `Idempotent-Replayed: true`. The response that created the session never has this header.
+ */
+const REPLAYED_HEADER = "Idempotent-Replayed";
+
+function replayed(c: Context, session: CheckoutSession) {
+  c.header(REPLAYED_HEADER, "true");
+  return c.json(sessionJson(session), 201);
+}
 
 const notFound = () => new ApiError(404, "not_found", "Checkout session not found");
 
@@ -60,7 +71,7 @@ export function mountSessionRoutes(app: Hono<AppEnv>, deps: SessionRouteDeps): v
 
     if (key !== undefined) {
       const previous = await replay(accountId, key, fingerprint);
-      if (previous) return c.json(sessionJson(previous), 201);
+      if (previous) return replayed(c, previous);
     }
     if (storeId !== null && !(await links.storeBelongsTo(accountId, storeId))) {
       throw new ApiError(422, "invalid_store", "The store does not exist on this account");
@@ -78,7 +89,7 @@ export function mountSessionRoutes(app: Hono<AppEnv>, deps: SessionRouteDeps): v
       // A concurrent request with the same key won the insert: answer with its session.
       if (key !== undefined && error instanceof SessionConflict && error.kind === "idempotency_key") {
         const winner = await replay(accountId, key, fingerprint);
-        if (winner) return c.json(sessionJson(winner), 201);
+        if (winner) return replayed(c, winner);
       }
       throw error;
     }

@@ -1,13 +1,17 @@
 import { parseUsdc, type IncomingMemo, type IncomingPayment, type PaymentSource } from "@capipay/domain";
 import { z } from "zod";
 
-/** Horizon answered with an error status. `retryAfterSeconds` comes from its Retry-After header, if any. */
+/**
+ * Horizon answered with an error status, or with a body that is not the expected shape (then `detail` says
+ * where). `retryAfterSeconds` comes from its Retry-After header, if any.
+ */
 export class HorizonError extends Error {
   constructor(
     readonly status: number,
     readonly retryAfterSeconds: number | null,
+    detail?: string,
   ) {
-    super(`Horizon answered ${status}`);
+    super(detail === undefined ? `Horizon answered ${status}` : `Horizon answered ${status}: ${detail}`);
     this.name = "HorizonError";
   }
 }
@@ -75,7 +79,18 @@ export function createHorizonSource(options: HorizonOptions): PaymentSource {
       const retryAfter = Number(res.headers.get("retry-after"));
       throw new HorizonError(res.status, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null);
     }
-    return schema.parse(await res.json());
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new HorizonError(res.status, null, `${path} did not return JSON`);
+    }
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      throw new HorizonError(res.status, null, `unexpected response from ${path} at ${issue?.path.join(".") || "(root)"}: ${issue?.message}`);
+    }
+    return parsed.data;
   }
 
   /** An account merge record has no amount; the credit to the account is in its effects. */

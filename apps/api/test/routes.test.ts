@@ -72,6 +72,15 @@ describe.skipIf(!hasDatabase)("accounts and stores API", () => {
       expect((await call("GET", "/v1/account")).status).toBe(401);
       expect((await call("GET", "/v1/account", ADMIN)).status).toBe(401);
     });
+
+    test("rejects a revoked API key", async () => {
+      const { account, api_key } = await newAccount();
+      expect((await call("GET", "/v1/account", api_key)).status).toBe(200);
+      await db.sql()`update api_keys set revoked_at = now() where account_id = ${account.id}`;
+      const res = await call("GET", "/v1/account", api_key);
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe("unauthorized");
+    });
   });
 
   describe("PUT /v1/account/payout_address", () => {
