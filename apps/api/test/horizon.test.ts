@@ -99,8 +99,8 @@ describe("Horizon payment source", () => {
     const page = await source.fetchPayments("0", 200);
     expect(page.payments.map((p) => p.operationId)).toEqual(["1", "2"]);
     expect(page.nextCursor).toBe("4");
-    expect(page.nextCursor).toBe("4");
     expect(page.rawCount).toBe(4);
+  });
 
   test("reads create_account as native XLM into the account", async () => {
     const { source } = fakeHorizon([
