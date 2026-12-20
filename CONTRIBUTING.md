@@ -153,7 +153,8 @@ The description is pre-filled from [`.github/pull_request_template.md`](.github/
 
 | Workflow | Runs | Checks |
 | --- | --- | --- |
-| `CI` | Every PR and push to `main` | Commit policy (no AI attribution), `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test` |
+| `CI` | Every PR and push to `main` | `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test` |
+| `Commit policy` | Every PR and push to `main` | No `Co-Authored-By` or AI attribution in commit messages; unit tests of the issue gate |
 | `Secrets` | Every PR and push to `main` | Gitleaks 8.30.1 with the Stellar seed rule |
 | `Issue gate` | Every PR to `main` | `Closes #N` needs every acceptance criterion of #N ticked; code changes need an issue reference |
 | `Deploy landing` | Pushes to `main` that touch `apps/landing` | Typecheck, build and deploy to Cloudflare Pages |
@@ -161,7 +162,7 @@ The description is pre-filled from [`.github/pull_request_template.md`](.github/
 ### Required `main` protection (repository admin)
 
 - Pull requests required, with at least one approval from someone other than the author.
-- Required checks: `CI / check`, `Secrets / scan` and `Issue gate / issue-gate`.
+- Required checks: `CI / check`, `Secrets / scan`, `Commit policy / verify` and `Issue gate / issue-gate`.
 - Squash as the only merge method.
 - Stale approvals dismissed on new commits, conversations resolved before merge.
 - Direct pushes and force pushes to `main` blocked, administrators included.
