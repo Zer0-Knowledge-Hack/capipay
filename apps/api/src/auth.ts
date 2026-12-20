@@ -23,9 +23,11 @@ async function sha256(text: string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 }
 
-export async function hashApiKey(key: string): Promise<string> {
-  return Array.from(await sha256(key), (byte) => byte.toString(16).padStart(2, "0")).join("");
+export async function sha256Hex(text: string): Promise<string> {
+  return Array.from(await sha256(text), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+
+export const hashApiKey = sha256Hex;
 
 export function parseBearer(header: string | undefined): string | null {
   const match = /^Bearer (\S+)$/i.exec(header ?? "");
