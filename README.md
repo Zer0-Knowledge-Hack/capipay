@@ -59,6 +59,10 @@ bun run build    # production build in apps/landing/dist
 
 See [section 10 of the product definition](docs/product-definition.md#10-architecture-and-infrastructure) for the reasoning and cost model.
 
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or a pull request. AI agents also follow [AGENTS.md](AGENTS.md).
+
 ## License
 
 [Apache 2.0](LICENSE)
