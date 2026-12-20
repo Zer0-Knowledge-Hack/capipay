@@ -52,7 +52,7 @@ describe("Horizon payment source", () => {
     expect(urls[1]).toBe(
       `${HORIZON}/accounts/${RECEIVING}/payments?cursor=${LEDGER.paging_token}&order=asc&limit=200&join=transactions`,
     );
-    expect(page).toEqual({ payments: [], nextCursor: LEDGER.paging_token, watermark: new Date(LEDGER.closed_at) });
+    expect(page).toEqual({ payments: [], rawCount: 0, nextCursor: LEDGER.paging_token, watermark: new Date(LEDGER.closed_at) });
   });
 
   test("maps an incoming USDC payment with a MEMO_ID", async () => {
@@ -99,6 +99,7 @@ describe("Horizon payment source", () => {
     const page = await source.fetchPayments("0", 200);
     expect(page.payments.map((p) => p.operationId)).toEqual(["1", "2"]);
     expect(page.nextCursor).toBe("4");
+    expect(page.rawCount).toBe(4);
   });
 
   test("reads create_account as native XLM into the account", async () => {

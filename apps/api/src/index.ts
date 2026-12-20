@@ -3,6 +3,8 @@ import postgres from "postgres";
 import { buildApp } from "./composition";
 import { parseEnv, type Bindings } from "./env";
 
+export { PaymentWatcher } from "./watcher";
+
 const internalError = () =>
   Response.json({ error: { code: "internal_error", message: "Something went wrong" } }, { status: 500 });
 
@@ -23,5 +25,12 @@ export default {
     } finally {
       ctx.waitUntil(sql.end());
     }
+  },
+  /** Every minute: make sure the single watcher's alarm loop is running. */
+  async scheduled(_controller: unknown, env: Bindings): Promise<void> {
+    if (!env.PAYMENT_WATCHER) throw new Error("The PAYMENT_WATCHER Durable Object binding is required");
+    const watcher = env.PAYMENT_WATCHER.get(env.PAYMENT_WATCHER.idFromName("testnet"));
+    const res = await watcher.fetch("https://watcher/ensure");
+    if (!res.ok) throw new Error(`The payment watcher answered ${res.status}`);
   },
 };

@@ -141,6 +141,7 @@ export function createHorizonSource(options: HorizonOptions): PaymentSource {
       const last = records.at(-1);
       return {
         payments: incoming,
+        rawCount: records.length,
         nextCursor: last?.paging_token ?? start,
         watermark: new Date(last && records.length >= limit ? last.created_at : ledger.closed_at),
       };

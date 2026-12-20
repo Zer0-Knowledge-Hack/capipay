@@ -26,6 +26,7 @@ describe("parseEnv", () => {
       openIpLimiter,
       linkSessionLimiter,
       checkoutLimiter,
+      horizonUrl: "https://horizon-testnet.stellar.org",
     });
   });
 
@@ -83,5 +84,10 @@ describe("parseEnv", () => {
       parseEnv({ ...base, DATABASE_URL: DB, ADMIN_TOKEN: TOKEN });
       expect(warn).not.toHaveBeenCalled();
     });
+  });
+
+  test("uses HORIZON_URL when set and only over https", () => {
+    expect(parseEnv({ ...base, DATABASE_URL: DB, HORIZON_URL: "https://horizon.example" }).horizonUrl).toBe("https://horizon.example");
+    expect(() => parseEnv({ ...base, DATABASE_URL: DB, HORIZON_URL: "http://horizon.example" })).toThrow(/HORIZON_URL/);
   });
 });

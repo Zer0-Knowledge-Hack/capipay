@@ -23,6 +23,7 @@ export function useApi(limits: { openLink?: number; checkout?: number; openIp?: 
     openIpLimiter,
     linkSessionLimiter,
     checkoutLimiter,
+    horizonUrl: "https://horizon.test",
   };
   const app = () => buildApp(config, db.sql());
 
