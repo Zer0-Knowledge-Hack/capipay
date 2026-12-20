@@ -28,4 +28,13 @@ describe.skipIf(!hasDatabase)("migrate", () => {
     expect(table?.t).toBeNull();
     expect(await sql`select 1 from schema_migrations where name = ${broken.name}`).toHaveLength(0);
   });
+
+  test("concurrent runs serialize: each migration is applied exactly once", async () => {
+    const sql = db.sql();
+    const next = { name: "9000_concurrent.sql", sql: "create table concurrent_probe (id int primary key);" };
+    const runs = await Promise.all([migrate(sql, [next]), migrate(sql, [next]), migrate(sql, [next])]);
+    expect(runs.filter((applied) => applied.length === 1)).toHaveLength(1);
+    expect(runs.filter((applied) => applied.length === 0)).toHaveLength(2);
+    expect(await sql`select 1 from schema_migrations where name = ${next.name}`).toHaveLength(1);
+  });
 });
