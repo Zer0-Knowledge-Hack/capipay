@@ -58,6 +58,16 @@ export function validateSessionTtl(seconds: number | undefined): number {
   return seconds;
 }
 
+/**
+ * The one definition of the expiry boundary, shared by reconciliation and the expiry sweep:
+ * a session is expired from its `expiresAt` instant on. The sweep should pass the close time of
+ * the newest ledger it has processed, not wall-clock time, so a payment the watcher has not read
+ * yet is never treated as late.
+ */
+export function isExpiredAt(expiry: Date, at: Date): boolean {
+  return at.getTime() >= expiry.getTime();
+}
+
 export function expiresAt(createdAt: Date, ttlSeconds: number): Date {
   return new Date(createdAt.getTime() + ttlSeconds * 1000);
 }

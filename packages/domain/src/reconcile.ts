@@ -1,5 +1,5 @@
 import { MIN_PAYMENT_AMOUNT } from "./money";
-import { assertTransition, isOpen, type SessionStatus } from "./session";
+import { assertTransition, isExpiredAt, isOpen, type SessionStatus } from "./session";
 
 export type UsdcAsset = { code: string; issuer: string };
 
@@ -16,7 +16,10 @@ export type IncomingPayment = {
   asset: IncomingAsset;
   amount: bigint;
   memo: IncomingMemo | null;
-  /** When the ledger closed. Decides whether the payment was late, whenever it is processed. */
+  /**
+   * When the ledger closed. Decides whether the payment was late, however much later it is processed,
+   * unless the session was already expired by the sweep: then it can only go through late_payment.
+   */
   ledgerClosedAt: Date;
 };
 
@@ -64,7 +67,7 @@ export function reconcile(input: {
   usdc: UsdcAsset;
 }): Reconciliation {
   const { payment, session, usdc } = input;
-  if (!payment.successful) return { kind: "ignored" };
+  if (!payment.successful || payment.amount <= 0n) return { kind: "ignored" };
   if (!isUsdc(payment.asset, usdc)) return { kind: "unallocated", reason: "wrong_asset" };
   if (!session) {
     return { kind: "unallocated", reason: payment.amount < MIN_PAYMENT_AMOUNT ? "dust" : "unknown_memo" };
@@ -95,7 +98,7 @@ export function reconcile(input: {
   const late =
     status === "expired" ||
     status === "late_payment" ||
-    payment.ledgerClosedAt.getTime() >= session.expiresAt.getTime();
+    isExpiredAt(session.expiresAt, payment.ledgerClosedAt);
   if (late) {
     if (isOpen(status)) move("expired");
     if (status === "expired") move("late_payment");

@@ -6,6 +6,7 @@ import {
   assertTransition,
   canTransition,
   expiresAt,
+  isExpiredAt,
   isOpen,
   validateSessionTtl,
 } from "../src";
@@ -70,6 +71,12 @@ describe("session TTL", () => {
 
   test.each([299, 86_401, 600.5, Number.NaN])("rejects %p", (ttl) => {
     expect(() => validateSessionTtl(ttl)).toThrow(DomainError);
+  });
+
+  test("a session is expired from its expiry instant on", () => {
+    const at = new Date("2026-12-18T10:10:00Z");
+    expect(isExpiredAt(at, new Date("2026-12-18T10:09:59.999Z"))).toBe(false);
+    expect(isExpiredAt(at, at)).toBe(true);
   });
 
   test("expiresAt adds the TTL", () => {

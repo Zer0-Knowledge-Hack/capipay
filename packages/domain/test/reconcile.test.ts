@@ -57,6 +57,10 @@ describe("payments that do not reach a session", () => {
   });
 });
 
+test("a zero amount is ignored", () => {
+  expect(run(payment({ amount: 0n }), session())).toEqual({ kind: "ignored" });
+});
+
 describe("payments on an open session", () => {
   test("the exact amount pays a pending session", () => {
     expect(run(payment(), session())).toEqual({
@@ -128,6 +132,21 @@ describe("payments after the session closed", () => {
   test("a payment that closed before expiry but arrives after the sweep goes through late_payment", () => {
     const d = run(payment({ ledgerClosedAt: BEFORE }), session({ status: "expired" }));
     expect(d).toMatchObject({ kind: "applied", transitions: ["late_payment", "paid"] });
+  });
+
+  test("a payment whose ledger closed exactly at expiry is late", () => {
+    const d = run(payment({ ledgerClosedAt: EXPIRES }), session({ status: "pending" }));
+    expect(d).toMatchObject({ transitions: ["expired", "late_payment", "paid"] });
+  });
+
+  test("a late duplicate on a paid session is still only excess", () => {
+    const d = run(payment({ ledgerClosedAt: AFTER }), session({ status: "paid", paidTotal: parseUsdc("18.00") }));
+    expect(d).toMatchObject({ transitions: [], overpaidAmount: parseUsdc("18.00") });
+  });
+
+  test.each(["refunded", "partially_refunded"] as const)("a payment on a %s session is excess", (status) => {
+    const d = run(payment(), session({ status, paidTotal: parseUsdc("18.00") }));
+    expect(d).toMatchObject({ kind: "applied", transitions: [], overpaidAmount: parseUsdc("18.00") });
   });
 
   test("a short late payment stays in late_payment and later ones add up", () => {
