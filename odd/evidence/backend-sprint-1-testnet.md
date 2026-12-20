@@ -30,3 +30,18 @@ Checked on Horizon right after: both accounts hold 9999.99999 XLM and a `USDC` b
 |---|---|---|---|---|---|
 | 1 | 1 XLM with `MEMO_ID` 1 | `b9f85191a36fd2da0da1f52fb55f0196f9892c962822b8eade873c5f85f22aee` | `payments` row: XLM, 1.0000000, memo `id:1`, `unallocated_reason = wrong_asset`, ledger 2026-12-20 14:25:36, read by the watcher within one 15 s check | Unallocated, `wrong_asset` | Pass |
 | 2 | Nobody pays: session `cs_o5mhupx5dgh3ufqxmic2f64uuu` (4.50 USDC, TTL 600 s, memo `989446844936846797`, `expires_at` 2026-12-20T14:36:12.153Z) | None (no payment sent) | Events: `created` 14:26:12.153, `created → pending` 14:26:12.164, `pending → expired` 14:36:19.421 (7.3 s after `expires_at`, on the first watcher tick past it). Public `GET` returns `status: expired`, `paid_total: 0.00`, `instructions: null` | `expired` within one tick of `expires_at` | Pass |
+| 3 | Exact payment: 4.50 USDC to `cs_n62f2duxk3u445z75mv5xsjocy` (memo `4246150295399290916`) | `c3fc6277b7bc16f2c3e5c5de3628390a112d003ff4cdd57b8e91840a8dd69df6` | Ledger 15:45:01. Events: `created` 15:44:52.569, `created → pending` 15:44:52.617, `pending → paid` 15:45:07.250. `paid_total` 4.50, `overpaid_amount` 0.00 | `paid` | Pass |
+| 4 | Short payment then top-up: 2.00 + 2.50 USDC to `cs_n4774civoqnl5ecschnuei2bie` (memo `8097921516079095418`) | `4e0a4f076c0c6df85385ad963b2536dabec8f990ce8110e61c89d70cdb430a38`, then `d7e9f91ca12cc9e2d398d2238b80cf57278954c607e517a6fd295b4eda2179fc` | Ledgers 15:45:06 and 15:46:11. Events: `created` 15:44:52.723, `created → pending` 15:44:52.739, `pending → partially_paid` 15:45:07.269 (`paid_total` 2.00), `partially_paid → paid` 15:46:15.420. `paid_total` 4.50 | `partially_paid`, then `paid` | Pass |
+| 5 | Overpayment: 5.00 USDC to `cs_rofm435qv7k5mhjqna7prndiny` (memo `1937007173962725109`) | `683ae2a4f831527587b8ba6418b0ab5eb4ab204201d15766b84c4061efa118f1` | Ledger 15:45:11. Events: `created` 15:44:52.829, `created → pending` 15:44:52.845, `pending → paid` 15:45:12.894. `paid_total` 5.00, `overpaid_amount` 0.50 (recorded only, nothing refunded) | `paid` with 0.50 overpaid | Pass |
+| 6 | Unknown memo: 1.00 USDC with `MEMO_ID` 1 | `d07885de3df7b35288c23e4b3e50a816b740e7045f817e27201d4f42d3edd1a5` | Ledger 15:45:16. `payments` row: USDC, 1.0000000, memo `id:1`, no session, `unallocated_reason = unknown_memo` | Unallocated, `unknown_memo` | Pass |
+| 7 | Dust: 0.05 USDC with no memo | `4275ac2f23274dff2ce1389abe62a21be5a80ddeb4d2506c0945dd872e7e48ef` | Ledger 15:45:21. `payments` row: USDC, 0.0500000, no memo, no session, `unallocated_reason = dust` | Unallocated, `dust` | Pass |
+| 8 | Late payment: 4.50 USDC to the session expired in case 2 (`cs_o5mhupx5dgh3ufqxmic2f64uuu`, memo `989446844936846797`) | `7ed67ce4a87285cb4e76646d85ac0ac9cd83b1b550aa192bbb41ca0ae9c99082` | Ledger 15:45:26. Events after case 2: `expired → late_payment` 15:45:29.862, `late_payment → paid` 15:45:29.864. `paid_total` 4.50 | `late_payment`, then `paid` | Pass |
+
+Payer funding: 40 USDC from Circle's testnet faucet, tx `018fa051f753fcd23d15a4af17c3def1250fced8b1f342ce4745c83c47e9cffd` (2026-12-20 15:44:06).
+
+## Reconciliation check
+
+- `payments` holds 8 rows with 8 distinct Horizon operation IDs: no payment was stored twice.
+- Sum of stored USDC payments: 19.5500000. Receiving account USDC balance on Horizon after the cases: 19.5500000. They match.
+- Timelines were read through `GET /v1/checkout_sessions/:id/events` with the merchant's API key (not recorded here); `payments` rows were read from the local Postgres.
+- Every applied payment reached its session within one watcher tick (about 1 to 6 s after the ledger closed).
