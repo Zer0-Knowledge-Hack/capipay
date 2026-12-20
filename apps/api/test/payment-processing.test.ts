@@ -1,0 +1,157 @@
+import { describe, expect, test } from "bun:test";
+import type { IncomingPayment, PaymentPage } from "@capipay/domain";
+import { createPaymentRepository } from "../src/payment-repository";
+import { processPage } from "../src/payment-processing";
+import { TESTNET_USDC } from "../src/public-routes";
+import { useApi, type Json } from "./api";
+import { hasDatabase } from "./db";
+
+const USDC = { type: "credit", code: TESTNET_USDC.code, issuer: TESTNET_USDC.issuer } as const;
+let op = 1000;
+
+function incoming(memo: bigint | null, amount: string, at: Date, fields: Partial<IncomingPayment> = {}): IncomingPayment {
+  op += 1;
+  const [whole, frac = ""] = amount.split(".");
+  return {
+    operationId: String(op),
+    transactionHash: `tx${op}`,
+    successful: true,
+    asset: USDC,
+    amount: BigInt(whole!) * 10_000_000n + BigInt(frac.padEnd(7, "0")),
+    memo: memo === null ? null : { type: "id", value: memo },
+    ledgerClosedAt: at,
+    ...fields,
+  };
+}
+
+const page = (payments: IncomingPayment[], watermark = new Date()): PaymentPage => ({ payments, nextCursor: "x", watermark });
+
+describe.skipIf(!hasDatabase)("payment processing", () => {
+  const { db, call, newMerchant } = useApi();
+  const process = (p: PaymentPage) => processPage({ payments: createPaymentRepository(db.sql()), usdc: TESTNET_USDC }, p);
+
+  async function session(amount = "10.00", open = true) {
+    const { api_key } = await newMerchant();
+    const s = (await call("POST", "/v1/checkout_sessions", api_key, { amount })).body;
+    if (open) await call("GET", `/v1/public/checkout_sessions/${s.id}`); // instructions served: pending
+    const read = async () => (await call("GET", `/v1/checkout_sessions/${s.id}`, api_key)).body;
+    const timeline = async () =>
+      (await call("GET", `/v1/checkout_sessions/${s.id}/events`, api_key)).body.data.map((e: Json) => e.to_status);
+    return { id: s.id as string, memo: BigInt(s.memo), expiresAt: new Date(s.expires_at), read, timeline };
+  }
+
+  const before = (s: { expiresAt: Date }) => new Date(s.expiresAt.getTime() - 60_000);
+  const after = (s: { expiresAt: Date }) => new Date(s.expiresAt.getTime() + 60_000);
+
+  test("an exact payment marks a pending session paid and links the payment", async () => {
+    const s = await session();
+    const result = await process(page([incoming(s.memo, "10.00", before(s))], before(s)));
+    expect(result).toMatchObject({ applied: 1, unallocated: 0, duplicates: 0, expired: 0 });
+    expect(await s.read()).toMatchObject({ status: "paid", paid_total: "10.00", overpaid_amount: "0.00" });
+    expect(await s.timeline()).toEqual(["created", "pending", "paid"]);
+    const [row] = await db.sql()`select session_id, amount::text, unallocated_reason from payments where session_id = ${s.id}`;
+    expect(row).toEqual({ session_id: s.id, amount: "100000000", unallocated_reason: null });
+  });
+
+  test("a payment to a session still in created passes through pending", async () => {
+    const s = await session("10.00", false);
+    await process(page([incoming(s.memo, "10.00", before(s))], before(s)));
+    expect(await s.timeline()).toEqual(["created", "pending", "paid"]);
+  });
+
+  test("a short payment is partially_paid, and a top-up with the same memo pays it", async () => {
+    const s = await session();
+    await process(page([incoming(s.memo, "4.00", before(s))], before(s)));
+    expect(await s.read()).toMatchObject({ status: "partially_paid", paid_total: "4.00" });
+    await process(page([incoming(s.memo, "6.00", before(s))], before(s)));
+    expect(await s.read()).toMatchObject({ status: "paid", paid_total: "10.00" });
+    expect(await s.timeline()).toEqual(["created", "pending", "partially_paid", "paid"]);
+  });
+
+  test("an overpayment is paid with the excess recorded; a later duplicate adds to the excess only", async () => {
+    const s = await session();
+    await process(page([incoming(s.memo, "12.50", before(s))], before(s)));
+    expect(await s.read()).toMatchObject({ status: "paid", paid_total: "12.50", overpaid_amount: "2.50" });
+    await process(page([incoming(s.memo, "1.00", before(s))], before(s)));
+    expect(await s.read()).toMatchObject({ status: "paid", paid_total: "13.50", overpaid_amount: "3.50" });
+    expect(await s.timeline()).toEqual(["created", "pending", "paid"]);
+  });
+
+  test("a payment whose ledger closed after expiry goes through expired and late_payment", async () => {
+    const s = await session();
+    await process(page([incoming(s.memo, "10.00", after(s))], after(s)));
+    expect((await s.read()).status).toBe("paid");
+    expect(await s.timeline()).toEqual(["created", "pending", "expired", "late_payment", "paid"]);
+  });
+
+  test("a payment whose ledger closed before expiry is never late, even processed long after", async () => {
+    const s = await session();
+    // The watcher reads it after expiry: the watermark is past expires_at, but the page is reconciled before the sweep.
+    const result = await process(page([incoming(s.memo, "10.00", before(s))], after(s)));
+    expect(result.expired).toBe(0);
+    expect(await s.timeline()).toEqual(["created", "pending", "paid"]);
+  });
+
+  test("a short late payment stays in late_payment and later payments add up", async () => {
+    const s = await session();
+    await process(page([], after(s)));
+    expect((await s.read()).status).toBe("expired");
+    await process(page([incoming(s.memo, "3.00", after(s))], after(s)));
+    expect((await s.read()).status).toBe("late_payment");
+    await process(page([incoming(s.memo, "7.00", after(s))], after(s)));
+    expect(await s.read()).toMatchObject({ status: "paid", paid_total: "10.00" });
+  });
+
+  test("unmatched funds are recorded as unallocated with their reason", async () => {
+    const at = new Date();
+    const unknown = incoming(987654321n, "5.00", at);
+    const noMemo = incoming(null, "5.00", at);
+    const text = incoming(null, "5.00", at, { memo: { type: "text", value: "12345" } });
+    const dust = incoming(null, "0.09", at);
+    const xlm = incoming(null, "5.00", at, { asset: { type: "native" } });
+    const other = incoming(null, "5.00", at, { asset: { type: "credit", code: "USDC", issuer: "GOTHER" } });
+    const result = await process(page([unknown, noMemo, text, dust, xlm, other], new Date(0)));
+    expect(result).toMatchObject({ applied: 0, unallocated: 6 });
+    const rows = await db.sql()`
+      select horizon_operation_id as op, unallocated_reason as reason from payments
+      where horizon_operation_id = any(${[unknown, noMemo, text, dust, xlm, other].map((p) => p.operationId)})
+      order by horizon_operation_id
+    `;
+    expect(rows.map((r) => r.reason)).toEqual(["unknown_memo", "unknown_memo", "unknown_memo", "dust", "wrong_asset", "wrong_asset"]);
+  });
+
+  test("a failed transaction is ignored and not stored", async () => {
+    const s = await session();
+    const failed = incoming(s.memo, "10.00", before(s), { successful: false });
+    expect(await process(page([failed], new Date(0)))).toMatchObject({ ignored: 1, applied: 0 });
+    expect((await s.read()).status).toBe("pending");
+    expect(await db.sql()`select 1 from payments where horizon_operation_id = ${failed.operationId}`).toHaveLength(0);
+  });
+
+  test("processing the same page twice changes nothing", async () => {
+    const s = await session();
+    const p = page([incoming(s.memo, "4.00", before(s)), incoming(null, "5.00", before(s))], new Date(0));
+    await process(p);
+    const snapshot = { session: await s.read(), events: await s.timeline() };
+    const again = await process(p);
+    expect(again).toMatchObject({ applied: 0, unallocated: 0, duplicates: 2 });
+    expect({ session: await s.read(), events: await s.timeline() }).toEqual(snapshot);
+  });
+
+  test("the sweep expires open sessions at or before the watermark and nothing else", async () => {
+    const due = await session();
+    const created = await session("10.00", false);
+    const later = await session();
+    const paid = await session();
+    await process(page([incoming(paid.memo, "10.00", before(paid))], new Date(0)));
+    await db.sql()`update checkout_sessions set expires_at = now() + interval '1 day' where id = ${later.id}`;
+
+    const result = await process(page([], due.expiresAt));
+    expect(result.expired).toBeGreaterThanOrEqual(1);
+    expect((await due.read()).status).toBe("expired");
+    expect(await due.timeline()).toEqual(["created", "pending", "expired"]);
+    expect((await created.read()).status).toBe(created.expiresAt <= due.expiresAt ? "expired" : "created");
+    expect((await later.read()).status).toBe("pending");
+    expect((await paid.read()).status).toBe("paid");
+  });
+});
