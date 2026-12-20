@@ -14,6 +14,8 @@ export interface Bindings {
   RECEIVING_ACCOUNT?: string | undefined;
   OPEN_LINK_LIMITER?: RateLimiter | undefined;
   CHECKOUT_LIMITER?: RateLimiter | undefined;
+  OPEN_IP_LIMITER?: RateLimiter | undefined;
+  LINK_SESSION_LIMITER?: RateLimiter | undefined;
 }
 
 export interface Config {
@@ -24,7 +26,14 @@ export interface Config {
   receivingAccount: string;
   /** Opening a payment link: 10 a minute per IP and link. */
   openLinkLimiter: RateLimiter;
-  /** The public checkout view: 60 a minute per IP. */
+  /** Opening any payment link: 30 a minute per IP. */
+  openIpLimiter: RateLimiter;
+  /** Sessions created from one payment link: 120 a minute in total, whatever the IP. */
+  linkSessionLimiter: RateLimiter;
+  /**
+   * The public checkout view: 60 a minute per IP. A page polling every 3 to 5 seconds uses 12 to 20, which
+   * leaves room for a few buyers behind one shared IP.
+   */
   checkoutLimiter: RateLimiter;
 }
 
@@ -47,6 +56,8 @@ export function parseEnv(bindings: Bindings): Config {
     adminToken: token !== undefined && token.length >= MIN_ADMIN_TOKEN_LENGTH ? token : null,
     receivingAccount,
     openLinkLimiter: limiter(bindings.OPEN_LINK_LIMITER, "OPEN_LINK_LIMITER"),
+    openIpLimiter: limiter(bindings.OPEN_IP_LIMITER, "OPEN_IP_LIMITER"),
+    linkSessionLimiter: limiter(bindings.LINK_SESSION_LIMITER, "LINK_SESSION_LIMITER"),
     checkoutLimiter: limiter(bindings.CHECKOUT_LIMITER, "CHECKOUT_LIMITER"),
   };
 }

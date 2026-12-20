@@ -6,7 +6,15 @@ const DB = "postgres://capipay:capipay@localhost:5432/capipay";
 const TOKEN = "a".repeat(32);
 const openLinkLimiter = fakeLimiter();
 const checkoutLimiter = fakeLimiter();
-const base = { RECEIVING_ACCOUNT: RECEIVING, OPEN_LINK_LIMITER: openLinkLimiter, CHECKOUT_LIMITER: checkoutLimiter };
+const openIpLimiter = fakeLimiter();
+const linkSessionLimiter = fakeLimiter();
+const base = {
+  RECEIVING_ACCOUNT: RECEIVING,
+  OPEN_LINK_LIMITER: openLinkLimiter,
+  CHECKOUT_LIMITER: checkoutLimiter,
+  OPEN_IP_LIMITER: openIpLimiter,
+  LINK_SESSION_LIMITER: linkSessionLimiter,
+};
 
 describe("parseEnv", () => {
   test("reads the database URL and the admin token", () => {
@@ -15,6 +23,8 @@ describe("parseEnv", () => {
       adminToken: TOKEN,
       receivingAccount: RECEIVING,
       openLinkLimiter,
+      openIpLimiter,
+      linkSessionLimiter,
       checkoutLimiter,
     });
   });
@@ -46,5 +56,7 @@ describe("parseEnv", () => {
   test("fails without the rate limiting bindings", () => {
     expect(() => parseEnv({ ...base, DATABASE_URL: DB, OPEN_LINK_LIMITER: undefined })).toThrow(/OPEN_LINK_LIMITER/);
     expect(() => parseEnv({ ...base, DATABASE_URL: DB, CHECKOUT_LIMITER: undefined })).toThrow(/CHECKOUT_LIMITER/);
+    expect(() => parseEnv({ ...base, DATABASE_URL: DB, OPEN_IP_LIMITER: undefined })).toThrow(/OPEN_IP_LIMITER/);
+    expect(() => parseEnv({ ...base, DATABASE_URL: DB, LINK_SESSION_LIMITER: undefined })).toThrow(/LINK_SESSION_LIMITER/);
   });
 });
