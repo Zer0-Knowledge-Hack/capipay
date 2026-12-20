@@ -58,6 +58,13 @@ bun run typecheck
 bun run test
 ```
 
+The API integration tests need Postgres. Without `TEST_DATABASE_URL` they are skipped locally (CI always runs them):
+
+```bash
+docker compose -f apps/api/compose.yaml up -d --wait
+TEST_DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay bun run test
+```
+
 ## Planned stack
 
 | Layer | Choice |

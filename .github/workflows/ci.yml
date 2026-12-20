@@ -19,6 +19,22 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # The API integration tests run against a real Postgres. They fail in CI without it.
+    services:
+      postgres:
+        image: postgres:17.6-alpine
+        env:
+          POSTGRES_USER: capipay
+          POSTGRES_PASSWORD: capipay
+          POSTGRES_DB: capipay
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U capipay"
+          --health-interval 2s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://capipay:capipay@127.0.0.1:5432/capipay
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
