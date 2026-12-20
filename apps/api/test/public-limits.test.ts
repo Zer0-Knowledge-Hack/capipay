@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createApp } from "../src/app";
 import type { PaymentLink, PaymentLinkRepository } from "../src/link-repository";
 import { mountPublicRoutes } from "../src/public-routes";
-import type { CheckoutSession, SessionRepository } from "../src/session-repository";
+import type { CheckoutSession, NewCheckoutSession, SessionRepository } from "../src/session-repository";
 import { fakeLimiter, RECEIVING } from "./fakes";
 
 /** The public routes over in-memory repositories, so the limits are tested without Postgres. */
@@ -27,15 +27,15 @@ function setup(limits: { openLink?: number; openIp?: number; linkSession?: numbe
     },
   } as unknown as PaymentLinkRepository;
   const sessions = {
-    async createSession(s) {
+    async createSession(s: NewCheckoutSession) {
       const session = { ...s, status: "created", paidTotal: 0n, overpaidAmount: 0n, idempotencyFingerprint: null } as CheckoutSession;
       created.push(session);
       return session;
     },
-    async transition(id) {
+    async transition(id: string) {
       return created.find((s) => s.id === id) ?? null;
     },
-    async findSession(id) {
+    async findSession(id: string) {
       return created.find((s) => s.id === id) ?? null;
     },
   } as unknown as SessionRepository;
