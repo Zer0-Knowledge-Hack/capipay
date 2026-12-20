@@ -18,7 +18,7 @@ name: Issue gate
 # code here (no `ref: pull_request.head.*`); the PR body, title and labels are
 # read as data inside github-script and never interpolated into a shell.
 # Consequence: a PR that changes the gate is judged by the current base version.
-# The `check` job of ci.yml runs the tests of the PR's own copy before it merges.
+# The `policy-tests` job of commit-policy.yml runs the tests of the PR's own copy before it merges.
 #
 # MERGE QUEUE: `issue-gate` must also report on the queue's `merge_group` event.
 # A PR enters the queue only after this check passed on its pull request, and a

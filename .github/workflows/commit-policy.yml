@@ -1,11 +1,11 @@
 name: Commit policy
 
-# Conventional Commits only: no Co-Authored-By or AI attribution trailers.
+# Every commit subject is a Conventional Commit; no Co-Authored-By or AI attribution in any commit.
 # Rules: CONTRIBUTING.md ("Commits") and AGENTS.md. Logic: scripts/verify-commit-policy.sh.
 
 on:
+  # Every pull request, including chained ones whose base is another branch.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 
@@ -26,9 +26,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: bash scripts/verify-commit-policy.sh "$BASE_SHA" "$HEAD_SHA"
 
-  # issue-gate.yml runs the base branch's copy of the gate, so test this change's copy here.
-  gate-tests:
+  # Tests of this change's own copy of the policy and the gate (issue-gate.yml runs the base branch's copy).
+  policy-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: bash scripts/tests/verify-commit-policy.test.sh
       - run: node --test .github/scripts/issue-gate.test.js
