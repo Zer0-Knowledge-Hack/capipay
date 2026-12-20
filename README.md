@@ -77,6 +77,10 @@ TEST_DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay bun run tes
 
 See [section 10 of the product definition](docs/product-definition.md#10-architecture-and-infrastructure) for the reasoning and cost model.
 
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or a pull request. AI agents also follow [AGENTS.md](AGENTS.md).
+
 ## License
 
 [Apache 2.0](LICENSE)
