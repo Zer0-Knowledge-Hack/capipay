@@ -145,7 +145,7 @@ Bun 1.4.2 (package manager and test runner), TypeScript, Hono 5, `postgres` (pos
 | T1 | Bun workspace, `packages/domain`: money, memo, state machine, reconciliation rules, ports, unit tests. CI (typecheck, test, landing, Gitleaks) | #11 | #6 (workspace, money, memo, CI), #7 (state machine, reconciliation) | In review |
 | T2 | `apps/api` scaffold: Wrangler config, Hono app, Postgres migrations and adapter, API key auth, accounts, payout address, stores | #12 | #15 (payout destination), #16 (scaffold), #17 (Postgres), #18 (endpoints) | In review |
 | T3 | Payment Links and Checkout Sessions: endpoints, payment instructions, SEP-7 URI, public endpoints, rate limiting, idempotency, events timeline | #13 | #19 (links, SEP-7), #20 (sessions, idempotency, timeline), #21 (public checkout, rate limiting) | In review |
-| T4 | Receiving account setup, Horizon adapter, watcher DO, reconciliation wiring, expiry sweep. Testnet runbook with real payments | #14 | `feat/14-payment-watcher` | Todo |
+| T4 | Receiving account setup, Horizon adapter, watcher DO, reconciliation wiring, expiry sweep. Testnet runbook with real payments | #14 | Local branches `feat/14-horizon-source` → `feat/14-payment-processing` → `feat/14-payment-watcher` → `feat/14-testnet-tooling` (no PRs yet) | Built, testnet verified locally |
 
 ## Acceptance criteria
 
@@ -185,13 +185,15 @@ Agreed while writing this spec. They still need the founder's approval in review
 - Docs audit of this spec applied: state diagram, expiry timing, reconciliation order, Horizon operation types, receiving-account setup, auth, rate limiting, idempotency, decisions 6–8.
 - T2 in review as #15 → #16 → #17 → #18 (chained, each under ~450 lines). Payout address validation lives in the domain (StrKey checksum, memo bounds). Integration tests run against a real Postgres, locally in Docker and as a CI service.
 - T3 in review as #19 → #20 → #21. Sessions start in `created`; the public view or opening a link moves them to `pending` through `assertTransition` and a conditional update. `RECEIVING_ACCOUNT` and the rate limiting bindings are required config (fail closed).
+- T4 built on four local chained branches, not pushed yet: Horizon adapter behind `PaymentSource` (payments, path payments, `create_account`, `account_merge`), payment recording and expiry sweep in one transaction per payment, the `PaymentWatcher` Durable Object (alarm loop, cron `/ensure`, backoff with `Retry-After`), and testnet tooling with a runbook (`docs/runbooks/testnet-payments.md`). Real testnet receiving and payer accounts created on 2026-12-20; secrets kept outside the repo in `~/.capipay/` (0600).
 
 ## Verification evidence
 
 - T1: `bun run typecheck` exit 0; `bun run test` 82 pass, 0 fail on `feat/domain-reconcile`; red step recorded in #6 and #7; Gitleaks clean on the full history.
 - T2: 114 domain and 52 API tests pass with Postgres on `feat/12-api-accounts-stores`; red steps recorded in #15–#18. `wrangler dev` served the endpoints against the Docker Postgres, and `wrangler deploy --dry-run` bundles the Worker.
 - T3: 118 domain and 94 API tests pass with Postgres on `feat/13-public-checkout`; red steps recorded in #19–#21. On `wrangler dev`, the 11th link open in a minute got `429` and a repeated `Idempotency-Key` returned the same session.
+- T4: 118 domain and 133 API tests pass with Postgres on `feat/14-testnet-tooling`. Eight real testnet cases run on 2026-12-20 against `wrangler dev` with the watcher, all Pass: wrong asset (XLM), expiry with nobody paying, exact payment, short payment plus top-up, overpayment, unknown memo, dust, and late payment on the expired session. Tx hashes, event timelines and `payments` rows are in `odd/evidence/backend-sprint-1-testnet.md`. Stored USDC (19.55) matches the receiving account's Horizon balance, with no duplicate operations.
 
 ## Next step
 
-Founder reviews this spec and confirms decisions 4–8. T4 (#14) continues on `feat/14-payment-watcher`: receiving account setup, Horizon adapter, watcher Durable Object, real testnet payments.
+Founder reviews this spec and confirms decisions 4–8. T4 (#14) is built and verified on testnet locally; next is opening its four chained PRs once the earlier ones are reviewed, then deploying the Worker with Hyperdrive.
