@@ -1,0 +1,68 @@
+name: Task
+description: A unit of work with objective deliverables and acceptance criteria.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every field is required. Before creating the issue, read [CONTRIBUTING.md](https://github.com/Zer0-Knowledge-Hack/capipay/blob/main/CONTRIBUTING.md). Add one `area:`, one `type:` and one priority label.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Why this work is needed and what it unblocks. Link the product definition or the spec in `odd/tasks/` it comes from.
+    validations:
+      required: true
+  - type: textarea
+    id: deliverables
+    attributes:
+      label: Deliverables
+      description: The files, features or decisions this issue produces. Name exact paths when you know them.
+      placeholder: |
+        1. `packages/domain/src/...` with ...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance criteria
+      description: Objective checks a reviewer can tick one by one. Write each one as a `- [ ]` checkbox; the issue gate only verifies checkboxes, so plain text leaves nothing to verify.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Tests
+      description: The tests this work needs per layer (unit, integration, end to end), or N/A with the reason.
+      placeholder: |
+        - Unit: ...
+        - Integration: ...
+        - End to end (testnet): ...
+    validations:
+      required: true
+  - type: textarea
+    id: how-to-verify
+    attributes:
+      label: How to verify
+      description: Commands or steps the reviewer runs to confirm the acceptance criteria. For non-code work, the review steps.
+      placeholder: |
+        - `bun run typecheck && bun run test`
+        - A testnet payment with the session memo, and its tx hash
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this issue does not cover, with links to the issues that do.
+    validations:
+      required: true
+  - type: textarea
+    id: depends-on
+    attributes:
+      label: Depends on
+      description: Issues that must be done first. Write "None." if there are none.
+    validations:
+      required: true
