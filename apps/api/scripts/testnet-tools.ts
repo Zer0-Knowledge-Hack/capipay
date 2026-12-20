@@ -26,10 +26,11 @@ export function buildTrustlineTx(source: Source, usdc: UsdcAsset, fee: string): 
 
 export function buildPaymentTx(
   source: Source,
-  p: { to: string; amount: bigint; memo: bigint | null; usdc: UsdcAsset; fee: string },
+  p: { to: string; amount: bigint; memo: bigint | null; usdc: UsdcAsset; fee: string; native?: boolean },
 ): Transaction {
+  const asset = p.native ? Asset.native() : new Asset(p.usdc.code, p.usdc.issuer);
   return new TransactionBuilder(source, { fee: p.fee, networkPassphrase: Networks.TESTNET })
-    .addOperation(Operation.payment({ destination: p.to, asset: new Asset(p.usdc.code, p.usdc.issuer), amount: sevenDecimals(p.amount) }))
+    .addOperation(Operation.payment({ destination: p.to, asset, amount: sevenDecimals(p.amount) }))
     .addMemo(p.memo === null ? Memo.none() : Memo.id(p.memo.toString()))
     .setTimeout(TIMEOUT_SECONDS)
     .build();
@@ -61,8 +62,11 @@ export async function createTestnetAccount(secretFile: string, repoRoot: string,
   return keypair.publicKey();
 }
 
-/** Sends a USDC payment from the account whose secret is in `secretFile`. Returns the transaction hash. */
-export async function payUsdc(secretFile: string, p: { to: string; amount: string; memo: bigint | null; usdc: UsdcAsset }): Promise<string> {
+/** Sends a USDC payment (or XLM with `native`, to test wrong_asset) from the account whose secret is in `secretFile`. Returns the transaction hash. */
+export async function payUsdc(
+  secretFile: string,
+  p: { to: string; amount: string; memo: bigint | null; usdc: UsdcAsset; native?: boolean },
+): Promise<string> {
   const keypair = Keypair.fromSecret((await readFile(secretFile, "utf8")).trim());
   const server = new Horizon.Server(HORIZON_TESTNET);
   const tx = buildPaymentTx(await server.loadAccount(keypair.publicKey()), {
@@ -71,6 +75,7 @@ export async function payUsdc(secretFile: string, p: { to: string; amount: strin
     memo: p.memo,
     usdc: p.usdc,
     fee: String(await server.fetchBaseFee()),
+    native: p.native ?? false,
   });
   tx.sign(keypair);
   return (await server.submitTransaction(tx)).hash;

@@ -41,6 +41,13 @@ describe("buildPaymentTx", () => {
   });
 });
 
+test("pays native XLM when asked, to test wrong_asset", () => {
+  const tx = buildPaymentTx(account(), { to: RECEIVING, amount: 10_000_000n, memo: 5n, usdc: TESTNET_USDC, fee: "100", native: true });
+  const op = tx.operations[0]!;
+  if (op.type !== "payment") throw new Error("unreachable");
+  expect(op.asset.isNative()).toBe(true);
+});
+
 describe("assertOutsideRepo", () => {
   test("refuses a secret file inside the repository", () => {
     expect(() => assertOutsideRepo("/mnt/c/Capipay/apps/api/receiving.secret", "/mnt/c/Capipay")).toThrow(/outside/);
