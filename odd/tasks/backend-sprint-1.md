@@ -89,11 +89,12 @@ The [exception rules](../../docs/product-definition.md#5-exception-rules) are st
 
 ### Watcher
 
-- One Durable Object (`PaymentWatcher`) with an alarm every ~5 s. The cursor lives in the DO's SQLite storage, so Neon can scale to zero. On first start the cursor is `now`: payments made before the watcher existed are not replayed.
+- One Durable Object (`PaymentWatcher`) with an alarm every ~5 s. The cursor lives in the DO's SQLite storage, so Neon can scale to zero. On first start the cursor is the newest ledger's paging token: payments made before the watcher existed are not replayed.
 - Each tick: `GET /accounts/{RECEIVING_ACCOUNT}/payments?cursor=…&order=asc&limit=200&join=transactions` (the join brings the memo).
   - Only operations **into** the receiving account count (`to` or `account` equals `RECEIVING_ACCOUNT`); outgoing ones (week 2 forwards) are skipped.
   - Handles `payment`, `path_payment_strict_receive`, `path_payment_strict_send`, `create_account` and `account_merge`. Soroban `invoke_host_function` transfers into the account are ignored in week 1 (out of scope).
   - Checks `transaction_successful`, reconciles, then sweeps, and advances the cursor only after the batch is committed.
+  - Each tick reads the newest ledger **before** the payments page. If the page is not full, every payment up to that ledger has been seen, so its close time is the page's `watermark`; a full page uses its last payment's time instead. The sweep runs against the watermark, never the wall clock. The first cursor is that ledger's paging token (not `now`, which Horizon would keep re-resolving and skip payments).
   - On a Horizon error or `429`, the tick does nothing and the next alarm backs off exponentially up to 60 s.
 - The Horizon calls sit behind the `PaymentSource` port, so a Stellar RPC adapter can replace it (Horizon will be deprecated).
 
