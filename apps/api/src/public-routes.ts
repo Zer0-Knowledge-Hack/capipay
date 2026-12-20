@@ -20,11 +20,22 @@ export interface PublicRouteDeps {
   links: PaymentLinkRepository;
   sessions: SessionRepository;
   receivingAccount: string;
+  /** Opening a link: per client IP and link. */
   openLinkLimiter: RateLimiter;
+  /** Opening any link: per client IP only, so one client cannot probe many links. Runs before the link lookup. */
+  openIpLimiter: RateLimiter;
+  /** Sessions created from one link: per link whatever the IP, so a botnet cannot flood one link. */
+  linkSessionLimiter: RateLimiter;
+  /** The checkout view: per client IP. */
   checkoutLimiter: RateLimiter;
   now?: () => Date;
 }
 
+/**
+ * Cloudflare always sets `cf-connecting-ip` in production. A request without it (local dev, or a bypass of
+ * the edge) falls into one shared "unknown" bucket: it fails closed, so those clients limit each other
+ * instead of being unlimited.
+ */
 const clientIp = (c: Context) => c.req.header("cf-connecting-ip") ?? "unknown";
 
 async function enforce(limiter: RateLimiter, key: string): Promise<void> {
@@ -79,10 +90,15 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: PublicRouteDeps): voi
 
   app.post("/v1/public/payment_links/:id/sessions", async (c) => {
     const linkId = c.req.param("id");
-    await enforce(deps.openLinkLimiter, `${clientIp(c)}:${linkId}`);
+    const ip = clientIp(c);
+    // Both IP limits run before the lookup, so scanning link IDs costs no database reads once over the limit.
+    await enforce(deps.openIpLimiter, ip);
+    await enforce(deps.openLinkLimiter, `${ip}:${linkId}`);
     const link = await links.findPaymentLink(linkId);
     if (!link) throw new ApiError(404, "not_found", "Payment link not found");
     if (!link.active) throw new ApiError(410, "link_inactive", "This payment link is no longer active");
+    // After the lookup: only real links get a key, so scanning IDs cannot fill the limiter.
+    await enforce(deps.linkSessionLimiter, link.id);
     const session = await insertSession(
       { sessions, now },
       {
@@ -97,6 +113,8 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: PublicRouteDeps): voi
     return c.json(publicJson(await markPending(session)), 201);
   });
 
+  // The view limit is 60 requests a minute per IP: a page can poll once a second, but a shared IP (an office, a
+  // mobile carrier) shares that budget, so the checkout page should poll every 3 to 5 seconds and back off on 429.
   app.get("/v1/public/checkout_sessions/:id", async (c) => {
     await enforce(deps.checkoutLimiter, clientIp(c));
     const session = await sessions.findSession(c.req.param("id"));

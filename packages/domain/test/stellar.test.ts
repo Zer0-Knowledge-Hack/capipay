@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DomainError, isValidAccountId, parsePayoutDestination } from "../src";
+import { DomainError, isValidAccountId, parsePayoutDestination, type PayoutMemo } from "../src";
 
 // Circle's testnet USDC issuer: a real, valid account ID.
 const VALID = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
@@ -38,11 +38,15 @@ describe("parsePayoutDestination", () => {
     expect(parsePayoutDestination({ address: VALID })).toEqual({ address: VALID, memo: null });
   });
 
-  test("accepts an id memo and normalizes it", () => {
+  test("accepts a valid id memo unchanged", () => {
     expect(parsePayoutDestination({ address: VALID, memo: { type: "id", value: "18446744073709551615" } })).toEqual({
       address: VALID,
       memo: { type: "id", value: "18446744073709551615" },
     });
+  });
+
+  test("accepts an id memo of 0", () => {
+    expect(parsePayoutDestination({ address: VALID, memo: { type: "id", value: "0" } }).memo).toEqual({ type: "id", value: "0" });
   });
 
   test("accepts a text memo up to 28 bytes", () => {
@@ -50,7 +54,7 @@ describe("parsePayoutDestination", () => {
     expect(parsePayoutDestination({ address: VALID, memo: { type: "text", value } }).memo).toEqual({ type: "text", value });
   });
 
-  const invalidMemos: Array<[string, { type: "id" | "text"; value: string }]> = [
+  const invalidMemos: Array<[string, PayoutMemo]> = [
     ["an id memo over uint64", { type: "id", value: "18446744073709551616" }],
     ["an id memo with a leading zero", { type: "id", value: "012" }],
     ["a negative id memo", { type: "id", value: "-1" }],
@@ -58,6 +62,11 @@ describe("parsePayoutDestination", () => {
     ["an empty text memo", { type: "text", value: "" }],
     ["a text memo over 28 bytes", { type: "text", value: "x".repeat(29) }],
     ["a text memo over 28 bytes in UTF-8", { type: "text", value: "ñ".repeat(15) }],
+    ["a text memo with a lone surrogate", { type: "text", value: "ab\ud800" }],
+    ["a memo of an unknown type", { type: "hash", value: "abc" } as unknown as PayoutMemo],
+    ["a memo with no type", { value: "abc" } as unknown as PayoutMemo],
+    ["an id memo whose value is a number", { type: "id", value: 5 } as unknown as PayoutMemo],
+    ["a text memo whose value is missing", { type: "text" } as unknown as PayoutMemo],
   ];
 
   for (const [name, memo] of invalidMemos) {
