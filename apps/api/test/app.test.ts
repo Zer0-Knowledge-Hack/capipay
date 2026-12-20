@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { DomainError } from "@capipay/domain";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { ApiError, createApp, readJson, requireAdmin, requireApiKey, type AppEnv } from "../src/app";
 import { hashApiKey } from "../src/auth";
@@ -21,6 +23,13 @@ async function harness() {
   probe.get("/domain", () => {
     throw new DomainError("invalid_amount", "too small");
   });
+  probe.get("/transition", () => {
+    throw new DomainError("invalid_transition", "paid cannot become pending");
+  });
+  probe.get("/http", () => {
+    throw new HTTPException(418, { message: "I am a teapot" });
+  });
+  probe.post("/limited", bodyLimit({ maxSize: 10 }), async (c) => c.json({ length: (await c.req.text()).length }));
   probe.get("/api", () => {
     throw new ApiError(409, "conflict", "already exists");
   });
@@ -107,6 +116,30 @@ describe("errors", () => {
     const res = await (await harness()).request("/probe/domain");
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ error: { code: "invalid_amount", message: "too small" } });
+  });
+
+  test("an invalid_transition becomes a 409 with its code", async () => {
+    const res = await (await harness()).request("/probe/transition");
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: { code: "invalid_transition", message: "paid cannot become pending" } });
+  });
+
+  test("a body over the limit is a 413 in the error format, not a 500", async () => {
+    const res = await (await harness()).request("/probe/limited", { method: "POST", body: "x".repeat(50) });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: { code: "payload_too_large", message: "Payload Too Large" } });
+  });
+
+  test("a body within the limit still goes through", async () => {
+    const res = await (await harness()).request("/probe/limited", { method: "POST", body: "hello" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ length: 5 });
+  });
+
+  test("any other HTTPException keeps its own status in the error format", async () => {
+    const res = await (await harness()).request("/probe/http");
+    expect(res.status).toBe(418);
+    expect(await res.json()).toEqual({ error: { code: "http_error", message: "I am a teapot" } });
   });
 
   test("an ApiError keeps its status and code", async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { parseEnv } from "../src/env";
 
 const DB = "postgres://capipay:capipay@localhost:5432/capipay";
@@ -26,5 +26,30 @@ describe("parseEnv", () => {
     expect(parseEnv({ DATABASE_URL: DB }).adminToken).toBeNull();
     expect(parseEnv({ DATABASE_URL: DB, ADMIN_TOKEN: "a".repeat(31) }).adminToken).toBeNull();
     expect(parseEnv({ DATABASE_URL: DB, ADMIN_TOKEN: "" }).adminToken).toBeNull();
+  });
+
+  describe("admin token warning", () => {
+    let warn: ReturnType<typeof spyOn>;
+    beforeEach(() => {
+      warn = spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => warn.mockRestore());
+
+    test("warns once when the token is missing", () => {
+      parseEnv({ DATABASE_URL: DB });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain("ADMIN_TOKEN");
+    });
+
+    test("warns when the token is too short, without printing it", () => {
+      parseEnv({ DATABASE_URL: DB, ADMIN_TOKEN: "short-secret" });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).not.toContain("short-secret");
+    });
+
+    test("stays quiet with a valid token", () => {
+      parseEnv({ DATABASE_URL: DB, ADMIN_TOKEN: TOKEN });
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 });
