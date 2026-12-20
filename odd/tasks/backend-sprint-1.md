@@ -38,71 +38,92 @@ The product, architecture and brand are defined, but there is no backend. Every 
 ### Money and memos
 
 - Amounts are `bigint` in USDC's smallest unit (7 decimals): `0.50 USDC = 5000000n`. Stored as Postgres `bigint`, sent over the API as decimal strings (`"18.00"`). Never a float.
-- Minimum amount 0.10 USDC (`1000000n`), per pricing.
-- Each session gets a unique `MEMO_ID` (random `uint64`, unique index in Postgres). Numeric memos are the most widely supported by exchanges and wallets and are easy to type by hand.
+- Minimum amount for a link or session: 0.10 USDC (`1000000n`), per pricing (`parsePaymentAmount`).
+- Each session gets a unique `MEMO_ID`: a random 63-bit integer (the top bit of the `uint64` is cleared so it fits a signed Postgres `bigint`), never zero, with a unique index; a collision retries. Numeric memos are the most widely supported by exchanges and wallets and are easy to type by hand.
 
 ### Receiving account
 
-One CapiPay receiving account on testnet, with a trustline to testnet USDC (Circle). Week 1 only needs its **public** key (`RECEIVING_ACCOUNT`), no secret. The trustline means only real USDC from Circle's issuer can arrive as USDC.
+- One CapiPay receiving account on testnet with a trustline to testnet USDC, issuer `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` (Circle's testnet issuer; mainnet is in the product definition). The trustline means only real USDC can arrive as USDC.
+- Setup is a one-off script (T4) run locally by a maintainer: it creates the account with Friendbot and adds the trustline. The secret is used once on that machine and never stored in the repo, CI or the Worker. Week 1 only needs the **public** key (`RECEIVING_ACCOUNT`).
+- Test payers get testnet USDC from Circle's faucet (faucet.circle.com, Stellar testnet). The runbook says how.
 
 ### Session state machine (`packages/domain`)
 
 ```
 created → pending → paid
-             ├→ partially_paid → paid (top-up with the same memo)
-             └→ expired → late_payment → paid
+   │         ├→ partially_paid → paid (top-up with the same memo)
+   │         │        └→ expired
+   │         └→ expired → late_payment → paid
+   └→ expired
 ```
 
-`refunded` and `partially_refunded` exist in the type but no transition reaches them until week 2. All changes go through `canTransition(from, to)`. No API handler or adapter sets a status directly.
+- `refunded` and `partially_refunded` exist in the type but no transition reaches them until week 2. All changes go through `canTransition(from, to)`. No API handler or adapter sets a status directly.
+- `created`: the session exists. `pending`: its payment instructions were served. `POST /v1/checkout_sessions` returns the session **without** instructions (the merchant sends the buyer to the checkout); the buyer's `GET /v1/public/checkout_sessions/:id` serves them and moves it to `pending`. Opening a Payment Link creates the session and serves the instructions at once, so it ends in `pending`.
+- A payment that reaches a `created` session (memo shared another way) passes through `pending` first.
 
-`created` when the session is made; `pending` once the payment instructions are served (the buyer opened the checkout, or the API caller asked for them). API-created sessions that already return the instructions go straight to `pending`.
+### Expiry timing
+
+- A session is expired from its `expires_at` instant on (`isExpiredAt`, one definition shared by reconciliation and the sweep).
+- Lateness is judged by the **ledger close time** of the payment, not by when the watcher processes it.
+- Each watcher tick reconciles the page of payments **first**, then sweeps. The sweep expires open sessions (`created`, `pending`, `partially_paid`) whose `expires_at` is at or before the close time of the newest ledger processed, not wall-clock time, so a payment the watcher has not read yet is never recorded as late. If no new ledger arrives (Horizon down), sessions are not expired until it catches up.
+- Once a session is `expired`, a payment can only go through `late_payment` (accepted by default). Earlier partial payments count toward the total; a late total that is still short stays in `late_payment` and later payments add up.
 
 ### Reconciliation rules (week 1 part of the exception rules)
 
-The [exception rules](../../docs/product-definition.md#5-exception-rules) are still **Proposed**. Week 1 implements only what moves a session's state and records funds. Anything that moves money waits for week 2.
+The [exception rules](../../docs/product-definition.md#5-exception-rules) are still **Proposed**. Week 1 implements only what moves a session's state and records funds. Anything that moves money waits for week 2. Rows are checked top to bottom:
 
 | Incoming payment | Week 1 behavior |
 |---|---|
-| USDC, known memo, total = amount, before expiry | `paid` |
+| Failed transaction, or zero amount | Ignored |
+| Not Circle USDC (XLM `payment`, `create_account`, `account_merge`, other issuers) | Unallocated, reason `wrong_asset` |
+| USDC with no session match (no memo, an unknown `MEMO_ID`, or a text/hash memo) and under 0.10 | Unallocated, reason `dust` |
+| USDC with no session match, 0.10 or more | Unallocated, reason `unknown_memo` |
+| USDC, known memo, on a `paid` (or refunded) session | Duplicate: recorded as excess (overpayment), no transition |
+| USDC, known memo, after expiry | `late_payment`, then `paid` if the total covers the amount |
 | USDC, known memo, total < amount, before expiry | `partially_paid`. Later payments with the same memo add up |
+| USDC, known memo, total = amount, before expiry | `paid` |
 | USDC, known memo, total > amount | `paid`. The excess is recorded as `overpaid_amount` |
-| Second payment on a `paid` session | Duplicate: recorded as excess (overpayment) |
-| USDC, known memo, after expiry | `late_payment`, then `paid` if it covers the amount (accepted by default) |
-| USDC, unknown or missing memo | Unallocated, reason `unknown_memo` |
-| USDC under 0.10 with no session match | Unallocated, reason `dust` |
-| Any non-USDC asset (e.g. XLM) | Unallocated, reason `wrong_asset` |
-| Failed transaction | Ignored |
 
-Each on-chain operation is processed exactly once: the Horizon operation ID has a unique constraint, so a replayed tick is a no-op.
+- **Dust (deviation, see decision 6):** the product definition records every payment under 0.10 as unallocated. Here a small payment with a known memo counts toward its session (a buyer topping up the last cents), and only unmatched small payments are dust.
+- Each on-chain operation is processed exactly once: the Horizon operation ID has a unique constraint, so a replayed tick is a no-op.
 
 ### Watcher
 
-- One Durable Object (`PaymentWatcher`) with an alarm every ~5 s. The cursor lives in the DO's SQLite storage, so Neon can scale to zero.
-- Each tick: `GET /accounts/{RECEIVING_ACCOUNT}/payments?cursor=…&order=asc&limit=200&join=transactions` (the join brings the memo). It handles `payment` and the two path-payment types, checks `transaction_successful`, reconciles, and advances the cursor only after the batch is committed.
-- The same tick expires `created`/`pending`/`partially_paid` sessions past `expires_at`.
-- The Horizon calls sit behind a `PaymentSource` port, so a Stellar RPC adapter can replace it (Horizon will be deprecated).
+- One Durable Object (`PaymentWatcher`) with an alarm every ~5 s. The cursor lives in the DO's SQLite storage, so Neon can scale to zero. On first start the cursor is `now`: payments made before the watcher existed are not replayed.
+- Each tick: `GET /accounts/{RECEIVING_ACCOUNT}/payments?cursor=…&order=asc&limit=200&join=transactions` (the join brings the memo).
+  - Only operations **into** the receiving account count (`to` or `account` equals `RECEIVING_ACCOUNT`); outgoing ones (week 2 forwards) are skipped.
+  - Handles `payment`, `path_payment_strict_receive`, `path_payment_strict_send`, `create_account` and `account_merge`. Soroban `invoke_host_function` transfers into the account are ignored in week 1 (out of scope).
+  - Checks `transaction_successful`, reconciles, then sweeps, and advances the cursor only after the batch is committed.
+  - On a Horizon error or `429`, the tick does nothing and the next alarm backs off exponentially up to 60 s.
+- The Horizon calls sit behind the `PaymentSource` port, so a Stellar RPC adapter can replace it (Horizon will be deprecated).
 
 ### HTTP API (Hono, `/v1`)
 
 | Method and path | Auth | Purpose |
 |---|---|---|
 | `POST /v1/accounts` | Admin token (testnet bootstrap) | Create an account and return its API key once |
-| `PUT /v1/account/payout_address` | API key | Set the payout address (StrKey format check only) |
+| `GET /v1/account` | API key | The account, with its payout address |
+| `PUT /v1/account/payout_address` | API key | Set the payout address and an optional memo (for exchange payouts, a Decided option) |
 | `POST/GET /v1/stores` | API key | Create and list stores |
-| `POST/GET /v1/payment_links`, `GET /v1/payment_links/:id`, `POST /v1/payment_links/:id/deactivate` | API key | Manage links. Activating needs a payout address (decided rule) |
-| `POST /v1/checkout_sessions`, `GET /v1/checkout_sessions/:id`, `GET /v1/checkout_sessions/:id/events` | API key | API-created sessions and their timeline |
+| `POST/GET /v1/payment_links`, `GET /v1/payment_links/:id`, `POST /v1/payment_links/:id/deactivate` | API key | Manage links. A link is active when created, so creating one needs a payout address (Decided rule); a deactivated link cannot be opened |
+| `POST /v1/checkout_sessions`, `GET /v1/checkout_sessions/:id`, `GET /v1/checkout_sessions/:id/events` | API key | API-created sessions and their timeline. `POST` accepts an `Idempotency-Key` header |
 | `POST /v1/public/payment_links/:id/sessions` | Public, rate-limited | A buyer opens a link: creates a session, returns instructions |
-| `GET /v1/public/checkout_sessions/:id` | Public | Buyer polls status (no merchant data) |
+| `GET /v1/public/checkout_sessions/:id` | Public, rate-limited | Buyer checkout: instructions and status, no merchant data |
 
-IDs are prefixed: `acct_`, `store_`, `plink_`, `cs_`, `pay_`. API keys are stored as SHA-256 hashes and shown once. The session TTL defaults to 10 min and must be between 5 min and 24 h.
+- **API keys:** `Authorization: Bearer cpk_test_<52 base32 chars>` (32 random bytes). Stored as SHA-256 hashes, shown once, looked up by hash.
+- **Admin token:** the `ADMIN_TOKEN` Worker secret, at least 32 characters, compared in constant time. If it is missing or short, admin requests fail closed.
+- **IDs:** prefixed (`acct_`, `store_`, `plink_`, `cs_`, `pay_`) plus 128 random bits, so public IDs cannot be guessed.
+- **Rate limiting:** the Workers Rate Limiting binding, keyed by client IP and link: opening a link at most 10 times a minute, the public session `GET` at most 60 times a minute. Over the limit: `429`.
+- **Idempotency:** a repeated `POST /v1/checkout_sessions` with the same `Idempotency-Key` and account within 24 h returns the first session.
+- The session TTL defaults to 10 min and must be between 5 min and 24 h. Errors use `{ "error": { "code", "message" } }`.
 
 ### Data (Postgres)
 
-`accounts`, `api_keys`, `stores`, `payment_links`, `checkout_sessions` (unique `memo`), `payments` (unique `horizon_operation_id`, nullable `session_id`, `unallocated_reason`), `session_events`. Migrations are plain SQL files, applied by a small script. Local development uses Postgres in Docker. Neon and Hyperdrive are used only in the deployed Worker.
+`accounts` (with `payout_address`, `payout_memo_type`, `payout_memo`), `api_keys`, `stores`, `payment_links`, `checkout_sessions` (unique `memo`, `paid_total`, `overpaid_amount`, nullable `idempotency_key`), `payments` (unique `horizon_operation_id`, nullable `session_id`, `unallocated_reason`), `session_events`. Migrations are plain SQL files, applied by a small script. Local development uses Postgres in Docker. Neon and Hyperdrive are used only in the deployed Worker.
 
 ### Stack and versions
 
-Bun (local package manager), TypeScript, Hono 5, `postgres` (postgres.js, Hyperdrive-compatible), Wrangler 4, Vitest with `@cloudflare/vitest-pool-workers` for the Worker and the Durable Object. Exact versions are pinned in the lockfile when T1 lands.
+Bun 1.4.2 (package manager and test runner), TypeScript, Hono 5, `postgres` (postgres.js, Hyperdrive-compatible), Zod at the HTTP boundary, Wrangler 4. API tests run with `bun test` against the Hono app and a real Postgres; `@cloudflare/vitest-pool-workers` is added in T4 only if the Durable Object needs the Workers runtime to test. Exact versions are pinned in the lockfile.
 
 ## Constraints
 
@@ -117,13 +138,13 @@ Bun (local package manager), TypeScript, Hono 5, `postgres` (postgres.js, Hyperd
 
 ## Tasks
 
-| ID | Task | PR | Status |
-|---|---|---|---|
-| T0 | This spec, reviewed and approved by the founder | `docs/backend-sprint-1-plan` | In review |
-| T1 | Bun workspace, `packages/domain`: money, memo, state machine, reconciliation rules, ports, unit tests. CI workflow (typecheck, test, Gitleaks) | `feat/domain-core` | Todo |
-| T2 | `apps/api` scaffold: Wrangler config, Hono app, Postgres migrations and adapter, API key auth, accounts, payout address, stores | `feat/api-accounts-stores` | Todo |
-| T3 | Payment Links and Checkout Sessions: endpoints, payment instructions, SEP-7 URI, public endpoints, events timeline | `feat/api-links-sessions` | Todo |
-| T4 | Watcher DO, Horizon adapter, reconciliation wiring, expiry sweep. Testnet run with real payments | `feat/payment-watcher` | Todo |
+| ID | Task | Issue | PRs | Status |
+|---|---|---|---|---|
+| T0 | This spec, reviewed and approved by the founder | — | #5 | In review |
+| T1 | Bun workspace, `packages/domain`: money, memo, state machine, reconciliation rules, ports, unit tests. CI (typecheck, test, landing, Gitleaks) | #11 | #6 (workspace, money, memo, CI), #7 (state machine, reconciliation) | In review |
+| T2 | `apps/api` scaffold: Wrangler config, Hono app, Postgres migrations and adapter, API key auth, accounts, payout address, stores | #12 | `feat/12-api-accounts-stores` | In progress |
+| T3 | Payment Links and Checkout Sessions: endpoints, payment instructions, SEP-7 URI, public endpoints, rate limiting, idempotency, events timeline | #13 | `feat/13-links-sessions` | Todo |
+| T4 | Receiving account setup, Horizon adapter, watcher DO, reconciliation wiring, expiry sweep. Testnet runbook with real payments | #14 | `feat/14-payment-watcher` | Todo |
 
 ## Acceptance criteria
 
@@ -131,11 +152,12 @@ Bun (local package manager), TypeScript, Hono 5, `postgres` (postgres.js, Hyperd
 - [ ] `packages/domain` has no imports from Hono, Cloudflare, `postgres` or the Stellar SDK.
 - [ ] Every status change goes through `canTransition`, and an invalid transition is rejected by a test.
 - [ ] Amounts are `bigint` end to end. The API accepts and returns decimal strings, and rejects amounts below 0.10 USDC or with more than 7 decimals.
-- [ ] A merchant can create an account (admin token), a store and a Payment Link, and the link refuses activation without a payout address.
+- [ ] A merchant can create an account (admin token), a store and a Payment Link, and creating a link fails without a payout address.
 - [ ] Opening a link creates a session with a unique memo, an expiry between 5 min and 24 h, and a valid SEP-7 URI.
-- [ ] On testnet, a real USDC payment with the session memo moves the session to `paid` within ~10 s. Evidence: tx hash plus the session's event timeline.
+- [ ] On testnet, a real USDC payment with the session memo moves the session to `paid` within two watcher ticks of its ledger closing. Evidence: tx hash plus the session's event timeline.
 - [ ] On testnet, a short payment leads to `partially_paid`, and a top-up with the same memo leads to `paid`.
-- [ ] A session nobody pays becomes `expired` within one tick of `expires_at`. A later payment produces `late_payment`.
+- [ ] A session nobody pays becomes `expired` within one tick of a processed ledger past `expires_at`. A later payment produces `late_payment`. A payment whose ledger closed before `expires_at` is never recorded as late.
+- [ ] Opening a link more than 10 times a minute from one IP gets `429`; a repeated `POST /v1/checkout_sessions` with the same `Idempotency-Key` returns the same session.
 - [ ] Payments with an unknown memo, under 0.10 USDC, or in XLM are recorded as unallocated with the right reason.
 - [ ] Processing the same Horizon page twice changes nothing (idempotency test).
 - [ ] README updated: how to run the API locally (Docker Postgres, `wrangler dev`) and the env vars it needs.
@@ -147,15 +169,24 @@ Agreed while writing this spec. They still need the founder's approval in review
 | # | Decision | Status |
 |---|---|---|
 | 1 | Week 1 follows the **Proposed** exception rules for state only, as in the reconciliation table. Nothing moves money before week 2 | Agreed |
-| 2 | `MEMO_ID` (random `uint64`) memos | Agreed |
+| 2 | `MEMO_ID` memos (random, 63 bits) | Agreed |
 | 3 | `created` when the session is made, `pending` once the payment instructions are served | Agreed |
 | 4 | Hono as the HTTP framework (Proposed in the product definition) | To confirm |
 | 5 | Horizon first, behind the `PaymentSource` port, until an RPC provider is chosen | To confirm |
+| 6 | Dust is only an **unmatched** payment under 0.10 USDC; a small payment with a known memo counts toward its session. Narrows the Proposed dust rule | To confirm |
+| 7 | A `MEMO_TEXT` is never matched to a session, even when it holds the session's digits (it goes to `unknown_memo`, claimable later). The alternative, matching text memos that are exactly the decimal `MEMO_ID`, helps buyers whose exchange only sends text memos | To confirm |
+| 8 | A Payment Link is active when created (no separate activation step) | To confirm |
 
 ## Progress
 
-- Branch `docs/backend-sprint-1-plan` created from `main` (`a787f92`).
+- Branch `docs/backend-sprint-1-plan` created from `main` (`a787f92`). Issues #11–#14 opened for T1–T4; working rules in #8 and #9 (issue #10).
+- T1 in review as #6 and #7, split to stay near 400 lines. Code audit fixes applied: payment minimum, input caps, the shared expiry boundary, CI on chained PRs, landing checks.
+- Docs audit of this spec applied: state diagram, expiry timing, reconciliation order, Horizon operation types, receiving-account setup, auth, rate limiting, idempotency, decisions 6–8.
+
+## Verification evidence
+
+- T1: `bun run typecheck` exit 0; `bun run test` 82 pass, 0 fail on `feat/domain-reconcile`; red step recorded in #6 and #7; Gitleaks clean on the full history.
 
 ## Next step
 
-Founder reviews this spec and confirms decisions 4 and 5. T1 starts once it is approved.
+Founder reviews this spec and confirms decisions 4–8. T2 continues meanwhile; anything a decision changes is adjusted before T3.
