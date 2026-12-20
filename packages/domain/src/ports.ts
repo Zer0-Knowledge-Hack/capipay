@@ -3,6 +3,11 @@ import type { IncomingPayment } from "./reconcile";
 /** A page of payments into the receiving account, oldest first. */
 export type PaymentPage = {
   payments: IncomingPayment[];
+  /**
+   * How many records the source read to build this page, before dropping the ones that are not payments
+   * into the account. A page is full when this reaches the requested limit. Defaults to `payments.length`.
+   */
+  rawCount?: number;
   /** Where the next page starts. Store it only after the page is committed. */
   nextCursor: string;
   /**

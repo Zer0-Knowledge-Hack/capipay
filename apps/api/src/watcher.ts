@@ -10,6 +10,8 @@ const PAGE_SIZE = 200;
 const POLL_MS = 5_000;
 const BACKLOG_MS = 250;
 const MAX_BACKOFF_MS = 60_000;
+/** Consecutive failed ticks before the watcher logs an error worth an alert (about 2 minutes of failures). */
+export const FAILURE_ALERT_THRESHOLD = 5;
 
 export interface WatcherState {
   /** Horizon paging token to read after. Null until the first tick: then the newest ledger. */
@@ -35,10 +37,15 @@ export async function runTick(deps: TickDeps, state: WatcherState): Promise<Tick
   try {
     const page = await deps.source.fetchPayments(state.cursor, PAGE_SIZE);
     await deps.process(page);
-    return { cursor: page.nextCursor, failures: 0, delayMs: page.payments.length >= PAGE_SIZE ? BACKLOG_MS : POLL_MS };
+    // A full page of raw records means more may be waiting, even if most were not payments to us.
+    const read = page.rawCount ?? page.payments.length;
+    return { cursor: page.nextCursor, failures: 0, delayMs: read >= PAGE_SIZE ? BACKLOG_MS : POLL_MS };
   } catch (error) {
     console.error("watcher tick failed", error);
     const failures = state.failures + 1;
+    if (failures >= FAILURE_ALERT_THRESHOLD) {
+      console.error(`watcher is failing: ${failures} consecutive ticks failed, payments are not being processed`);
+    }
     let delayMs = Math.min(MAX_BACKOFF_MS, POLL_MS * 2 ** failures);
     if (error instanceof HorizonError && error.retryAfterSeconds !== null) {
       delayMs = Math.max(delayMs, error.retryAfterSeconds * 1000);
@@ -106,6 +113,11 @@ export class PaymentWatcher {
       const cursor = ((await storage.get("cursor")) as string | undefined) ?? null;
       const failures = ((await storage.get("failures")) as number | undefined) ?? 0;
       const next = await this.tick({ cursor, failures });
+      // A tick that succeeded always returns a cursor. Without one, the next tick would restart from the newest
+      // ledger and silently skip every payment in between.
+      if (next.cursor === null && next.failures === 0) {
+        console.error("watcher cursor is missing after a successful tick: payments may be skipped");
+      }
       await storage.put("cursor", next.cursor);
       await storage.put("failures", next.failures);
       delayMs = next.delayMs;

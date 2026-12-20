@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { IncomingPayment, PaymentPage } from "@capipay/domain";
+import { MAX_MEMO_ID, reconcile, type IncomingPayment, type PaymentPage, type SessionSnapshot } from "@capipay/domain";
 import { createPaymentRepository } from "../src/payment-repository";
 import { processPage } from "../src/payment-processing";
 import { TESTNET_USDC } from "../src/public-routes";
@@ -118,6 +118,38 @@ describe.skipIf(!hasDatabase)("payment processing", () => {
       order by horizon_operation_id
     `;
     expect(rows.map((r) => r.reason)).toEqual(["unknown_memo", "unknown_memo", "unknown_memo", "dust", "wrong_asset", "wrong_asset"]);
+  });
+
+  test("a memo outside 1..2^63-1 is unallocated as unknown_memo and does not fail the page", async () => {
+    const s = await session();
+    const huge = incoming(MAX_MEMO_ID + 1n, "5.00", before(s));
+    const zero = incoming(0n, "5.00", before(s));
+    const max = incoming(MAX_MEMO_ID, "5.00", before(s));
+    const real = incoming(s.memo, "10.00", before(s));
+    const result = await process(page([huge, zero, max, real], before(s)));
+    expect(result).toMatchObject({ applied: 1, unallocated: 3, duplicates: 0 });
+    const rows = await db.sql()`
+      select horizon_operation_id as op, memo, unallocated_reason as reason, session_id from payments
+      where horizon_operation_id = any(${[huge, zero, max].map((p) => p.operationId)}) order by horizon_operation_id
+    `;
+    expect([...rows]).toEqual([
+      { op: huge.operationId, memo: (MAX_MEMO_ID + 1n).toString(), reason: "unknown_memo", session_id: null },
+      { op: zero.operationId, memo: "0", reason: "unknown_memo", session_id: null },
+      { op: max.operationId, memo: MAX_MEMO_ID.toString(), reason: "unknown_memo", session_id: null },
+    ]);
+    expect(await s.read()).toMatchObject({ status: "paid", paid_total: "10.00" });
+  });
+
+  test("two concurrent calls with the same operation id apply it once and report one duplicate", async () => {
+    const s = await session();
+    const payment = incoming(s.memo, "10.00", before(s));
+    const repo = createPaymentRepository(db.sql());
+    const decide = (snapshot: SessionSnapshot | null) => reconcile({ payment, session: snapshot, usdc: TESTNET_USDC });
+    const outcomes = await Promise.all([repo.recordPayment(payment, decide), repo.recordPayment(payment, decide)]);
+    expect([...outcomes].sort()).toEqual(["applied", "duplicate"]);
+    expect(await s.read()).toMatchObject({ status: "paid", paid_total: "10.00", overpaid_amount: "0.00" });
+    expect(await s.timeline()).toEqual(["created", "pending", "paid"]);
+    expect(await db.sql()`select 1 from payments where horizon_operation_id = ${payment.operationId}`).toHaveLength(1);
   });
 
   test("a failed transaction is ignored and not stored", async () => {

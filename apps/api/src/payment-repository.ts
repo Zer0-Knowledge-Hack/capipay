@@ -1,3 +1,4 @@
+import { isValidMemoId, sessionMemo } from "@capipay/domain";
 import type { IncomingPayment, Reconciliation, SessionSnapshot, SessionStatus } from "@capipay/domain";
 import type { Sql } from "postgres";
 import { newId } from "./auth";
@@ -31,7 +32,10 @@ export function createPaymentRepository(sql: Sql): PaymentRepository {
         const [seen] = await tx`select 1 from payments where horizon_operation_id = ${payment.operationId}`;
         if (seen) return "duplicate" as const;
 
-        const memo = payment.memo?.type === "id" ? payment.memo.value : null;
+        // Anyone can send a MEMO_ID above 2^63-1 (or 0). It cannot name a session, and comparing it with the
+        // bigint column would make Postgres fail the whole page, so it is treated as "no session".
+        const sessionMemoId = sessionMemo(payment);
+        const memo = sessionMemoId !== null && isValidMemoId(sessionMemoId) ? sessionMemoId : null;
         const [row] =
           memo === null
             ? []

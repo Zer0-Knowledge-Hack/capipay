@@ -60,6 +60,10 @@ function isUsdc(asset: IncomingAsset, usdc: UsdcAsset): boolean {
  * Decides what a payment does (week 1 part of the exception rules, docs/product-definition.md section 5).
  * Pure: the caller looks up the session by `sessionMemo(payment)` and stores the result.
  * Nothing here moves money. Excess and late funds are only recorded.
+ *
+ * Exactly-once is not enforced here. The caller must make `payment.operationId` unique (a unique constraint
+ * or an insert that reports a duplicate) in the same transaction that stores the result and moves the cursor.
+ * Reconciling the same operation twice would count it twice.
  */
 export function reconcile(input: {
   payment: IncomingPayment;

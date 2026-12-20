@@ -1,6 +1,7 @@
 export type DomainErrorCode =
   | "invalid_address"
   | "invalid_amount"
+  | "invalid_asset"
   | "invalid_memo"
   | "invalid_session_ttl"
   | "invalid_transition";
