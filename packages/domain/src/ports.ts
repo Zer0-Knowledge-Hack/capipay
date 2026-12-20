@@ -4,11 +4,17 @@ import type { IncomingPayment } from "./reconcile";
 export type PaymentPage = {
   payments: IncomingPayment[];
   /** Where the next page starts. Store it only after the page is committed. */
-  nextCursor: string | null;
+  nextCursor: string;
+  /**
+   * Every payment in a ledger closed at or before this time is in this page or an earlier one.
+   * The expiry sweep uses it instead of the wall clock, so a payment not read yet is never late.
+   */
+  watermark: Date;
 };
 
 /** Reads payments into the receiving account. Horizon first; a Stellar RPC adapter can replace it. */
 export interface PaymentSource {
+  /** `cursor` null starts from the newest ledger: payments made before the watcher existed are not replayed. */
   fetchPayments(cursor: string | null, limit: number): Promise<PaymentPage>;
 }
 
