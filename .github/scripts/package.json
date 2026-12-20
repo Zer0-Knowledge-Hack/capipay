@@ -1,0 +1,4 @@
+{
+  "//": "These scripts are CommonJS (loaded with require by actions/github-script); the root package.json is ESM.",
+  "type": "commonjs"
+}
