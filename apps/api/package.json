@@ -7,7 +7,8 @@
     "dev": "wrangler dev",
     "migrate": "bun run scripts/migrate.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "testnet": "bun run scripts/testnet.ts"
   },
   "dependencies": {
     "@capipay/domain": "workspace:*",
@@ -17,6 +18,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261217.1",
+    "@stellar/stellar-sdk": "17.5.0",
     "@types/bun": "1.4.5",
     "typescript": "7.1.2",
     "wrangler": "4.176.0"
