@@ -12,6 +12,10 @@ dist/
 # Environment and OS files
 .env
 .env.*
+.dev.vars
+.dev.vars.*
+# Templates with placeholder values are tracked.
+!*.example
 *.local
 .DS_Store
 Thumbs.db

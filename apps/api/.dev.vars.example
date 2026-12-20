@@ -1,0 +1,15 @@
+# Copy to .dev.vars for `wrangler dev`. .dev.vars is gitignored; never commit real values.
+
+# Postgres for local development (apps/api/compose.yaml). In production the HYPERDRIVE binding replaces it.
+DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay
+
+# Admin token for POST /v1/accounts. At least 32 characters, or admin access stays off.
+# Generate one with: openssl rand -hex 32
+ADMIN_TOKEN=
+
+# Public key (G...) of CapiPay's testnet receiving account, created by the T4 setup script.
+# Only the public key: its secret never goes to the Worker. Any valid account ID works for local work without payments.
+RECEIVING_ACCOUNT=
+
+# Only for the integration tests (bun run test), not read by the Worker.
+# TEST_DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay

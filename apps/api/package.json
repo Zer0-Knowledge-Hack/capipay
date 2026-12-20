@@ -1,0 +1,26 @@
+{
+  "name": "@capipay/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "migrate": "bun run scripts/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "testnet": "bun run scripts/testnet.ts"
+  },
+  "dependencies": {
+    "@capipay/domain": "workspace:*",
+    "hono": "5.0.3",
+    "postgres": "4.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@stellar/stellar-sdk": "17.5.0",
+    "@types/bun": "1.4.5",
+    "typescript": "7.1.2",
+    "wrangler": "4.176.0"
+  }
+}
