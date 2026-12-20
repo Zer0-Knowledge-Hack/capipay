@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createSessionRepository, SessionConflict } from "../src/session-repository";
 import { useApi } from "./api";
 import { hasDatabase } from "./db";
 
@@ -75,12 +76,25 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
       expect(row?.n).toBe(1);
     });
 
-    test("concurrent repeats still create one session", async () => {
+    test("concurrent repeats all answer 201 with one session; only the creator is not a replay", async () => {
       const { api_key } = await newMerchant();
       const results = await Promise.all(
         Array.from({ length: 4 }, () => create(api_key, { amount: "5.00" }, { "idempotency-key": "race" })),
       );
+      expect(results.map((r) => r.status)).toEqual([201, 201, 201, 201]);
       expect(new Set(results.map((r) => r.body.id)).size).toBe(1);
+      expect(results.filter((r) => r.headers.get("idempotent-replayed") === null)).toHaveLength(1);
+      expect(results.filter((r) => r.headers.get("idempotent-replayed") === "true")).toHaveLength(3);
+      const [row] = await db.sql()`select count(*)::int as n from checkout_sessions where idempotency_key = 'race'`;
+      expect(row?.n).toBe(1);
+    });
+
+    test("marks only the replayed response with Idempotent-Replayed", async () => {
+      const { api_key } = await newMerchant();
+      const first = await create(api_key, { amount: "5.00" }, { "idempotency-key": "hdr" });
+      const again = await create(api_key, { amount: "5.00" }, { "idempotency-key": "hdr" });
+      expect(first.headers.get("idempotent-replayed")).toBeNull();
+      expect(again.headers.get("idempotent-replayed")).toBe("true");
     });
 
     test("the same key with a different body is rejected", async () => {
@@ -109,7 +123,53 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
 
     test("rejects an empty or oversized key", async () => {
       const { api_key } = await newMerchant();
+      const empty = await create(api_key, { amount: "5.00" }, { "idempotency-key": "" });
+      expect(empty.status).toBe(400);
+      expect(empty.body.error.code).toBe("invalid_request");
       expect((await create(api_key, { amount: "5.00" }, { "idempotency-key": "x".repeat(256) })).status).toBe(400);
+    });
+  });
+
+  describe("unique constraints (real Postgres)", () => {
+    async function newSession(accountId: string, over: Record<string, unknown> = {}) {
+      const createdAt = new Date();
+      return {
+        id: `cs_${crypto.randomUUID().replaceAll("-", "").slice(0, 26)}`,
+        accountId,
+        storeId: null,
+        paymentLinkId: null,
+        amount: 10_000_000n,
+        memo: 1234567890123n,
+        expiresAt: new Date(createdAt.getTime() + 600_000),
+        createdAt,
+        idempotency: null,
+        ...over,
+      };
+    }
+
+    test("a taken memo raises SessionConflict(memo) and leaves one row and one event", async () => {
+      const { account } = await newMerchant();
+      const repo = createSessionRepository(db.sql());
+      const first = await newSession(account.id, { memo: 987654321n });
+      await repo.createSession(first);
+      const error = await repo.createSession(await newSession(account.id, { memo: 987654321n })).catch((e) => e);
+      expect(error).toBeInstanceOf(SessionConflict);
+      expect((error as SessionConflict).kind).toBe("memo");
+      const [rows] = await db.sql()`select count(*)::int as n from checkout_sessions where memo = 987654321`;
+      expect(rows?.n).toBe(1);
+      const [events] = await db.sql()`select count(*)::int as n from session_events where session_id = ${first.id}`;
+      expect(events?.n).toBe(1);
+      expect(events?.n).toBe(0);
+    });
+
+    test("a taken idempotency key raises SessionConflict(idempotency_key)", async () => {
+      const { account } = await newMerchant();
+      const repo = createSessionRepository(db.sql());
+      const idempotency = { key: "dup", fingerprint: "f".repeat(64) };
+      await repo.createSession(await newSession(account.id, { memo: 111n, idempotency }));
+      const error = await repo.createSession(await newSession(account.id, { memo: 222n, idempotency })).catch((e) => e);
+      expect(error).toBeInstanceOf(SessionConflict);
+      expect((error as SessionConflict).kind).toBe("idempotency_key");
     });
   });
 });
