@@ -80,6 +80,7 @@ The [exception rules](../../docs/product-definition.md#5-exception-rules) are st
 | USDC with no session match, 0.10 or more | Unallocated, reason `unknown_memo` |
 | USDC, known memo, on a `paid` (or refunded) session | Duplicate: recorded as excess (overpayment), no transition |
 | USDC, known memo, after expiry | `late_payment`, then `paid` if the total covers the amount |
+| USDC, known memo, on a session already in `late_payment` | Adds to the total and stays `late_payment` until the total covers the amount, then `paid`. A covered late session is already `paid`, so the duplicate row applies |
 | USDC, known memo, total < amount, before expiry | `partially_paid`. Later payments with the same memo add up |
 | USDC, known memo, total = amount, before expiry | `paid` |
 | USDC, known memo, total > amount | `paid`. The excess is recorded as `overpaid_amount` |
