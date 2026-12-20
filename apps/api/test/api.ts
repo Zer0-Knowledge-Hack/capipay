@@ -13,7 +13,7 @@ export function useApi(limits: { openLink?: number; checkout?: number } = {}) {
   const db = useTestDatabase();
   const openLinkLimiter = fakeLimiter(limits.openLink);
   const checkoutLimiter = fakeLimiter(limits.checkout);
-  const config = { databaseUrl: "unused", adminToken: ADMIN, receivingAccount: RECEIVING, openLinkLimiter, checkoutLimiter };
+  const config = { databaseUrl: "unused", adminToken: ADMIN, receivingAccount: RECEIVING, openLinkLimiter, checkoutLimiter, horizonUrl: "https://horizon.test" };
   const app = () => buildApp(config, db.sql());
 
   async function call(method: string, path: string, token?: string, body?: unknown, headers: Record<string, string> = {}) {

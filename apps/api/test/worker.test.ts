@@ -38,3 +38,19 @@ describe.skipIf(!hasDatabase)("with a database", () => {
     await settled();
   });
 });
+
+test("the cron ensures the single watcher is running", async () => {
+  const calls: string[] = [];
+  const namespace = {
+    idFromName: (name: string) => `id:${name}`,
+    get: (id: unknown) => ({
+      fetch: async (url: string) => (calls.push(`${String(id)} ${url}`), Response.json({ ok: true })),
+    }),
+  };
+  await worker.scheduled({}, { PAYMENT_WATCHER: namespace });
+  expect(calls).toEqual(["id:testnet https://watcher/ensure"]);
+});
+
+test("the cron fails loudly without the watcher binding", async () => {
+  await expect(worker.scheduled({}, {})).rejects.toThrow(/PAYMENT_WATCHER/);
+});

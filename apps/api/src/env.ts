@@ -14,6 +14,14 @@ export interface Bindings {
   RECEIVING_ACCOUNT?: string | undefined;
   OPEN_LINK_LIMITER?: RateLimiter | undefined;
   CHECKOUT_LIMITER?: RateLimiter | undefined;
+  HORIZON_URL?: string | undefined;
+  PAYMENT_WATCHER?: WatcherNamespace | undefined;
+}
+
+/** The Durable Object namespace binding of the payment watcher, as far as the Worker uses it. */
+export interface WatcherNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(url: string): Promise<Response> };
 }
 
 export interface Config {
@@ -26,10 +34,18 @@ export interface Config {
   openLinkLimiter: RateLimiter;
   /** The public checkout view: 60 a minute per IP. */
   checkoutLimiter: RateLimiter;
+  /** Horizon for the watcher. Testnet unless HORIZON_URL says otherwise. */
+  horizonUrl: string;
 }
+
+const DEFAULT_HORIZON_URL = "https://horizon-testnet.stellar.org";
 
 const MIN_ADMIN_TOKEN_LENGTH = 32;
 const postgresUrl = z.string().regex(/^postgres(ql)?:\/\/\S+$/);
+function parseHorizonUrl(url: string): string {
+  if (!/^https:\/\/\S+$/.test(url)) throw new Error("HORIZON_URL must be an https URL");
+  return url;
+}
 
 function limiter(binding: RateLimiter | undefined, name: string): RateLimiter {
   if (typeof binding?.limit !== "function") throw new Error(`The ${name} rate limiting binding is required`);
@@ -48,5 +64,6 @@ export function parseEnv(bindings: Bindings): Config {
     receivingAccount,
     openLinkLimiter: limiter(bindings.OPEN_LINK_LIMITER, "OPEN_LINK_LIMITER"),
     checkoutLimiter: limiter(bindings.CHECKOUT_LIMITER, "CHECKOUT_LIMITER"),
+    horizonUrl: parseHorizonUrl(bindings.HORIZON_URL ?? DEFAULT_HORIZON_URL),
   };
 }
