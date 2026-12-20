@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildPayUri, TESTNET_NETWORK_PASSPHRASE } from "../src";
+import { buildPayUri, DomainError, TESTNET_NETWORK_PASSPHRASE } from "../src";
 
 const ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 const usdc = { code: "USDC", issuer: ISSUER };
@@ -32,5 +32,21 @@ describe("buildPayUri (SEP-7)", () => {
     expect(() => buildPayUri({ ...base, memo: 0n })).toThrow();
     expect(() => buildPayUri({ ...base, amount: 0n })).toThrow();
     expect(() => buildPayUri({ ...base, msg: "x".repeat(301) })).toThrow();
+  });
+
+  test.each(["", "TOOLONGASSET1", "US&C", "US DC", "USD\u00c9", "a=b"])("rejects the asset code %p", (code) => {
+    const attempt = () => buildPayUri({ ...base, asset: { code, issuer: ISSUER } });
+    expect(attempt).toThrow(DomainError);
+    expect(attempt).toThrow("asset code");
+    try {
+      attempt();
+    } catch (error) {
+      expect((error as DomainError).code).toBe("invalid_asset");
+    }
+  });
+
+  test("accepts asset codes of 1 and 12 alphanumeric characters", () => {
+    expect(buildPayUri({ ...base, asset: { code: "A", issuer: ISSUER } })).toContain("&asset_code=A&");
+    expect(buildPayUri({ ...base, asset: { code: "ABCDEFGHIJK1", issuer: ISSUER } })).toContain("&asset_code=ABCDEFGHIJK1&");
   });
 });

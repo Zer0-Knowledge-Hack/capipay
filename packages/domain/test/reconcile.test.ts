@@ -166,4 +166,22 @@ describe("payments after the session closed", () => {
     );
     expect(d).toMatchObject({ transitions: ["late_payment", "paid"], paidTotal: parseUsdc("18.00") });
   });
+
+  test("a late overpayment is accepted through late_payment and the excess is recorded", () => {
+    const d = run(payment({ amount: parseUsdc("25.00"), ledgerClosedAt: AFTER }), session({ status: "expired" }));
+    expect(d).toEqual({
+      kind: "applied",
+      sessionId: "cs_1",
+      transitions: ["late_payment", "paid"],
+      paidTotal: parseUsdc("25.00"),
+      overpaidAmount: parseUsdc("7.00"),
+    });
+  });
+
+  test("a wrong-asset payment with a known memo never touches the session", () => {
+    const xlm = payment({ asset: { type: "native" }, memo: { type: "id", value: 42n } });
+    expect(run(xlm, session({ status: "pending" }))).toEqual({ kind: "unallocated", reason: "wrong_asset" });
+    const fake = payment({ asset: { type: "credit", code: "USDC", issuer: "GFAKE" } });
+    expect(run(fake, session({ status: "expired" }))).toEqual({ kind: "unallocated", reason: "wrong_asset" });
+  });
 });
