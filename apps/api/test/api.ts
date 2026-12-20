@@ -1,6 +1,7 @@
 import { expect } from "bun:test";
 import { buildApp } from "../src/composition";
 import { useTestDatabase } from "./db";
+import { fakeLimiter, RECEIVING } from "./fakes";
 
 export const ADMIN = "a".repeat(40);
 export const ADDRESS = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
@@ -8,9 +9,22 @@ export const ADDRESS = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5
 export type Json = Record<string, any>;
 
 /** The whole app, wired as in production, over a fresh test schema. */
-export function useApi() {
+export function useApi(limits: { openLink?: number; checkout?: number; openIp?: number; linkSession?: number } = {}) {
   const db = useTestDatabase();
-  const app = () => buildApp({ databaseUrl: "unused", adminToken: ADMIN }, db.sql());
+  const openLinkLimiter = fakeLimiter(limits.openLink);
+  const checkoutLimiter = fakeLimiter(limits.checkout);
+  const openIpLimiter = fakeLimiter(limits.openIp);
+  const linkSessionLimiter = fakeLimiter(limits.linkSession);
+  const config = {
+    databaseUrl: "unused",
+    adminToken: ADMIN,
+    receivingAccount: RECEIVING,
+    openLinkLimiter,
+    openIpLimiter,
+    linkSessionLimiter,
+    checkoutLimiter,
+  };
+  const app = () => buildApp(config, db.sql());
 
   async function call(method: string, path: string, token?: string, body?: unknown, headers: Record<string, string> = {}) {
     const all: Record<string, string> = { "content-type": "application/json", ...headers };
@@ -34,5 +48,5 @@ export function useApi() {
     return merchant;
   }
 
-  return { db, call, newAccount, newMerchant };
+  return { db, call, newAccount, newMerchant, openLinkLimiter, openIpLimiter, linkSessionLimiter, checkoutLimiter };
 }

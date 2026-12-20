@@ -47,6 +47,13 @@ export interface SessionRepository {
   /** Inserts the session in `created` with its first event. Throws SessionConflict on a taken memo or key. */
   createSession(session: NewCheckoutSession): Promise<CheckoutSession>;
   getSession(accountId: string, id: string): Promise<CheckoutSession | null>;
+  /** Any account's session: for the public checkout, which must never expose who owns it. */
+  findSession(id: string): Promise<CheckoutSession | null>;
+  /**
+   * Moves the session from `from` to `to` and records the event, only if it is still in `from`.
+   * Returns null when another request changed it first. Callers check the move with the domain first.
+   */
+  transition(id: string, from: SessionStatus, to: SessionStatus): Promise<CheckoutSession | null>;
   findByIdempotencyKey(accountId: string, key: string): Promise<CheckoutSession | null>;
   /** Frees a key whose 24 h window has passed, so it can be used again. */
   releaseIdempotencyKey(sessionId: string): Promise<void>;
@@ -119,6 +126,24 @@ export function createSessionRepository(sql: Sql): SessionRepository {
     async getSession(accountId, id) {
       const [row] = await sql<SessionRow[]>`select * from checkout_sessions where id = ${id} and account_id = ${accountId}`;
       return row ? toSession(row) : null;
+    },
+
+    async findSession(id) {
+      const [row] = await sql<SessionRow[]>`select * from checkout_sessions where id = ${id}`;
+      return row ? toSession(row) : null;
+    },
+
+    async transition(id, from, to) {
+      return sql.begin(async (tx) => {
+        const [row] = await tx<SessionRow[]>`
+          update checkout_sessions set status = ${to}, updated_at = clock_timestamp()
+          where id = ${id} and status = ${from}
+          returning *
+        `;
+        if (!row) return null;
+        await tx`insert into session_events (session_id, from_status, to_status) values (${id}, ${from}, ${to})`;
+        return toSession(row);
+      });
     },
 
     async findByIdempotencyKey(accountId, key) {

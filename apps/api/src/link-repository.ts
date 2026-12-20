@@ -25,6 +25,8 @@ export interface PaymentLinkRepository {
   createPaymentLink(link: NewPaymentLink): Promise<PaymentLink>;
   /** Only the account's own link; null for an unknown ID or another account's link. */
   getPaymentLink(accountId: string, id: string): Promise<PaymentLink | null>;
+  /** Any account's link, active or not: for a buyer opening it. */
+  findPaymentLink(id: string): Promise<PaymentLink | null>;
   listPaymentLinks(accountId: string): Promise<PaymentLink[]>;
   /** Idempotent: a link already inactive is returned unchanged. */
   deactivatePaymentLink(accountId: string, id: string): Promise<PaymentLink | null>;
@@ -69,6 +71,11 @@ export function createPaymentLinkRepository(sql: Sql): PaymentLinkRepository {
 
     async getPaymentLink(accountId, id) {
       const [row] = await sql<PaymentLinkRow[]>`select * from payment_links where id = ${id} and account_id = ${accountId}`;
+      return row ? toPaymentLink(row) : null;
+    },
+
+    async findPaymentLink(id) {
+      const [row] = await sql<PaymentLinkRow[]>`select * from payment_links where id = ${id}`;
       return row ? toPaymentLink(row) : null;
     },
 
