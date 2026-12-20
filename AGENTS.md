@@ -19,7 +19,7 @@ CapiPay is an **API-first crypto payment gateway on Stellar, USDC (Circle) only*
 | Path | Role | Stack | Checks |
 | --- | --- | --- | --- |
 | `packages/domain/` | Money, memos, session state machine, reconciliation rules, ports | Pure TypeScript | `bun test` (unit) |
-| `apps/api/` | Public `/v1` API, Postgres adapter, Horizon adapter, payment watcher (Durable Object) | Hono on Cloudflare Workers, Postgres (Neon via Hyperdrive) | Unit and integration tests |
+| `apps/api/` | Public `/v1` API, Postgres adapter, Horizon adapter, payment watcher (Durable Object) | Cloudflare Workers, Hono (Proposed, to confirm), Postgres (Neon via Hyperdrive) | Unit and integration tests |
 | `apps/landing/` | Marketing landing in `en`, `es`, `pt-BR` | React + Vite, own lockfile | `bun run typecheck`, `bun run build` |
 | `docs/` | Product definition, brand guide | Markdown | Review |
 | `odd/tasks/` | Specs for multi-PR work: scope, tasks, progress, evidence | Markdown | Review |
@@ -42,7 +42,7 @@ Run the checks before reporting work as done. If a check cannot run (no Docker, 
 
 ## 4. Architecture boundaries
 
-- **Domain is pure.** `packages/domain/src` imports only its own modules. `test/boundaries.test.ts` fails otherwise. Frameworks, drivers and the chain are adapters behind ports, wired in the composition root.
+- **Domain is pure.** `packages/domain/src` imports only its own modules. `test/boundaries.test.ts` fails on any package import or relative import that leaves `src`. Frameworks, drivers and the chain are adapters behind ports, wired in the composition root.
 - **Money is `bigint`** in 7-decimal USDC units. Never `number`, never floats. Decimal strings at the API boundary.
 - **State machine integrity.** Session status changes go through `canTransition()` / `assertTransition()` from `@capipay/domain`. Never hardcode a status change in an endpoint, adapter or UI.
 - **Idempotency.** Each network operation is processed exactly once (unique operation ID). Queue and webhook handlers must be idempotent.
@@ -51,10 +51,10 @@ Run the checks before reporting work as done. If a check cannot run (no Docker, 
 
 ## 5. Non-negotiable agent rules
 
-1. **Language:** English only for code, comments, identifiers, docs, commit messages and PR descriptions. Spanish (neutral LATAM, *tú*) and Brazilian Portuguese appear only in locale files.
+1. **Language:** English only for code, comments, identifiers, docs, commit messages and PR descriptions. Spanish (neutral LATAM, *tú*) and Brazilian Portuguese appear only in locale files and in quoted brand examples in `docs/brand/`.
 2. **Git provenance:**
    - Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `docs: ...`, `chore: ...`).
-   - **Never add `Co-Authored-By` or AI attribution trailers** (Claude, Cursor, ChatGPT, Copilot, Gemini, Antigravity…) to commits or PR descriptions. CI rejects them.
+   - **Never add `Co-Authored-By` or AI attribution trailers** (Claude, Cursor, ChatGPT, Copilot, Gemini, Antigravity…) to commits or PR descriptions. CI rejects them in commit messages, together with subjects that are not Conventional Commits.
    - Do not commit, push or open PRs unless the person you work with asks for it.
 3. **PR policy:**
    - Every change enters `main` through a PR, using `.github/pull_request_template.md` with the evidence section filled in.

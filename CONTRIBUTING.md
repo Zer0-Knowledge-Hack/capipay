@@ -18,11 +18,11 @@ A pull request that skips step 1 may be closed without review, even if the code 
 
 | Rule | Why |
 | --- | --- |
-| English for code, comments, identifiers, docs, commits and PRs. Customer-facing copy is written in English first and localized to neutral Latin American Spanish (*tú*, no voseo, no regional slang) and Brazilian Portuguese (*você*), only in locale files | CapiPay targets all of LATAM. See the [brand voice](docs/brand/README.md#6-voice) |
+| English for code, comments, identifiers, docs, commits and PRs. Customer-facing copy is written in English first and localized to neutral Latin American Spanish (*tú*, no voseo, no regional slang) and Brazilian Portuguese (*você*), only in locale files. Quoted brand examples in `docs/brand/` are the exception | CapiPay targets all of LATAM. See the [brand voice](docs/brand/README.md#6-voice) |
 | CapiPay is a payment gateway, not a wallet or an exchange. Custody is pass-through: funds are held only while an exception is resolved. Never claim it is "non-custodial" or that nobody is "responsible" | Legal wording must stay accurate. See the [product definition](docs/product-definition.md#3-core-decisions) |
 | Product decisions (pricing, fees, exception rules, limits) belong to the founder and are decided in issues, not in pull requests | Many rules are still marked **Proposed**. Do not turn a Proposed rule into code as if it were Decided without saying so |
 | Never commit secrets. Only `*.example` env files are tracked | The repository is public |
-| No AI attribution or `Co-Authored-By` trailers in commits or PRs | Human ownership and clean git provenance. CI rejects them |
+| No AI attribution or `Co-Authored-By` trailers in commits or PR descriptions | Human ownership and clean git provenance. CI checks commit messages; PR descriptions follow the same rule |
 | Testnet only until mainnet is approved. Never fabricate check results or transaction hashes | Evidence must be real |
 | No funding-application or grant material in the repository | The project stands on its own |
 
@@ -30,13 +30,15 @@ A pull request that skips step 1 may be closed without review, even if the code 
 
 ### Issues
 
-Every piece of work starts from an issue made with the **Task** form (blank issues are disabled). It has **Context**, **Deliverables**, **Acceptance criteria**, **Tests**, **How to verify**, **Out of scope** and **Depends on**. Read all of them before you start, and check **Depends on**: if a dependency is still open, coordinate with its owner.
+Every piece of work starts from an issue made with the **Task** form (blank issues are disabled; questions use the **Question** form). It has **Context**, **Deliverables**, **Acceptance criteria**, **Tests**, **How to verify**, **Out of scope** and **Depends on**. Read all of them before you start, and check **Depends on**: if a dependency is still open, coordinate with its owner.
 
 Each issue gets:
 
 - **One area label:** `area: docs` · `area: domain` · `area: api` · `area: landing` · `area: infra` · `area: brand`
 - **One type label:** `type: feat` · `type: fix` · `type: docs` · `type: chore` · `type: spike`
 - **One priority:** `P0` (blocks a deadline) · `P1` · `P2`
+
+Only maintainers can set labels: if you cannot, name the ones you suggest in the issue.
 
 Work that spans several pull requests also gets a spec in [`odd/tasks/`](odd/tasks): objective, scope, design, constraints, delivery strategy, tasks, acceptance criteria, progress and verification evidence. Keep its task table and progress up to date as each pull request lands.
 
@@ -70,7 +72,7 @@ Examples: `feat/12-payment-watcher`, `docs/3-contributing`, `chore/20-ci`.
 - The types are the branch types, plus `build`, `refactor`, `perf` and `revert` when they apply.
 - Each commit is one coherent unit, with its tests and docs alongside the behavior.
 - Do not mix unrelated changes, formatting sweeps or dependency bumps into a feature commit.
-- Never add `Co-Authored-By` or AI attribution (Claude, Cursor, ChatGPT, Copilot, Gemini…).
+- Never add a `Co-Authored-By` trailer or AI attribution (Claude, Cursor, ChatGPT, Copilot, Gemini, Codex…). The `Commit policy` check rejects them, and any subject that is not a Conventional Commit.
 
 ## Working on code
 
@@ -101,7 +103,7 @@ Never weaken or delete a test to make a change pass. Docs-only changes have no t
 
 ### Dependencies
 
-Add a dependency only when it solves a current requirement. Pin exact versions, check its maintenance and license, and review the lockfile diff: treat lockfile and CI changes as security-sensitive. Bun is the package manager (local and CI). Workers run on `workerd`, not Bun.
+Add a dependency only when it solves a current requirement. Pin new dependencies to exact versions, check their maintenance and license, and review the lockfile diff: treat lockfile and CI changes as security-sensitive. Bun is the package manager (local and CI). Workers run on `workerd`, not Bun.
 
 ## Security rules
 
@@ -112,7 +114,7 @@ The repository is **public**. Anything you push can be seen and copied.
 - Never expose a secret through frontend code, `VITE_*` variables, logs, screenshots, tests or docs. Missing or malformed secrets fail closed.
 - CI runs Gitleaks on every pull request and push to `main`, with a rule for Stellar secret seeds.
 - If you leak a secret, tell the team right away and rotate it. Deleting or amending the commit is not enough.
-- Do not open a public issue for a vulnerability. Report it privately through a GitHub security advisory.
+- Do not open a public issue for a vulnerability. Report it privately through the repository's **Security → Report a vulnerability** form (private vulnerability reporting).
 
 ## Pull requests
 
@@ -123,7 +125,8 @@ Keep a pull request reviewable in about an hour: around **400 changed lines** (a
 If the work is bigger, split it into **chained pull requests** (`B → A → main`):
 
 - Keep at most 4 open PRs in a chain. Every PR except the last one uses `Refs #N`.
-- Merge in order. When `A` merges, rebase only `B`'s own commits onto `main` (`git rebase --onto main <A's old tip> B`), push with `--force-with-lease`, and ask for the final review after that push.
+- Merge in order. Before `A` merges, record its tip (`git rev-parse A`). After it merges, retarget `B` to `main` if GitHub did not, rebase only `B`'s own commits (`git rebase --onto main <A's old tip> B`), push with `--force-with-lease`, and ask for the final review after that push.
+- Never delete `A`'s branch by hand while `A` is unmerged: GitHub closes `B`.
 - Never shrink a PR by deleting tests, comments or docs. If a unit really cannot be split, explain why in a "Size exception" section.
 
 ### Description
@@ -138,33 +141,39 @@ The description is pre-filled from [`.github/pull_request_template.md`](.github/
 
 ### Closes vs Refs
 
-- `Closes #N` only when **every** acceptance criterion of issue #N is met and ticked.
-- `Refs #N` for partial work. Say what is still missing.
-- A pull request that changes code must reference an issue. A maintainer can add the `no-issue` label to skip that.
+The `Issue gate` check reads the `- [ ]` checkboxes under **Acceptance criteria** in each referenced issue:
+
+- `Closes #N` (also `Fixes`/`Resolves`, the URL form, and issues linked in the Development sidebar) passes only when **every** acceptance criterion of #N is ticked. Tick them in the issue with evidence, or use `Refs #N`.
+- `Refs #N` is for partial work. The check keeps one comment on the PR listing what remains, and fails if every criterion of an open #N is already ticked: then use `Closes #N`.
+- A pull request that changes code must reference an issue. Docs-only changes (Markdown, images, `docs/`, the templates) may skip it. A maintainer can add the `no-issue` label to opt out.
+- An issue with no acceptance checklist does not block `Closes`. Editing an issue does not re-run the check: re-run it from the Actions tab or edit the PR description.
 
 ### Review and merge
 
 - At least **1 approval from someone other than the author**. The reviewer approves only when every acceptance criterion is met and the issue's **How to verify** steps pass for them. Otherwise they request changes and name the criterion that failed.
-- All checks must be green and all conversations resolved.
+- All checks must be green and all conversations resolved. The most recent push must be approved by someone other than its author.
 - Address review comments with new commits. Do not force-push over a branch under review, except to rebase a chained PR as above.
 - **Squash merge** only. The PR title becomes the commit on `main`, so it is a Conventional Commit: `feat(api): add checkout sessions (#12)`.
+- Once enabled, merges go through the **merge queue**, which tests each PR on top of the latest `main` and the PRs ahead of it. Do not update an approved branch only to catch up with `main`.
 
 ## Continuous integration
 
 | Workflow | Runs | Checks |
 | --- | --- | --- |
-| `CI` | Every PR and push to `main` | `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test` |
-| `Commit policy` | Every PR and push to `main` | No `Co-Authored-By` or AI attribution in commit messages; unit tests of the issue gate |
+| `CI` | Every PR and push to `main` | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`. `landing`: typecheck and build of `apps/landing` |
+| `Commit policy` | Every PR and push to `main` | `verify`: Conventional Commit subjects, no `Co-Authored-By` or AI attribution. `policy-tests`: tests of the policy script and the issue gate |
 | `Secrets` | Every PR and push to `main` | Gitleaks 8.30.1 with the Stellar seed rule |
-| `Issue gate` | Every PR to `main` | `Closes #N` needs every acceptance criterion of #N ticked; code changes need an issue reference |
-| `Deploy landing` | Pushes to `main` that touch `apps/landing` | Typecheck, build and deploy to Cloudflare Pages |
+| `Issue gate` | Every PR to `main` | `issue-gate`: `Closes #N` needs every acceptance criterion of #N ticked; code changes need an issue reference |
+| `Deploy landing` | Pushes to `main` that touch `apps/landing` or the workflow, and manual runs | Typecheck, build and deploy to Cloudflare Pages |
 
 ### Required `main` protection (repository admin)
 
 - Pull requests required, with at least one approval from someone other than the author.
-- Required checks: `CI / check`, `Secrets / scan`, `Commit policy / verify` and `Issue gate / issue-gate`.
-- Squash as the only merge method.
-- Stale approvals dismissed on new commits, conversations resolved before merge.
+- Required checks (by job name): `check`, `landing`, `scan`, `verify`, `policy-tests` and `issue-gate`.
+- Squash as the only merge method, through a required merge queue instead of requiring branches to be up to date.
+- Stale approvals dismissed on new commits, the most recent push approved by someone other than its author, conversations resolved before merge.
+- Automatically delete head branches after merge, so GitHub retargets chained PRs.
+- Private vulnerability reporting enabled.
 - Direct pushes and force pushes to `main` blocked, administrators included.
 
 ## Before you open a PR
@@ -174,9 +183,9 @@ The description is pre-filled from [`.github/pull_request_template.md`](.github/
 - [ ] `bun run typecheck` and `bun run test` pass locally.
 - [ ] Behavior changes come with tests, and the red step was observed (or N/A for non-code changes).
 - [ ] Docs, the spec in `odd/tasks/` and `.example` env files are updated if behavior, commands or configuration changed.
-- [ ] No secrets, no fabricated evidence, no "non-custodial" or "not responsible" claims, no Spanish or Portuguese outside locale files.
+- [ ] No secrets, no fabricated evidence, no "non-custodial" or "not responsible" claims, no Spanish or Portuguese outside locale files (quoted brand examples in `docs/brand/` excepted).
 - [ ] The PR is under ~400 changed lines, or chained, or it justifies a size exception.
 
 ## Questions
 
-Open an issue labelled `question`.
+Open an issue with the **Question** form.
