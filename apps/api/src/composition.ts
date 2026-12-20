@@ -28,6 +28,8 @@ export function buildApp(config: Config, sql: Sql): Hono<AppEnv> {
       sessions,
       receivingAccount: config.receivingAccount,
       openLinkLimiter: config.openLinkLimiter,
+      openIpLimiter: config.openIpLimiter,
+      linkSessionLimiter: config.linkSessionLimiter,
       checkoutLimiter: config.checkoutLimiter,
     });
   });

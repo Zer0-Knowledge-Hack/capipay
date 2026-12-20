@@ -144,12 +144,27 @@ describe("Horizon payment source", () => {
     expect(error).toMatchObject({ status: 429, retryAfterSeconds: 7 });
   });
 
-  test("throws on a response that is not the expected shape", async () => {
+  test("throws a HorizonError, not a ZodError, on a response that is not the expected shape", async () => {
     const source = createHorizonSource({
       horizonUrl: HORIZON,
       account: RECEIVING,
       fetch: async () => Response.json({ unexpected: true }),
     });
-    await expect(source.fetchPayments("0", 200)).rejects.toThrow();
+    const error = await source.fetchPayments("0", 200).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HorizonError);
+    expect(error).toMatchObject({ status: 200, retryAfterSeconds: null });
+    expect((error as HorizonError).message).toContain("/ledgers?order=desc&limit=1");
+    expect((error as HorizonError).message).toContain("_embedded");
+  });
+
+  test("throws a HorizonError on a body that is not JSON", async () => {
+    const source = createHorizonSource({
+      horizonUrl: HORIZON,
+      account: RECEIVING,
+      fetch: async () => new Response("<html>bad gateway</html>", { status: 200 }),
+    });
+    const error = await source.fetchPayments("0", 200).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HorizonError);
+    expect(error).toMatchObject({ status: 200, retryAfterSeconds: null });
   });
 });

@@ -34,12 +34,24 @@ export interface PayoutDestination {
   memo: PayoutMemo | null;
 }
 
+/** A UTF-16 string with an unpaired surrogate cannot be encoded as UTF-8, so it would not reach the network intact. */
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+
 function parsePayoutMemo(memo: PayoutMemo): PayoutMemo {
+  // The input is not trusted to match the type: it can come straight from a request body.
+  if (typeof memo?.value !== "string" || (memo.type !== "id" && memo.type !== "text")) {
+    throw new DomainError("invalid_memo", "A memo must be an id or a text with a string value");
+  }
   if (memo.type === "id") {
+    // "0" is accepted on purpose: it is a valid uint64 memo. Only our own session memos reserve 0
+    // (see isValidMemoId); a payout memo belongs to the destination, such as an exchange deposit.
     if (!/^(0|[1-9]\d{0,19})$/.test(memo.value) || BigInt(memo.value) > MAX_UINT64) {
       throw new DomainError("invalid_memo", "An id memo must be a whole number from 0 to 2^64 - 1");
     }
     return { type: "id", value: memo.value };
+  }
+  if (LONE_SURROGATE.test(memo.value)) {
+    throw new DomainError("invalid_memo", "A text memo must be valid Unicode");
   }
   const size = new TextEncoder().encode(memo.value).length;
   if (size === 0 || size > MAX_TEXT_MEMO_BYTES) {

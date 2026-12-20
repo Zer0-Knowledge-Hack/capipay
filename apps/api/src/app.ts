@@ -1,5 +1,6 @@
 import { DomainError } from "@capipay/domain";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
 import { adminTokenMatches, hashApiKey, isApiKeyFormat, parseBearer } from "./auth";
@@ -64,12 +65,29 @@ export async function readJson<T extends z.ZodType>(c: Context, schema: T): Prom
 
 const errorBody = (code: string, message: string) => ({ error: { code, message } });
 
+/**
+ * Code and fallback message for the statuses Hono middleware raises itself (`bodyLimit` answers 413 with an
+ * empty message). Any other status is `http_error`.
+ */
+const HTTP_ERRORS: Partial<Record<number, { code: string; message: string }>> = {
+  400: { code: "invalid_request", message: "Invalid request" },
+  413: { code: "payload_too_large", message: "Payload Too Large" },
+};
+
 /** The root app: error format, 404s and health. `mount` adds the routes. */
 export function createApp(mount: (app: Hono<AppEnv>) => void = () => {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   app.onError((error, c) => {
     if (error instanceof ApiError) return c.json(errorBody(error.code, error.message), error.status);
-    if (error instanceof DomainError) return c.json(errorBody(error.code, error.message), 422);
+    if (error instanceof DomainError) {
+      // A transition that is not allowed conflicts with the session's current state; other rule breaks are 422.
+      return c.json(errorBody(error.code, error.message), error.code === "invalid_transition" ? 409 : 422);
+    }
+    if (error instanceof HTTPException) {
+      const status = error.status as ContentfulStatusCode;
+      const known = HTTP_ERRORS[status];
+      return c.json(errorBody(known?.code ?? "http_error", error.message || known?.message || "Request failed"), status);
+    }
     console.error(error);
     return c.json(errorBody("internal_error", "Something went wrong"), 500);
   });

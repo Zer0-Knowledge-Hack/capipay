@@ -8,10 +8,14 @@
   "vars": {
     "HORIZON_URL": "https://horizon-testnet.stellar.org"
   },
-  // Public endpoints. Keys: client IP plus link for opening a link, client IP for the checkout view.
+  // Public endpoints. Keys: client IP plus link for opening a link, client IP alone for opening any link,
+  // the link alone for sessions created from it, client IP for the checkout view.
+  // The view allows 60 a minute per IP: poll every 3 to 5 seconds (12 to 20 a minute), not every second.
   "ratelimits": [
     { "name": "OPEN_LINK_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
-    { "name": "CHECKOUT_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+    { "name": "CHECKOUT_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } },
+    { "name": "OPEN_IP_LIMITER", "namespace_id": "1003", "simple": { "limit": 30, "period": 60 } },
+    { "name": "LINK_SESSION_LIMITER", "namespace_id": "1004", "simple": { "limit": 120, "period": 60 } }
   ],
   // One payment watcher. Its alarm polls Horizon every ~5 s; the cron restarts the loop if it ever stops.
   "durable_objects": {
