@@ -1,4 +1,4 @@
-import { settle, type Balance, type NetworkId, type Posting } from "@capipay/domain";
+import { settle, type Balance, type NetworkId, type Posting, type Settlement } from "@capipay/domain";
 import type { TransactionSql } from "postgres";
 import { newId } from "./auth";
 
@@ -35,7 +35,16 @@ export async function settleSession(tx: TransactionSql, session: { id: string; a
     group by t.network, t.asset order by t.network, t.asset
   `;
   const held: Balance[] = rows.map((r) => ({ network: r.network, asset: r.asset, amount: BigInt(r.held) }));
-  for (const s of settle({ sessionId: session.id, accountId: session.accountId, amount: session.amount, held })) {
+  let settlements: Settlement[];
+  try {
+    settlements = settle({ sessionId: session.id, accountId: session.accountId, amount: session.amount, held });
+  } catch (error) {
+    // The ledger misses part of this session, for example a payment recorded by a Worker older than the ledger.
+    // Failing here would undo the payment and stop detection for every merchant, so the money stays held instead.
+    console.error(`session ${session.id} is paid but was not settled: it needs a manual review`, error);
+    return;
+  }
+  for (const s of settlements) {
     const payoutId = newId("po");
     await tx`
       insert into payouts (id, session_id, account_id, network, asset, gross, fee, net)

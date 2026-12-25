@@ -100,6 +100,23 @@ describe.skipIf(!hasDatabase)("ledger", () => {
     ]);
   });
 
+  test("a session the ledger cannot settle is still recorded as paid and never blocks the watcher", async () => {
+    const s = await session();
+    // As if an older Worker had recorded this first part without a ledger.
+    await db.sql()`update checkout_sessions set paid_total = 40000000, status = 'partially_paid' where id = ${s.id}`;
+    const original = console.error;
+    const lines: string[] = [];
+    console.error = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+    try {
+      expect((await s.pay(usdc(600))).result.applied).toBe(1);
+    } finally {
+      console.error = original;
+    }
+    expect(await s.payouts()).toEqual([]);
+    expect(await s.balance("session_held", s.id)).toBe(usdc(600));
+    expect(lines.join()).toContain(s.id);
+  });
+
   test("the database refuses an unbalanced transaction", async () => {
     const write = db.sql().begin(async (tx) => {
       const [t] = await tx`insert into ledger_transactions (kind, network, asset) values ('receipt', 'x', 'y') returning id`;

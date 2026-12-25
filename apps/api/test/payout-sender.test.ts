@@ -50,6 +50,38 @@ test("errors back off, honor Retry-After and never stop the loop", async () => {
   expect(s.alarm()).toBe(91_000);
 });
 
+test("a step that works clears the failures, so the next error starts the backoff again", async () => {
+  let fail = true;
+  const s = setup(async () => {
+    if (fail) throw new Error("db down");
+    return "idle";
+  });
+  await quiet(() => s.sender.alarm());
+  await quiet(() => s.sender.alarm());
+  fail = false;
+  await s.sender.alarm();
+  fail = true;
+  await quiet(() => s.sender.alarm());
+  expect(s.alarm()).toBe(11_000);
+});
+
+test("ensure starts a stopped loop and leaves a scheduled one alone", async () => {
+  const s = setup(async () => "idle");
+  expect((await s.sender.fetch(new Request("https://sender/ensure"))).status).toBe(200);
+  expect(s.alarm()).toBe(1000);
+  await s.sender.alarm();
+  await s.sender.fetch(new Request("https://sender/ensure"));
+  expect(s.alarm()).toBe(16_000);
+  expect((await s.sender.fetch(new Request("https://sender/other"))).status).toBe(404);
+});
+
+test("without the key the loop idles instead of failing", async () => {
+  let alarm = 0;
+  const storage = { get: async () => undefined, put: async () => {}, getAlarm: async () => null, setAlarm: async (at: number) => void (alarm = at) };
+  await new PayoutSender({ storage }, {}, { now: () => 1000 }).alarm();
+  expect(alarm).toBe(16_000);
+});
+
 test("the cron starts the sender only when the payout key is set", async () => {
   const calls: string[] = [];
   const namespace = (name: string) => ({

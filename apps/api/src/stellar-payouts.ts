@@ -1,4 +1,4 @@
-import { formatUsdc, TESTNET_NETWORK_PASSPHRASE, USDC_DECIMALS, type PayoutChannel, type PayoutMemo } from "@capipay/domain";
+import { formatUsdc, parseUsdc, TESTNET_NETWORK_PASSPHRASE, USDC_DECIMALS, type PayoutChannel, type PayoutMemo } from "@capipay/domain";
 import { Account, Asset, Keypair, Memo, Operation, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
 import { createHorizonClient, HorizonError, latestLedger, type HorizonFetch } from "./horizon";
@@ -8,7 +8,16 @@ const VALID_SECONDS = 120;
 /** The most a payout may cost, in stroops (0.001 XLM). The network charges less unless it is congested. */
 const MAX_FEE_STROOPS = "10000";
 
-const accountBody = z.object({ sequence: z.string() });
+/**
+ * How long past its deadline a missing transaction is still not called expired, in ledger time. Horizon may be
+ * several servers, and one that lags can miss a transaction that landed: paying again then would pay twice.
+ */
+const EXPIRY_MARGIN_MS = 10 * 60 * 1000;
+
+const accountBody = z.object({
+  sequence: z.string(),
+  balances: z.array(z.object({ balance: z.string(), asset_code: z.string().optional(), asset_issuer: z.string().optional() })),
+});
 const transactionBody = z.object({ successful: z.boolean(), result_xdr: z.string() });
 
 export interface StellarPayoutOptions {
@@ -30,6 +39,12 @@ function keypairOf(secret: string, account: string): Keypair {
   }
   if (keypair?.publicKey() !== account) throw new Error("PAYOUT_SECRET must be the secret seed of RECEIVING_ACCOUNT");
   return keypair;
+}
+
+/** What an account holds of an asset. Null without a trustline. */
+function balanceOf(account: z.infer<typeof accountBody>, asset: Asset): bigint | null {
+  const line = account.balances.find((b) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer());
+  return line ? parseUsdc(line.balance) : null;
 }
 
 function assetOf(id: string): Asset {
@@ -65,16 +80,24 @@ export function createStellarPayouts(options: StellarPayoutOptions): PayoutChann
   const now = options.now ?? (() => new Date());
 
   return {
-    async prepare({ asset, amount, destination }) {
+    async prepare({ asset: assetId, amount, destination }) {
       if (destination.address === account) throw new Error("The payout destination is CapiPay's own account");
-      const { sequence } = await horizon.get(`/accounts/${account}`, accountBody);
+      const asset = assetOf(assetId);
+      // Known failures are found here: a transaction that fails on the network still costs its fee.
+      const receiver = await horizon.get(`/accounts/${destination.address}`, accountBody).catch((error: unknown) => {
+        if (error instanceof HorizonError && error.status === 404) throw new Error("The payout destination does not exist on the network");
+        throw error;
+      });
+      if (balanceOf(receiver, asset) === null) throw new Error(`The payout destination has no trustline to ${asset.getCode()}`);
+      const own = await horizon.get(`/accounts/${account}`, accountBody);
+      if ((balanceOf(own, asset) ?? 0n) < amount) throw new Error(`CapiPay does not hold enough ${asset.getCode()} to send this payout`);
       const maxTime = Math.floor(now().getTime() / 1000) + VALID_SECONDS;
-      const tx = new TransactionBuilder(new Account(account, sequence), {
+      const tx = new TransactionBuilder(new Account(account, own.sequence), {
         fee: MAX_FEE_STROOPS,
         networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
         timebounds: { minTime: 0, maxTime },
       })
-        .addOperation(Operation.payment({ destination: destination.address, asset: assetOf(asset), amount: amountOf(amount) }))
+        .addOperation(Operation.payment({ destination: destination.address, asset, amount: amountOf(amount) }))
         .addMemo(memoOf(destination.memo))
         .build();
       tx.sign(keypair);
@@ -97,7 +120,7 @@ export function createStellarPayouts(options: StellarPayoutOptions): PayoutChann
       } catch (error) {
         if (!(error instanceof HorizonError && error.status === 404)) throw error;
       }
-      return new Date(ledger.closed_at) > validUntil ? { kind: "expired" } : { kind: "unknown" };
+      return new Date(ledger.closed_at).getTime() > validUntil.getTime() + EXPIRY_MARGIN_MS ? { kind: "expired" } : { kind: "unknown" };
     },
   };
 }

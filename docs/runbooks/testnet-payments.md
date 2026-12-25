@@ -59,7 +59,7 @@ After each case, save the transaction hash and `GET /v1/checkout_sessions/:id/ev
 | Case | How | Expected |
 |---|---|---|
 | Payout | Pay 4.50 | The merchant receives 4.455, and the payout is `confirmed` |
-| No trustline | Use a payout address without one | The payout goes back to `pending` with `no_trust`, and is sent after the trustline is added |
+| No trustline | Use a payout address without one | The payout stays `pending` with a "no trustline" error, and is sent after the trustline is added |
 | Sender off | Leave `PAYOUT_SECRET` empty | The session is `paid` and the payout waits as `pending` |
 
 ```sql

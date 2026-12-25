@@ -41,3 +41,10 @@ Out of scope: volume tiers, refunds and claims, webhooks, payout endpoints, netw
 - Signing, hashing and result decoding were checked in local `workerd` with throwaway keys and a fake Horizon.
 - Not run yet: a real payout on testnet. Horizon calls were only tested against fakes.
 - Known limits: one payout at a time per network (roughly one every 5 to 10 s); XLM spent on fees is not in the ledger; sessions paid before migration 0008 get no payout.
+- Native review of `f5bf432` plus the NUL memo fix up to `1365355`: approved, with 11 non-blocking findings. Follow-up, tests first (12 red):
+  - A missing transaction is called expired only 10 minutes of ledger time after its deadline, so a lagging Horizon replica cannot cause a second payment.
+  - The destination account, its trustline and CapiPay's balance are checked before signing, so known failures cost no fee and do not hold the queue.
+  - A paid session the ledger cannot settle is logged for manual review instead of undoing the payment and stopping the watcher.
+  - Unpaid payouts are logged. Without the key, the sender idles instead of failing.
+- After the follow-up: domain 165 pass, API 229 pass, 0 fail; typecheck passes.
+- Still open: retries have no attempt limit (at most one per hour), and a session logged for manual review has no tool to settle it yet.

@@ -60,7 +60,7 @@ export type PayoutOutcome =
   | { kind: "confirmed" }
   /** The network processed it and no money moved. */
   | { kind: "failed"; error: string }
-  /** It is not there and its deadline passed in network time, so it can never be accepted. */
+  /** It is not there and its deadline is well past in network time, so it can never be accepted. */
   | { kind: "expired" }
   /** Not there yet: it may still arrive. */
   | { kind: "unknown" };

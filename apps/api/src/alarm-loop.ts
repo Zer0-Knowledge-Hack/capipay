@@ -9,3 +9,13 @@ export function backoffMs(failures: number, error: unknown): number {
   if (error instanceof PaymentSourceError && error.retryAfterSeconds !== null) return Math.max(delay, error.retryAfterSeconds * 1000);
   return delay;
 }
+
+/** The part of the Durable Object state an alarm loop uses. */
+export interface AlarmStorage {
+  storage: {
+    get(key: string): Promise<unknown>;
+    put(key: string, value: unknown): Promise<void>;
+    getAlarm(): Promise<number | null>;
+    setAlarm(at: number): Promise<void>;
+  };
+}

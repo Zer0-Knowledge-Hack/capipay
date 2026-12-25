@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { memoReference, PaymentSourceError, type PayoutChannel, type PayoutOrder, type PayoutOutcome, type PreparedPayout } from "@capipay/domain";
 import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "../src/networks";
 import { processPage } from "../src/payment-processing";
@@ -35,6 +35,14 @@ function fakeChannel() {
 describe.skipIf(!hasDatabase)("payout engine", () => {
   const { db, call, newMerchant } = useApi();
   let op = 0;
+  const logs: string[] = [];
+  const original = console.error;
+  beforeAll(() => {
+    console.error = (...args: unknown[]) => void logs.push(args.map(String).join(" "));
+  });
+  afterAll(() => {
+    console.error = original;
+  });
   beforeEach(async () => {
     // Each test owns the queue: earlier payouts wait far in the future.
     await db.sql()`update payout_attempts set outcome = 'expired' where outcome is null`;
@@ -114,6 +122,7 @@ describe.skipIf(!hasDatabase)("payout engine", () => {
     expect(await step(f.channel)).toBe("retry");
     const waiting = await p.read();
     expect(waiting).toMatchObject({ status: "pending", last_error: error });
+    expect(logs.at(-1)).toContain(error);
     expect(waiting.next_attempt_at.getTime()).toBeGreaterThan(Date.now() + 20_000);
     expect(await p.owed()).toBe("99000000");
     expect(await step(f.channel)).toBe("idle");
@@ -163,6 +172,8 @@ describe.skipIf(!hasDatabase)("payout engine", () => {
     expect(await p.read()).toMatchObject({ status: "pending", attempts: 0 });
     expect(await step(failing(new Error("bad destination")))).toBe("retry");
     expect(await p.read()).toMatchObject({ status: "pending", attempts: 1, last_error: "bad destination" });
+    expect(logs.at(-1)).toContain(`${(await p.read()).id} was not paid (attempt 1)`);
+    expect(logs.at(-1)).toContain("bad destination");
   });
 
   test("a merchant without a destination on the network waits and does not block the others", async () => {

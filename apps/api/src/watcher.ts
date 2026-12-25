@@ -1,6 +1,6 @@
 import type { PaymentPage, PaymentSource } from "@capipay/domain";
 import postgres from "postgres";
-import { backoffMs, MAX_BACKOFF_MS, POLL_MS } from "./backoff";
+import { backoffMs, MAX_BACKOFF_MS, POLL_MS, type AlarmStorage } from "./alarm-loop";
 import { parseEnv, type Bindings } from "./env";
 import { createHorizonSource } from "./horizon";
 import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "./networks";
@@ -49,16 +49,6 @@ export async function runTick(deps: TickDeps, state: WatcherState): Promise<Tick
   }
 }
 
-/** The part of the Durable Object state the watcher uses. */
-export interface WatcherStorage {
-  storage: {
-    get(key: string): Promise<unknown>;
-    put(key: string, value: unknown): Promise<void>;
-    getAlarm(): Promise<number | null>;
-    setAlarm(at: number): Promise<void>;
-  };
-}
-
 export interface WatcherOverrides {
   tick?: (state: WatcherState) => Promise<TickResult>;
   now?: () => number;
@@ -86,7 +76,7 @@ export class PaymentWatcher {
   private readonly now: () => number;
 
   constructor(
-    private readonly state: WatcherStorage,
+    private readonly state: AlarmStorage,
     env: Bindings,
     overrides: WatcherOverrides = {},
   ) {

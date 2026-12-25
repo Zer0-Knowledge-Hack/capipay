@@ -17,14 +17,14 @@ export interface Bindings {
   OPEN_IP_LIMITER?: RateLimiter | undefined;
   LINK_SESSION_LIMITER?: RateLimiter | undefined;
   HORIZON_URL?: string | undefined;
-  PAYMENT_WATCHER?: WatcherNamespace | undefined;
-  PAYOUT_SENDER?: WatcherNamespace | undefined;
+  PAYMENT_WATCHER?: AlarmNamespace | undefined;
+  PAYOUT_SENDER?: AlarmNamespace | undefined;
   /** Secret seed of RECEIVING_ACCOUNT. Left out of `Config`: only the payout sender reads it. */
   PAYOUT_SECRET?: string | undefined;
 }
 
 /** The namespace binding of a Durable Object with an alarm loop, as far as the Worker uses it. */
-export interface WatcherNamespace {
+export interface AlarmNamespace {
   idFromName(name: string): unknown;
   get(id: unknown): { fetch(url: string): Promise<Response> };
 }

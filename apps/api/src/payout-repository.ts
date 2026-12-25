@@ -27,7 +27,11 @@ export interface PayoutRepository {
   defer(payoutId: string, error: string, delayMs: number): Promise<boolean>;
 }
 
-const isUniqueViolation = (error: unknown) => (error as { code?: string }).code === "23505";
+/** Another sender opened an attempt on this network first. */
+function isOpenAttemptConflict(error: unknown): boolean {
+  const e = error as { code?: string; constraint_name?: string };
+  return e.code === "23505" && e.constraint_name === "payout_attempts_open_idx";
+}
 
 export function createPayoutRepository(sql: Sql): PayoutRepository {
   return {
@@ -77,8 +81,7 @@ export function createPayoutRepository(sql: Sql): PayoutRepository {
           return true;
         });
       } catch (error) {
-        // Another sender opened an attempt on this network first.
-        if (isUniqueViolation(error)) return false;
+        if (isOpenAttemptConflict(error)) return false;
         throw error;
       }
     },

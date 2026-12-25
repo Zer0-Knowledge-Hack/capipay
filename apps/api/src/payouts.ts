@@ -17,6 +17,10 @@ export interface PayoutDeps {
 
 export type PayoutStep = "idle" | "sent" | "waiting" | "confirmed" | "retry";
 
+function logUnpaid(payoutId: string, attempt: number, error: string): void {
+  console.error(`payout ${payoutId} was not paid (attempt ${attempt}) and will be retried: ${error}`);
+}
+
 /**
  * Advances the payouts of one network by one step. It never signs a second transaction for a payout while the
  * first may still be accepted: it stores each one before sending it, and until the network gives a certain
@@ -35,17 +39,18 @@ export async function runPayoutStep({ network, payouts, channel }: PayoutDeps): 
       return "waiting";
     }
     const error = outcome.kind === "failed" ? outcome.error : "expired before the network accepted it";
-    await payouts.release(open, outcome.kind, error, retryDelayMs(open.attempts));
+    if (await payouts.release(open, outcome.kind, error, retryDelayMs(open.attempts))) logUnpaid(open.payoutId, open.attempts, error);
     return "retry";
   }
 
   const due = await payouts.nextDue(network);
   if (!due) return "idle";
   const { attempts, destination, ...order } = due;
-  if (!destination) {
-    await payouts.defer(due.id, "no payout destination on this network", retryDelayMs(attempts + 1));
+  const defer = async (error: string): Promise<PayoutStep> => {
+    if (await payouts.defer(due.id, error, retryDelayMs(attempts + 1))) logUnpaid(due.id, attempts + 1, error);
     return "retry";
-  }
+  };
+  if (!destination) return defer("no payout destination on this network");
   const ready = { ...order, destination };
   let prepared: PreparedPayout;
   try {
@@ -54,8 +59,7 @@ export async function runPayoutStep({ network, payouts, channel }: PayoutDeps): 
     // The network could not be read: every payout is affected, so the whole step is tried again.
     if (error instanceof PaymentSourceError) throw error;
     // This payout cannot be signed: it waits, so it never blocks the ones behind it.
-    await payouts.defer(due.id, error instanceof Error ? error.message : String(error), retryDelayMs(attempts + 1));
-    return "retry";
+    return defer(error instanceof Error ? error.message : String(error));
   }
   // Another sender was faster: what was just signed is dropped, never sent.
   if (!(await payouts.startAttempt(network, ready, prepared))) return "waiting";

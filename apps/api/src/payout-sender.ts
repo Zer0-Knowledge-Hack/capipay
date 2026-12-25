@@ -1,13 +1,16 @@
 import postgres from "postgres";
-import { backoffMs, MAX_BACKOFF_MS, POLL_MS } from "./backoff";
+import { backoffMs, MAX_BACKOFF_MS, POLL_MS, type AlarmStorage } from "./alarm-loop";
 import { parseEnv, type Bindings } from "./env";
 import { STELLAR_TESTNET } from "./networks";
 import { createPayoutRepository } from "./payout-repository";
 import { runPayoutStep, type PayoutStep } from "./payouts";
 import { createStellarPayouts } from "./stellar-payouts";
-import type { WatcherStorage } from "./watcher";
 
-const DELAY_MS: Record<PayoutStep, number> = { idle: 15_000, sent: POLL_MS, waiting: POLL_MS, confirmed: 250, retry: 250 };
+/** With nothing to send. It is the longest a new payout waits before it is signed. */
+const IDLE_MS = 15_000;
+/** The queue moved, so another payout may be ready. */
+const NEXT_MS = 250;
+const DELAY_MS: Record<PayoutStep, number> = { idle: IDLE_MS, sent: POLL_MS, waiting: POLL_MS, confirmed: NEXT_MS, retry: NEXT_MS };
 
 export interface SenderOverrides {
   step?: () => Promise<PayoutStep>;
@@ -17,7 +20,8 @@ export interface SenderOverrides {
 /** One step against the real adapters. The only place that reads the payout key. */
 async function liveStep(env: Bindings): Promise<PayoutStep> {
   const secret = env.PAYOUT_SECRET;
-  if (!secret) throw new Error("PAYOUT_SECRET is missing: payouts are waiting");
+  // A supported mode: payments are detected and payouts wait until the key is set.
+  if (!secret) return "idle";
   const config = parseEnv(env);
   const channel = createStellarPayouts({ horizonUrl: config.horizonUrl, account: config.receivingAccount, secret });
   const sql = postgres(config.databaseUrl, { max: 1, fetch_types: false, onnotice: () => {} });
@@ -34,7 +38,7 @@ export class PayoutSender {
   private readonly now: () => number;
 
   constructor(
-    private readonly state: WatcherStorage,
+    private readonly state: AlarmStorage,
     env: Bindings,
     overrides: SenderOverrides = {},
   ) {
