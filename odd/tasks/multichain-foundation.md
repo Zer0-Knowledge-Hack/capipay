@@ -46,4 +46,5 @@ KALEA can enter as another way to fund a session, and Puls3 as an API client tha
 - After T5, against Postgres 17.6: domain 157 pass, API 182 pass, 0 fail; typecheck passes in both. Migrations 0005 and 0007 are tested over rows stored in the old schema.
 - `payment-repository.test.ts` was rewritten: it guarded the `bigint` memo column, which no longer exists. References are compared as text, and the same out-of-range memos are still tested.
 - Migrations 0005 and 0007 drop columns after copying them, so the previous API version cannot run on the new schema: deploy both together. Nothing is deployed today.
+- Native review (risk and reliability lenses) approved T1 to T5 with one advisory: a text memo with a NUL character. It predates this work. Reproduced with a failing test and fixed in the Horizon adapter in its own commit.
 - Not run: real payments on testnet after these changes.

@@ -35,7 +35,7 @@ export function createPaymentRepository(sql: Sql): PaymentRepository {
         const [seen] = await tx`select 1 from payments where network = ${payment.network} and operation_id = ${payment.operationId}`;
         if (seen) return "duplicate" as const;
 
-        // Compared as text: whatever a payer sends, it can only fail to match.
+        // Compared as text, so a value out of range for a number (such as a memo above 2^63 - 1) just does not match.
         const { reference } = payment;
         const [row] =
           reference === null
