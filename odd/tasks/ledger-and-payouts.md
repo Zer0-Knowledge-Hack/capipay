@@ -90,3 +90,5 @@ Native review of the whole chain: approved, with 13 non-blocking findings. Follo
 - A test covers the payout of a late payment.
 
 After it: domain 165 pass, API 242 pass, 0 fail; typecheck passes. Still open: a signed transaction that the network refuses for another reason, such as a stale sequence number, holds the queue until it can be called expired. This is on purpose: a new one before that could pay twice. Also open: a stored mark for sessions that need a manual review, the destination's trustline limit, and `truncate` on the ledger tables.
+
+**Excess under 0.10 USDC, 2026-12-25.** The founder confirmed that it goes to the merchant. S3 has the rule. Tests first (2 red). Before mainnet, the terms the buyer sees must say it. The overpaid case of the testnet run above was over the limit, so it does not change.
