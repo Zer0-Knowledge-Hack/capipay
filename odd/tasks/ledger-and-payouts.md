@@ -39,7 +39,6 @@ Out of scope: volume tiers, refunds and claims, webhooks, payout endpoints, netw
 - Red steps: T1 and the new modules of T3 and T4 failed to load; T2 with 8 failures; the unsignable payout case with 1.
 - After T4, against Postgres 17.6: domain 165 pass, API 220 pass, 0 fail; typecheck passes in both. `wrangler deploy --dry-run` bundles at 400 KiB gzip.
 - Signing, hashing and result decoding were checked in local `workerd` with throwaway keys and a fake Horizon.
-- Not run yet: a real payout on testnet. Horizon calls were only tested against fakes.
 - Known limits: one payout at a time per network (roughly one every 5 to 10 s); XLM spent on fees is not in the ledger; sessions paid before migration 0008 get no payout.
 - Native review of `f5bf432` plus the NUL memo fix up to `1365355`: approved, with 11 non-blocking findings. Follow-up, tests first (12 red):
   - A missing transaction is called expired only 10 minutes of ledger time after its deadline, so a lagging Horizon replica cannot cause a second payment.
@@ -50,3 +49,20 @@ Out of scope: volume tiers, refunds and claims, webhooks, payout endpoints, netw
 - Native review of `0a0df85`: approved, with 7 non-blocking findings. Follow-up, tests first (3 red): a destination Horizon answers 400 to only defers its own payout, and a transaction past its deadline or a removed key is logged. The runbook has a query for paid sessions without a payout.
 - After it: domain 165 pass, API 231 pass, 0 fail; typecheck passes.
 - Still open: retries have no attempt limit (at most one per hour), and a session logged for manual review has no tool to settle it yet.
+- Native review of `07f5662`: approved, with 4 suggestions left open (repeated log lines, and one message for both a 400 and a 404).
+
+### Testnet run, 2026-12-24
+
+Local Worker (`wrangler dev`) and Postgres against Stellar testnet with Circle's test USDC. Receiving account `GBJ4Q4WYM7PBHQACDF3AR7WFP75PNW63UGICMAUVWZULV6ACG6ZOHOYN`.
+
+| Case | Paid | Merchant received | Payout transaction |
+|---|---|---|---|
+| Exact | 4.50 | 4.455 | `202b636ad9c549a089f8e9dfd80318e977461ef64500f7ffdf5395dcf2c6e69d` |
+| Short, then top-up | 2.00 + 2.50 | 4.455 | `e1757313a96e2612c5fe945033d583a5818b38b68d189c55563c536387fb70c5` |
+| Overpaid | 5.00 of 4.50 | 4.455, and 0.50 stays held | `36ff404688a121fe4417db21ac1ddc66988a29dff1a882f16d5f5c7d71ed2ff4` |
+| No trustline, then added | 2.00 | 1.98, after two attempts that signed nothing | `35153761b2a27ff495c22943cea839bf17339d87d576eb0c7a35952a3d2edc85` |
+| Worker killed with the payout sent and not confirmed | 3.00 | 2.97, once: the restarted Worker confirmed the same transaction | `6851f438af93125e249251bd64a3800848d179c1d78ddc6c1fff149428af3268` |
+
+Horizon shows exactly these five outgoing payments. The receiving account holds 0.685 USDC, the same as `custody` in the ledger: 0.185 in fees and 0.50 held for the buyer who overpaid.
+
+Not covered on testnet: an expired or failed transaction, and a late payment.

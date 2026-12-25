@@ -24,7 +24,7 @@ This funds a new account with Friendbot and adds a trustline to Circle's testnet
 bun run testnet create-account --secret-file ~/.capipay/payer.secret
 ```
 
-Then get testnet USDC for the payer's `G...` key at [faucet.circle.com](https://faucet.circle.com) (network: Stellar testnet).
+Then get testnet USDC for the payer's `G...` key at [faucet.circle.com](https://faucet.circle.com) (network: Stellar testnet). Swapping Friendbot XLM for USDC on the testnet DEX also works while it has offers.
 
 ## 3. Run the API and the watcher
 
