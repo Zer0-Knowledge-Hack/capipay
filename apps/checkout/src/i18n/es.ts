@@ -1,0 +1,55 @@
+import type { Dict } from "./en";
+
+// Neutral Latin American Spanish, "tú". No voseo, no regional slang. See docs/brand/README.md.
+export const es: Dict = {
+  language: "Idioma",
+  loading: "Abriendo el pago",
+  timeLeft: "Tiempo restante",
+  amountToSend: "Monto a enviar",
+  scan: "Escanéalo con una wallet de Stellar",
+  qrLabel: "Código QR con los datos del pago",
+  openWallet: "Abrir en mi wallet",
+  manual: "O envíalo tú mismo",
+  address: "Dirección",
+  memo: "Memo",
+  memoRequired: "El memo es obligatorio. Sin él, no podemos identificar tu pago.",
+  network: "Red",
+  networkOnly: (asset) => `Envía solo ${asset} por la red Stellar. Lo que envíes por otra red se puede perder.`,
+  copy: "Copiar",
+  copied: "Copiado",
+  copyLabel: (what) => `Copiar: ${what}`,
+  keepOpen: "Esta página se actualiza sola cuando llega tu pago.",
+  offline: "Perdimos la conexión. Estamos intentando de nuevo.",
+  restart: "Empezar de nuevo",
+  retry: "Intentar de nuevo",
+  verifiedBy: "Pagos verificados por",
+  views: {
+    waiting: { label: "Esperando el pago", title: "Esperando el pago", text: () => "" },
+    partial: {
+      label: "Pago parcial",
+      title: "Pago parcial",
+      text: (paid, amount) => `Recibimos ${paid} de ${amount}. Envía el resto con el mismo memo.`,
+    },
+    checking: {
+      label: "Se acabó el tiempo",
+      title: "Buscando tu pago",
+      text: () => "El tiempo para pagar terminó, así que no envíes nada ahora. Si ya pagaste, espera aquí un momento.",
+    },
+    paid: { label: "Pagado", title: "Pago confirmado", text: () => "Tu pago está verificado en Stellar. Puedes cerrar esta página." },
+    expired: { label: "Expirado", title: "Este pago expiró", text: () => "Ya no uses sus datos de pago. Si ya pagaste, contacta al vendedor." },
+    late: {
+      label: "Pago tardío",
+      title: "Tu pago llegó tarde",
+      text: (paid, amount) => `Recibimos ${paid} de ${amount} cuando el tiempo ya había terminado. Contacta al vendedor.`,
+    },
+    refunded: { label: "Reembolsado", title: "Este pago fue reembolsado", text: () => "Se devolvió todo o una parte. Contacta al vendedor para conocer los detalles." },
+  },
+  expiredShort: (paid) => `Recibimos ${paid} antes de que terminara el tiempo. Contacta al vendedor y no envíes nada más.`,
+  failures: {
+    linkNotFound: { title: "No encontramos este link de pago", text: "Revisa que el link esté completo o pide uno nuevo al vendedor." },
+    sessionNotFound: { title: "No encontramos este pago", text: "Abre otra vez el link de pago o pide uno nuevo al vendedor." },
+    inactive: { title: "Este link de pago no está activo", text: "El vendedor lo desactivó. Pídele uno nuevo." },
+    rateLimited: { title: "Demasiados intentos", text: "Espera un minuto e intenta de nuevo." },
+    unavailable: { title: "No podemos abrir el pago", text: "Revisa tu conexión e intenta de nuevo." },
+  },
+};
