@@ -9,6 +9,44 @@ test("migrations are loaded in name order", async () => {
   expect(names[0]).toBe("0001_accounts_stores.sql");
 });
 
+describe.skipIf(!hasDatabase)("0005 keeps existing sessions and payments", () => {
+  const db = useTestDatabase("0005");
+
+  test("moves memos, operations and assets to the network-neutral columns", async () => {
+    const sql = db.sql();
+    const memo = "9223372036854775807";
+    await sql`insert into accounts (id, name) values ('acct_1', 'Cafe Lima')`;
+    await sql`
+      insert into checkout_sessions (id, account_id, amount, memo, status, paid_total, expires_at, created_at)
+      values ('cs_1', 'acct_1', 100000000, ${memo}, 'paid', 100000000, now() + interval '10 minutes', now())
+    `;
+    const row = { transaction_hash: "tx", amount: "100000000", ledger_closed_at: new Date("2026-12-20T03:10:00Z") };
+    const none = { session_id: null, asset_code: null, asset_issuer: null, memo_type: null, memo: null };
+    const old = [
+      { ...row, ...none, id: "pay_1", horizon_operation_id: "1", session_id: "cs_1", asset_code: "USDC", asset_issuer: "GA", memo_type: "id", memo, unallocated_reason: null },
+      { ...row, ...none, id: "pay_2", horizon_operation_id: "2", unallocated_reason: "wrong_asset" },
+      { ...row, ...none, id: "pay_3", horizon_operation_id: "3", asset_code: "USDC", asset_issuer: "GA", memo_type: "text", memo: "hi", unallocated_reason: "unknown_memo" },
+    ];
+    for (const payment of old) await sql`insert into payments ${sql(payment)}`;
+
+    await migrate(sql, (await loadMigrations()).filter((m) => m.name < "0006"));
+
+    expect([...(await sql`select * from session_references`)]).toEqual([
+      { session_id: "cs_1", network: "stellar:testnet", type: "memo_id", value: memo },
+    ]);
+    const rows = await sql`
+      select id, network, operation_id, session_id, asset, amount::text, reference_type, reference_value, settled_at, unallocated_reason
+      from payments order by id
+    `;
+    const now = { network: "stellar:testnet", amount: "100000000", settled_at: row.ledger_closed_at };
+    expect([...rows]).toEqual([
+      { ...now, id: "pay_1", operation_id: "1", session_id: "cs_1", asset: "USDC:GA", reference_type: "memo_id", reference_value: memo, unallocated_reason: null },
+      { ...now, id: "pay_2", operation_id: "2", session_id: null, asset: "native", reference_type: null, reference_value: null, unallocated_reason: "wrong_asset" },
+      { ...now, id: "pay_3", operation_id: "3", session_id: null, asset: "USDC:GA", reference_type: "memo_text", reference_value: "hi", unallocated_reason: "unknown_reference" },
+    ]);
+  });
+});
+
 describe.skipIf(!hasDatabase)("migrate", () => {
   const db = useTestDatabase();
 

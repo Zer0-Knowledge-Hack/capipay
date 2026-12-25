@@ -41,7 +41,7 @@ function fakeHorizon(records: unknown[], extra: Record<string, unknown> = {}) {
     if (url in extra) return respond(extra[url]);
     return new Response("not found", { status: 404 });
   };
-  return { urls, source: createHorizonSource({ horizonUrl: HORIZON, account: RECEIVING, fetch: fetcher }) };
+  return { urls, source: createHorizonSource({ network: "stellar:testnet", horizonUrl: HORIZON, account: RECEIVING, fetch: fetcher }) };
 }
 
 describe("Horizon payment source", () => {
@@ -60,13 +60,14 @@ describe("Horizon payment source", () => {
     const page = await source.fetchPayments("99", 200);
     expect(page.payments).toEqual([
       {
+        network: "stellar:testnet",
         operationId: "100",
         transactionHash: "hash-100",
         successful: true,
-        asset: { type: "credit", code: "USDC", issuer: USDC_ISSUER },
+        asset: `USDC:${USDC_ISSUER}`,
         amount: 180_000_000n,
-        memo: { type: "id", value: 42n },
-        ledgerClosedAt: new Date("2026-12-20T03:10:00Z"),
+        reference: { type: "memo_id", value: "42" },
+        settledAt: new Date("2026-12-20T03:10:00Z"),
       },
     ]);
     expect(page.nextCursor).toBe("100");
@@ -81,10 +82,10 @@ describe("Horizon payment source", () => {
       payment("5", { transaction_successful: false, transaction: tx("id", "42", false) }),
     ]);
     const [text, hash, none, native, failed] = (await source.fetchPayments("0", 200)).payments;
-    expect(text?.memo).toEqual({ type: "text", value: "internal" });
-    expect(hash?.memo).toEqual({ type: "hash", value: "q83v" });
-    expect(none?.memo).toBeNull();
-    expect(native?.asset).toEqual({ type: "native" });
+    expect(text?.reference).toEqual({ type: "memo_text", value: "internal" });
+    expect(hash?.reference).toEqual({ type: "memo_hash", value: "q83v" });
+    expect(none?.reference).toBeNull();
+    expect(native?.asset).toBe("native");
     expect(native?.amount).toBe(50_000_000n);
     expect(failed?.successful).toBe(false);
   });
@@ -109,7 +110,7 @@ describe("Horizon payment source", () => {
     ]);
     const page = await source.fetchPayments("0", 200);
     expect(page.payments).toHaveLength(1);
-    expect(page.payments[0]).toMatchObject({ operationId: "7", asset: { type: "native" }, amount: 100_000_000_000n });
+    expect(page.payments[0]).toMatchObject({ operationId: "7", asset: "native", amount: 100_000_000_000n });
   });
 
   test("reads an account merge into the account, with the amount from its effects", async () => {
@@ -124,7 +125,7 @@ describe("Horizon payment source", () => {
     };
     const { source } = fakeHorizon([merge], { [`${HORIZON}/operations/9/effects?limit=50`]: effects });
     const [credited] = (await source.fetchPayments("0", 200)).payments;
-    expect(credited).toMatchObject({ operationId: "9", asset: { type: "native" }, amount: 35_000_000n });
+    expect(credited).toMatchObject({ operationId: "9", asset: "native", amount: 35_000_000n });
   });
 
   test("a full page sets the watermark to its last payment, not the newest ledger", async () => {
@@ -135,6 +136,7 @@ describe("Horizon payment source", () => {
 
   test("throws a HorizonError with the status and Retry-After on 429", async () => {
     const source = createHorizonSource({
+      network: "stellar:testnet",
       horizonUrl: HORIZON,
       account: RECEIVING,
       fetch: async () => new Response("slow down", { status: 429, headers: { "retry-after": "7" } }),
@@ -146,6 +148,7 @@ describe("Horizon payment source", () => {
 
   test("throws a HorizonError, not a ZodError, on a response that is not the expected shape", async () => {
     const source = createHorizonSource({
+      network: "stellar:testnet",
       horizonUrl: HORIZON,
       account: RECEIVING,
       fetch: async () => Response.json({ unexpected: true }),
@@ -159,6 +162,7 @@ describe("Horizon payment source", () => {
 
   test("throws a HorizonError on a body that is not JSON", async () => {
     const source = createHorizonSource({
+      network: "stellar:testnet",
       horizonUrl: HORIZON,
       account: RECEIVING,
       fetch: async () => new Response("<html>bad gateway</html>", { status: 200 }),

@@ -45,7 +45,7 @@ Create a merchant, a payout address and a Payment Link as in the README, then op
 | Short, then top-up | `--amount 2.00`, then `--amount 2.50` with the same memo | `partially_paid`, then `paid` |
 | No one pays | Wait past `expires_at` | `expired` within one tick of a newer ledger |
 | Late payment | Pay an expired session's memo | `late_payment`, then `paid` if the total covers it |
-| Unknown memo | `--memo 1` | Payment stored as unallocated, `unknown_memo` |
+| Unknown memo | `--memo 1` | Payment stored as unallocated, `unknown_reference` |
 | Dust | `--amount 0.05` without a memo | Unallocated, `dust` |
 
-After each case, save the transaction hash and `GET /v1/checkout_sessions/:id/events` (the timeline) as evidence in the T4 PR. Unallocated payments: `select horizon_operation_id, unallocated_reason from payments where session_id is null`.
+After each case, save the transaction hash and `GET /v1/checkout_sessions/:id/events` (the timeline) as evidence in the T4 PR. Unallocated payments: `select network, operation_id, unallocated_reason from payments where session_id is null`.

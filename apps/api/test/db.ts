@@ -14,8 +14,11 @@ if (!hasDatabase) {
   console.warn("TEST_DATABASE_URL is unset: skipping the Postgres integration tests");
 }
 
-/** A fresh schema with every migration applied, dropped after the file's tests. */
-export function useTestDatabase(): { sql: () => Sql } {
+/**
+ * A fresh schema with every migration applied, dropped after the file's tests.
+ * `before` stops at that migration, to test what it does to rows that already exist.
+ */
+export function useTestDatabase(before?: string): { sql: () => Sql } {
   const schema = `test_${crypto.randomUUID().replaceAll("-", "")}`;
   let sql: Sql | undefined;
   beforeAll(async () => {
@@ -24,7 +27,7 @@ export function useTestDatabase(): { sql: () => Sql } {
     await admin.unsafe(`create schema ${schema}`);
     await admin.end();
     sql = postgres(url!, { max: 4, onnotice: () => {}, connection: { search_path: schema } });
-    await migrate(sql, await loadMigrations());
+    await migrate(sql, (await loadMigrations()).filter((m) => before === undefined || m.name < before));
   });
   afterAll(async () => {
     if (!sql) return;

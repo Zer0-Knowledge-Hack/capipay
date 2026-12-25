@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll } from "bun:test";
 import { assertOutsideRepo, buildPaymentTx, buildTrustlineTx, createTestnetAccount } from "../scripts/testnet-tools";
-import { TESTNET_USDC } from "../src/public-routes";
+import { TESTNET_USDC } from "../src/networks";
 import { RECEIVING } from "./fakes";
 
 const source = Keypair.random();
@@ -37,7 +37,7 @@ describe("buildPaymentTx", () => {
     expect(op.asset.getIssuer()).toBe(TESTNET_USDC.issuer);
   });
 
-  test("can pay without a memo, to test unknown_memo", () => {
+  test("can pay without a memo, to test unknown_reference", () => {
     const tx = buildPaymentTx(account(), { to: RECEIVING, amount: 1n, memo: null, usdc: TESTNET_USDC, fee: "100" });
     expect(tx.memo.type).toBe("none");
     const op = tx.operations[0]!;

@@ -1,25 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import { MAX_MEMO_ID, reconcile, type IncomingPayment, type PaymentPage, type SessionSnapshot } from "@capipay/domain";
+import { MAX_MEMO_ID, memoReference, reconcile, type IncomingPayment, type PaymentPage, type SessionSnapshot } from "@capipay/domain";
 import { createPaymentRepository } from "../src/payment-repository";
 import { processPage } from "../src/payment-processing";
-import { TESTNET_USDC } from "../src/public-routes";
+import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "../src/networks";
 import { useApi, type Json } from "./api";
 import { hasDatabase } from "./db";
 
-const USDC = { type: "credit", code: TESTNET_USDC.code, issuer: TESTNET_USDC.issuer } as const;
 let op = 1000;
 
 function incoming(memo: bigint | null, amount: string, at: Date, fields: Partial<IncomingPayment> = {}): IncomingPayment {
   op += 1;
   const [whole, frac = ""] = amount.split(".");
   return {
+    network: STELLAR_TESTNET,
     operationId: String(op),
     transactionHash: `tx${op}`,
     successful: true,
-    asset: USDC,
+    asset: ACCEPTED_TOKENS[0]!.asset,
     amount: BigInt(whole!) * 10_000_000n + BigInt(frac.padEnd(7, "0")),
-    memo: memo === null ? null : { type: "id", value: memo },
-    ledgerClosedAt: at,
+    reference: memo === null ? null : memoReference(memo),
+    settledAt: at,
     ...fields,
   };
 }
@@ -28,7 +28,7 @@ const page = (payments: IncomingPayment[], watermark = new Date()): PaymentPage 
 
 describe.skipIf(!hasDatabase)("payment processing", () => {
   const { db, call, newMerchant } = useApi();
-  const process = (p: PaymentPage) => processPage({ payments: createPaymentRepository(db.sql()), usdc: TESTNET_USDC }, p);
+  const process = (p: PaymentPage) => processPage({ payments: createPaymentRepository(db.sql()), accepted: ACCEPTED_TOKENS }, p);
 
   async function session(amount = "10.00", open = true) {
     const { api_key } = await newMerchant();
@@ -106,21 +106,21 @@ describe.skipIf(!hasDatabase)("payment processing", () => {
     const at = new Date();
     const unknown = incoming(987654321n, "5.00", at);
     const noMemo = incoming(null, "5.00", at);
-    const text = incoming(null, "5.00", at, { memo: { type: "text", value: "12345" } });
+    const text = incoming(null, "5.00", at, { reference: { type: "memo_text", value: "12345" } });
     const dust = incoming(null, "0.09", at);
-    const xlm = incoming(null, "5.00", at, { asset: { type: "native" } });
-    const other = incoming(null, "5.00", at, { asset: { type: "credit", code: "USDC", issuer: "GOTHER" } });
+    const xlm = incoming(null, "5.00", at, { asset: "native" });
+    const other = incoming(null, "5.00", at, { asset: "USDC:GOTHER" });
     const result = await process(page([unknown, noMemo, text, dust, xlm, other], new Date(0)));
     expect(result).toMatchObject({ applied: 0, unallocated: 6 });
     const rows = await db.sql()`
-      select horizon_operation_id as op, unallocated_reason as reason from payments
-      where horizon_operation_id = any(${[unknown, noMemo, text, dust, xlm, other].map((p) => p.operationId)})
-      order by horizon_operation_id
+      select operation_id as op, unallocated_reason as reason from payments
+      where operation_id = any(${[unknown, noMemo, text, dust, xlm, other].map((p) => p.operationId)})
+      order by operation_id
     `;
-    expect(rows.map((r) => r.reason)).toEqual(["unknown_memo", "unknown_memo", "unknown_memo", "dust", "wrong_asset", "wrong_asset"]);
+    expect(rows.map((r) => r.reason)).toEqual(["unknown_reference", "unknown_reference", "unknown_reference", "dust", "wrong_asset", "wrong_asset"]);
   });
 
-  test("a memo outside 1..2^63-1 is unallocated as unknown_memo and does not fail the page", async () => {
+  test("a memo outside 1..2^63-1 is unallocated as unknown_reference and does not fail the page", async () => {
     const s = await session();
     const huge = incoming(MAX_MEMO_ID + 1n, "5.00", before(s));
     const zero = incoming(0n, "5.00", before(s));
@@ -129,13 +129,13 @@ describe.skipIf(!hasDatabase)("payment processing", () => {
     const result = await process(page([huge, zero, max, real], before(s)));
     expect(result).toMatchObject({ applied: 1, unallocated: 3, duplicates: 0 });
     const rows = await db.sql()`
-      select horizon_operation_id as op, memo, unallocated_reason as reason, session_id from payments
-      where horizon_operation_id = any(${[huge, zero, max].map((p) => p.operationId)}) order by horizon_operation_id
+      select operation_id as op, reference_value as memo, unallocated_reason as reason, session_id from payments
+      where operation_id = any(${[huge, zero, max].map((p) => p.operationId)}) order by operation_id
     `;
     expect([...rows]).toEqual([
-      { op: huge.operationId, memo: (MAX_MEMO_ID + 1n).toString(), reason: "unknown_memo", session_id: null },
-      { op: zero.operationId, memo: "0", reason: "unknown_memo", session_id: null },
-      { op: max.operationId, memo: MAX_MEMO_ID.toString(), reason: "unknown_memo", session_id: null },
+      { op: huge.operationId, memo: (MAX_MEMO_ID + 1n).toString(), reason: "unknown_reference", session_id: null },
+      { op: zero.operationId, memo: "0", reason: "unknown_reference", session_id: null },
+      { op: max.operationId, memo: MAX_MEMO_ID.toString(), reason: "unknown_reference", session_id: null },
     ]);
     expect(await s.read()).toMatchObject({ status: "paid", paid_total: "10.00" });
   });
@@ -144,12 +144,27 @@ describe.skipIf(!hasDatabase)("payment processing", () => {
     const s = await session();
     const payment = incoming(s.memo, "10.00", before(s));
     const repo = createPaymentRepository(db.sql());
-    const decide = (snapshot: SessionSnapshot | null) => reconcile({ payment, session: snapshot, usdc: TESTNET_USDC });
+    const decide = (snapshot: SessionSnapshot | null) => reconcile({ payment, session: snapshot, accepted: ACCEPTED_TOKENS });
     const outcomes = await Promise.all([repo.recordPayment(payment, decide), repo.recordPayment(payment, decide)]);
     expect([...outcomes].sort()).toEqual(["applied", "duplicate"]);
     expect(await s.read()).toMatchObject({ status: "paid", paid_total: "10.00", overpaid_amount: "0.00" });
     expect(await s.timeline()).toEqual(["created", "pending", "paid"]);
-    expect(await db.sql()`select 1 from payments where horizon_operation_id = ${payment.operationId}`).toHaveLength(1);
+    expect(await db.sql()`select 1 from payments where operation_id = ${payment.operationId}`).toHaveLength(1);
+  });
+
+  test("the same operation ID on another network is a different payment", async () => {
+    const s = await session();
+    const first = incoming(null, "5.00", before(s));
+    const elsewhere = { ...first, network: "stellar:pubnet" } as const;
+    expect(await process(page([first, elsewhere], new Date(0)))).toMatchObject({ unallocated: 2, duplicates: 0 });
+    expect(await process(page([first, elsewhere], new Date(0)))).toMatchObject({ unallocated: 0, duplicates: 2 });
+  });
+
+  test("a reference only matches on its own network", async () => {
+    const s = await session();
+    const elsewhere = incoming(s.memo, "10.00", before(s), { network: "stellar:pubnet" });
+    expect(await process(page([elsewhere], new Date(0)))).toMatchObject({ applied: 0, unallocated: 1 });
+    expect(await s.read()).toMatchObject({ status: "pending", paid_total: "0.00" });
   });
 
   test("a failed transaction is ignored and not stored", async () => {
@@ -157,7 +172,7 @@ describe.skipIf(!hasDatabase)("payment processing", () => {
     const failed = incoming(s.memo, "10.00", before(s), { successful: false });
     expect(await process(page([failed], new Date(0)))).toMatchObject({ ignored: 1, applied: 0 });
     expect((await s.read()).status).toBe("pending");
-    expect(await db.sql()`select 1 from payments where horizon_operation_id = ${failed.operationId}`).toHaveLength(0);
+    expect(await db.sql()`select 1 from payments where operation_id = ${failed.operationId}`).toHaveLength(0);
   });
 
   test("processing the same page twice changes nothing", async () => {

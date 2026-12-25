@@ -1,17 +1,27 @@
-import { parseUsdc, type IncomingMemo, type IncomingPayment, type PaymentSource } from "@capipay/domain";
+import {
+  memoReference,
+  parseUsdc,
+  PaymentSourceError,
+  STELLAR_NATIVE_ASSET,
+  stellarAssetId,
+  type IncomingPayment,
+  type NetworkId,
+  type PaymentReference,
+  type PaymentSource,
+} from "@capipay/domain";
 import { z } from "zod";
 
 /**
  * Horizon answered with an error status, or with a body that is not the expected shape (then `detail` says
  * where). `retryAfterSeconds` comes from its Retry-After header, if any.
  */
-export class HorizonError extends Error {
+export class HorizonError extends PaymentSourceError {
   constructor(
     readonly status: number,
-    readonly retryAfterSeconds: number | null,
+    retryAfterSeconds: number | null,
     detail?: string,
   ) {
-    super(detail === undefined ? `Horizon answered ${status}` : `Horizon answered ${status}: ${detail}`);
+    super(detail === undefined ? `Horizon answered ${status}` : `Horizon answered ${status}: ${detail}`, retryAfterSeconds);
     this.name = "HorizonError";
   }
 }
@@ -53,15 +63,17 @@ type HorizonRecord = z.infer<typeof record>;
 
 const PAYMENT_TYPES = new Set(["payment", "path_payment_strict_receive", "path_payment_strict_send"]);
 
-function memoOf(tx: HorizonRecord["transaction"]): IncomingMemo | null {
+function referenceOf(tx: HorizonRecord["transaction"]): PaymentReference | null {
   const { memo_type: type, memo } = tx;
   if (type === "none" || memo === undefined) return null;
-  if (type === "id") return { type: "id", value: BigInt(memo) };
-  if (type === "text" || type === "hash" || type === "return") return { type, value: memo };
+  if (type === "id") return memoReference(BigInt(memo));
+  if (type === "text" || type === "hash" || type === "return") return { type: `memo_${type}`, value: memo };
   return null;
 }
 
 export interface HorizonOptions {
+  /** The network this Horizon serves. */
+  network: NetworkId;
   horizonUrl: string;
   /** The receiving account: only operations into it are returned. */
   account: string;
@@ -103,24 +115,25 @@ export function createHorizonSource(options: HorizonOptions): PaymentSource {
 
   async function toIncoming(r: HorizonRecord): Promise<IncomingPayment | null> {
     const common = {
+      network: options.network,
       operationId: r.id,
       transactionHash: r.transaction_hash,
       successful: r.transaction_successful,
-      memo: memoOf(r.transaction),
-      ledgerClosedAt: new Date(r.created_at),
+      reference: referenceOf(r.transaction),
+      settledAt: new Date(r.created_at),
     };
     if (PAYMENT_TYPES.has(r.type) && r.to === options.account && r.amount !== undefined) {
       const asset =
         r.asset_type === "native" || r.asset_code === undefined || r.asset_issuer === undefined
-          ? ({ type: "native" } as const)
-          : ({ type: "credit", code: r.asset_code, issuer: r.asset_issuer } as const);
+          ? STELLAR_NATIVE_ASSET
+          : stellarAssetId({ code: r.asset_code, issuer: r.asset_issuer });
       return { ...common, asset, amount: parseUsdc(r.amount) };
     }
     if (r.type === "create_account" && r.account === options.account && r.starting_balance !== undefined) {
-      return { ...common, asset: { type: "native" }, amount: parseUsdc(r.starting_balance) };
+      return { ...common, asset: STELLAR_NATIVE_ASSET, amount: parseUsdc(r.starting_balance) };
     }
     if (r.type === "account_merge" && r.into === options.account) {
-      return { ...common, asset: { type: "native" }, amount: await mergedAmount(r.id) };
+      return { ...common, asset: STELLAR_NATIVE_ASSET, amount: await mergedAmount(r.id) };
     }
     // Outgoing operations and Soroban transfers (out of scope in week 1).
     return null;

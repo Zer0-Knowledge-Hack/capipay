@@ -1,20 +1,26 @@
 import { describe, expect, test } from "bun:test";
-import { parseUsdc, reconcile, type IncomingPayment, type SessionSnapshot, type UsdcAsset } from "../src";
+import { memoReference, parseUsdc, reconcile, type IncomingPayment, type SessionSnapshot, type Token } from "../src";
 
-const USDC: UsdcAsset = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
+const USDC: Token = {
+  network: "stellar:testnet",
+  symbol: "USDC",
+  decimals: 7,
+  asset: "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+};
 const EXPIRES = new Date("2026-12-18T10:10:00Z");
 const BEFORE = new Date("2026-12-18T10:05:00Z");
 const AFTER = new Date("2026-12-18T10:15:00Z");
 
 function payment(over: Partial<IncomingPayment> = {}): IncomingPayment {
   return {
+    network: USDC.network,
     operationId: "1",
     transactionHash: "abc",
     successful: true,
-    asset: { type: "credit", ...USDC },
+    asset: USDC.asset,
     amount: parseUsdc("18.00"),
-    memo: { type: "id", value: 42n },
-    ledgerClosedAt: BEFORE,
+    reference: memoReference(42n),
+    settledAt: BEFORE,
     ...over,
   };
 }
@@ -31,7 +37,7 @@ function session(over: Partial<SessionSnapshot> = {}): SessionSnapshot {
   };
 }
 
-const run = (p: IncomingPayment, s: SessionSnapshot | null) => reconcile({ payment: p, session: s, usdc: USDC });
+const run = (p: IncomingPayment, s: SessionSnapshot | null) => reconcile({ payment: p, session: s, accepted: [USDC] });
 
 describe("payments that do not reach a session", () => {
   test("a failed transaction is ignored", () => {
@@ -39,21 +45,34 @@ describe("payments that do not reach a session", () => {
   });
 
   test("XLM is unallocated as wrong_asset", () => {
-    expect(run(payment({ asset: { type: "native" } }), session())).toEqual({ kind: "unallocated", reason: "wrong_asset" });
+    expect(run(payment({ asset: "native" }), session())).toEqual({ kind: "unallocated", reason: "wrong_asset" });
   });
 
   test("USDC from another issuer is unallocated as wrong_asset", () => {
-    const fake = payment({ asset: { type: "credit", code: "USDC", issuer: "GFAKE" } });
+    const fake = payment({ asset: "USDC:GFAKE" });
     expect(run(fake, session())).toEqual({ kind: "unallocated", reason: "wrong_asset" });
   });
 
-  test("a missing or unmatched memo is unallocated as unknown_memo", () => {
-    expect(run(payment({ memo: null }), null)).toEqual({ kind: "unallocated", reason: "unknown_memo" });
-    expect(run(payment({ memo: { type: "text", value: "42" } }), null)).toEqual({ kind: "unallocated", reason: "unknown_memo" });
+  test("the same asset ID on another network is wrong_asset", () => {
+    expect(run(payment({ network: "stellar:pubnet" }), session())).toEqual({ kind: "unallocated", reason: "wrong_asset" });
+  });
+
+  test("any accepted token counts, on its own network only", () => {
+    const base: Token = { network: "eip155:84532", symbol: "USDC", decimals: 6, asset: "0xabc" };
+    const accepted = [USDC, base];
+    const paid = payment({ network: base.network, asset: base.asset, reference: { type: "address", value: "0xdef" } });
+    expect(reconcile({ payment: paid, session: session(), accepted })).toMatchObject({ kind: "applied", transitions: ["paid"] });
+    const mixed = payment({ asset: base.asset });
+    expect(reconcile({ payment: mixed, session: session(), accepted })).toEqual({ kind: "unallocated", reason: "wrong_asset" });
+  });
+
+  test("a missing or unmatched reference is unallocated as unknown_reference", () => {
+    expect(run(payment({ reference: null }), null)).toEqual({ kind: "unallocated", reason: "unknown_reference" });
+    expect(run(payment({ reference: { type: "memo_text", value: "42" } }), null)).toEqual({ kind: "unallocated", reason: "unknown_reference" });
   });
 
   test("under 0.10 USDC with no session is dust", () => {
-    expect(run(payment({ amount: parseUsdc("0.09"), memo: null }), null)).toEqual({ kind: "unallocated", reason: "dust" });
+    expect(run(payment({ amount: parseUsdc("0.09"), reference: null }), null)).toEqual({ kind: "unallocated", reason: "dust" });
   });
 });
 
@@ -115,32 +134,32 @@ describe("payments after the session closed", () => {
   });
 
   test("a late payment on an expired session is accepted", () => {
-    const d = run(payment({ ledgerClosedAt: AFTER }), session({ status: "expired" }));
+    const d = run(payment({ settledAt: AFTER }), session({ status: "expired" }));
     expect(d).toMatchObject({ kind: "applied", transitions: ["late_payment", "paid"] });
   });
 
   test("a late payment the sweep has not seen yet expires the session first", () => {
-    const d = run(payment({ ledgerClosedAt: AFTER }), session({ status: "pending" }));
+    const d = run(payment({ settledAt: AFTER }), session({ status: "pending" }));
     expect(d).toMatchObject({ kind: "applied", transitions: ["expired", "late_payment", "paid"] });
   });
 
   test("a payment that closed before expiry is on time even if processed later", () => {
-    const d = run(payment({ ledgerClosedAt: BEFORE }), session({ status: "pending" }));
+    const d = run(payment({ settledAt: BEFORE }), session({ status: "pending" }));
     expect(d).toMatchObject({ transitions: ["paid"] });
   });
 
   test("a payment that closed before expiry but arrives after the sweep goes through late_payment", () => {
-    const d = run(payment({ ledgerClosedAt: BEFORE }), session({ status: "expired" }));
+    const d = run(payment({ settledAt: BEFORE }), session({ status: "expired" }));
     expect(d).toMatchObject({ kind: "applied", transitions: ["late_payment", "paid"] });
   });
 
   test("a payment whose ledger closed exactly at expiry is late", () => {
-    const d = run(payment({ ledgerClosedAt: EXPIRES }), session({ status: "pending" }));
+    const d = run(payment({ settledAt: EXPIRES }), session({ status: "pending" }));
     expect(d).toMatchObject({ transitions: ["expired", "late_payment", "paid"] });
   });
 
   test("a late duplicate on a paid session is still only excess", () => {
-    const d = run(payment({ ledgerClosedAt: AFTER }), session({ status: "paid", paidTotal: parseUsdc("18.00") }));
+    const d = run(payment({ settledAt: AFTER }), session({ status: "paid", paidTotal: parseUsdc("18.00") }));
     expect(d).toMatchObject({ transitions: [], overpaidAmount: parseUsdc("18.00") });
   });
 
@@ -150,10 +169,10 @@ describe("payments after the session closed", () => {
   });
 
   test("a short late payment stays in late_payment and later ones add up", () => {
-    const first = run(payment({ amount: parseUsdc("10.00"), ledgerClosedAt: AFTER }), session({ status: "expired" }));
+    const first = run(payment({ amount: parseUsdc("10.00"), settledAt: AFTER }), session({ status: "expired" }));
     expect(first).toMatchObject({ transitions: ["late_payment"], paidTotal: parseUsdc("10.00") });
     const second = run(
-      payment({ amount: parseUsdc("8.00"), ledgerClosedAt: AFTER }),
+      payment({ amount: parseUsdc("8.00"), settledAt: AFTER }),
       session({ status: "late_payment", paidTotal: parseUsdc("10.00") }),
     );
     expect(second).toMatchObject({ transitions: ["paid"], paidTotal: parseUsdc("18.00") });
@@ -161,14 +180,14 @@ describe("payments after the session closed", () => {
 
   test("an expired partially paid session keeps what it received", () => {
     const d = run(
-      payment({ amount: parseUsdc("5.00"), ledgerClosedAt: AFTER }),
+      payment({ amount: parseUsdc("5.00"), settledAt: AFTER }),
       session({ status: "expired", paidTotal: parseUsdc("13.00") }),
     );
     expect(d).toMatchObject({ transitions: ["late_payment", "paid"], paidTotal: parseUsdc("18.00") });
   });
 
   test("a late overpayment is accepted through late_payment and the excess is recorded", () => {
-    const d = run(payment({ amount: parseUsdc("25.00"), ledgerClosedAt: AFTER }), session({ status: "expired" }));
+    const d = run(payment({ amount: parseUsdc("25.00"), settledAt: AFTER }), session({ status: "expired" }));
     expect(d).toEqual({
       kind: "applied",
       sessionId: "cs_1",
@@ -179,9 +198,9 @@ describe("payments after the session closed", () => {
   });
 
   test("a wrong-asset payment with a known memo never touches the session", () => {
-    const xlm = payment({ asset: { type: "native" }, memo: { type: "id", value: 42n } });
+    const xlm = payment({ asset: "native", reference: memoReference(42n) });
     expect(run(xlm, session({ status: "pending" }))).toEqual({ kind: "unallocated", reason: "wrong_asset" });
-    const fake = payment({ asset: { type: "credit", code: "USDC", issuer: "GFAKE" } });
+    const fake = payment({ asset: "USDC:GFAKE" });
     expect(run(fake, session({ status: "expired" }))).toEqual({ kind: "unallocated", reason: "wrong_asset" });
   });
 });

@@ -1,10 +1,10 @@
-import type { PaymentPage, PaymentSource } from "@capipay/domain";
+import { PaymentSourceError, type PaymentPage, type PaymentSource } from "@capipay/domain";
 import postgres from "postgres";
 import { parseEnv, type Bindings } from "./env";
-import { createHorizonSource, HorizonError } from "./horizon";
+import { createHorizonSource } from "./horizon";
+import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "./networks";
 import { createPaymentRepository } from "./payment-repository";
 import { processPage, type ProcessResult } from "./payment-processing";
-import { TESTNET_USDC } from "./public-routes";
 
 const PAGE_SIZE = 200;
 const POLL_MS = 5_000;
@@ -14,7 +14,7 @@ const MAX_BACKOFF_MS = 60_000;
 export const FAILURE_ALERT_THRESHOLD = 5;
 
 export interface WatcherState {
-  /** Horizon paging token to read after. Null until the first tick: then the newest ledger. */
+  /** Where the source reads from next. Null until the first tick: then the newest block or ledger. */
   cursor: string | null;
   /** Consecutive failed ticks, for the backoff. */
   failures: number;
@@ -31,7 +31,7 @@ export interface TickDeps {
 
 /**
  * Reads one page, processes it, and only then moves the cursor. Any failure keeps the cursor
- * (replaying a page is a no-op) and backs off: 10 s, 20 s, 40 s, then 60 s, or Horizon's Retry-After.
+ * (replaying a page is a no-op) and backs off: 10 s, 20 s, 40 s, then 60 s, or the provider's Retry-After.
  */
 export async function runTick(deps: TickDeps, state: WatcherState): Promise<TickResult> {
   try {
@@ -47,7 +47,7 @@ export async function runTick(deps: TickDeps, state: WatcherState): Promise<Tick
       console.error(`watcher is failing: ${failures} consecutive ticks failed, payments are not being processed`);
     }
     let delayMs = Math.min(MAX_BACKOFF_MS, POLL_MS * 2 ** failures);
-    if (error instanceof HorizonError && error.retryAfterSeconds !== null) {
+    if (error instanceof PaymentSourceError && error.retryAfterSeconds !== null) {
       delayMs = Math.max(delayMs, error.retryAfterSeconds * 1000);
     }
     return { cursor: state.cursor, failures, delayMs };
@@ -74,9 +74,9 @@ async function liveTick(env: Bindings, state: WatcherState): Promise<TickResult>
   const config = parseEnv(env);
   const sql = postgres(config.databaseUrl, { max: 1, fetch_types: false, onnotice: () => {} });
   try {
-    const source = createHorizonSource({ horizonUrl: config.horizonUrl, account: config.receivingAccount });
+    const source = createHorizonSource({ network: STELLAR_TESTNET, horizonUrl: config.horizonUrl, account: config.receivingAccount });
     const payments = createPaymentRepository(sql);
-    return await runTick({ source, process: (page) => processPage({ payments, usdc: TESTNET_USDC }, page) }, state);
+    return await runTick({ source, process: (page) => processPage({ payments, accepted: ACCEPTED_TOKENS }, page) }, state);
   } finally {
     await sql.end();
   }
