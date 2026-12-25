@@ -8,8 +8,12 @@ DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay
 ADMIN_TOKEN=
 
 # Public key (G...) of CapiPay's testnet receiving account, created by the T4 setup script.
-# Only the public key: its secret never goes to the Worker. Any valid account ID works for local work without payments.
+# Any valid account ID works for local work without payments.
 RECEIVING_ACCOUNT=
+
+# Secret seed (S...) of RECEIVING_ACCOUNT. Testnet only. Only the payout sender reads it, to forward payments to merchants.
+# Leave it empty to detect payments without sending payouts.
+PAYOUT_SECRET=
 
 # Only for the integration tests (bun run test), not read by the Worker.
 # TEST_DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay

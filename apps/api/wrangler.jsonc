@@ -18,12 +18,19 @@
     { "name": "LINK_SESSION_LIMITER", "namespace_id": "1004", "simple": { "limit": 120, "period": 60 } }
   ],
   // One payment watcher. Its alarm polls Horizon every ~5 s; the cron restarts the loop if it ever stops.
+  // One payout sender, started by the cron only when PAYOUT_SECRET is set.
   "durable_objects": {
-    "bindings": [{ "name": "PAYMENT_WATCHER", "class_name": "PaymentWatcher" }]
+    "bindings": [
+      { "name": "PAYMENT_WATCHER", "class_name": "PaymentWatcher" },
+      { "name": "PAYOUT_SENDER", "class_name": "PayoutSender" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PaymentWatcher"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["PaymentWatcher"] },
+    { "tag": "v2", "new_sqlite_classes": ["PayoutSender"] }
+  ],
   "triggers": { "crons": ["* * * * *"] }
   // Deployed only: add the Hyperdrive binding once the Neon database exists, e.g.
   // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive id>" }]
-  // Secrets (never in this file): wrangler secret put ADMIN_TOKEN
+  // Secrets (never in this file): wrangler secret put ADMIN_TOKEN, wrangler secret put PAYOUT_SECRET
 }

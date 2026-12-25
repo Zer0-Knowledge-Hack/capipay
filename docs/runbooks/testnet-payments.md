@@ -4,8 +4,8 @@ How a maintainer sets up CapiPay's testnet receiving account and proves the paym
 
 ## Rules
 
-- Secrets (`S...`) are written only to files **outside** the repository, with mode `0600`. The scripts refuse a path inside it. Never paste a secret into an issue, PR, chat or `.dev.vars`.
-- The Worker only ever gets the receiving account's **public** key (`RECEIVING_ACCOUNT`).
+- Secrets (`S...`) are written only to files **outside** the repository, with mode `0600`. The scripts refuse a path inside it. Never paste a secret into an issue, PR or chat. The one exception is `PAYOUT_SECRET` in the git-ignored `.dev.vars`.
+- To detect payments the Worker only needs the receiving account's **public** key (`RECEIVING_ACCOUNT`). To forward them it also needs its secret, `PAYOUT_SECRET`, which only the payout sender reads.
 - Record every transaction hash as evidence. Never write down a hash or result you did not see.
 
 ## 1. Create the receiving account
@@ -24,7 +24,7 @@ This funds a new account with Friendbot and adds a trustline to Circle's testnet
 bun run testnet create-account --secret-file ~/.capipay/payer.secret
 ```
 
-Then get testnet USDC for the payer's `G...` key at [faucet.circle.com](https://faucet.circle.com) (network: Stellar testnet).
+Then get testnet USDC for the payer's `G...` key at [faucet.circle.com](https://faucet.circle.com) (network: Stellar testnet). Swapping Friendbot XLM for USDC on the testnet DEX also works while it has offers.
 
 ## 3. Run the API and the watcher
 
@@ -49,3 +49,28 @@ Create a merchant, a payout address and a Payment Link as in the README, then op
 | Dust | `--amount 0.05` without a memo | Unallocated, `dust` |
 
 After each case, save the transaction hash and `GET /v1/checkout_sessions/:id/events` (the timeline) as evidence in the T4 PR. Unallocated payments: `select network, operation_id, unallocated_reason from payments where session_id is null`.
+
+## 5. Check the payout
+
+1. The merchant's payout address needs a trustline to testnet USDC. `bun run testnet create-account` makes one that has it.
+2. Set `PAYOUT_SECRET` in `.dev.vars` to the receiving account's secret, restart the API and call the scheduled URL of step 3 again.
+3. Pay a session its exact amount. Within about 30 seconds the merchant receives it minus 1%.
+
+| Case | How | Expected |
+|---|---|---|
+| Payout | Pay 4.50 | The merchant receives 4.455, and the payout is `confirmed` |
+| No trustline | Use a payout address without one | The payout stays `pending` with a "no trustline" error, and is sent after the trustline is added |
+| Sender off | Leave `PAYOUT_SECRET` empty | The session is `paid` and the payout waits as `pending` |
+
+```sql
+select p.id, p.net, p.status, p.attempts, p.last_error, a.transaction_hash, a.outcome
+from payouts p left join payout_attempts a on a.payout_id = p.id order by p.created_at desc;
+
+-- What CapiPay holds and owes. Each network and asset adds up to zero.
+select t.network, t.asset, e.account, sum(e.amount) from ledger_entries e
+join ledger_transactions t on t.id = e.transaction_id group by 1, 2, 3 order by 1, 2, 3;
+
+-- Paid sessions without a payout: paid before migration 0008, or not settled and in need of a manual review.
+select s.id, s.amount, s.paid_total from checkout_sessions s
+where s.status = 'paid' and not exists (select 1 from payouts p where p.session_id = s.id);
+```

@@ -17,11 +17,14 @@ export interface Bindings {
   OPEN_IP_LIMITER?: RateLimiter | undefined;
   LINK_SESSION_LIMITER?: RateLimiter | undefined;
   HORIZON_URL?: string | undefined;
-  PAYMENT_WATCHER?: WatcherNamespace | undefined;
+  PAYMENT_WATCHER?: AlarmNamespace | undefined;
+  PAYOUT_SENDER?: AlarmNamespace | undefined;
+  /** Secret seed of RECEIVING_ACCOUNT. Left out of `Config`: only the payout sender reads it. */
+  PAYOUT_SECRET?: string | undefined;
 }
 
-/** The Durable Object namespace binding of the payment watcher, as far as the Worker uses it. */
-export interface WatcherNamespace {
+/** The namespace binding of a Durable Object with an alarm loop, as far as the Worker uses it. */
+export interface AlarmNamespace {
   idFromName(name: string): unknown;
   get(id: unknown): { fetch(url: string): Promise<Response> };
 }
@@ -30,7 +33,7 @@ export interface Config {
   databaseUrl: string;
   /** Null when admin access is disabled: missing or shorter than 32 characters. Admin requests then fail. */
   adminToken: string | null;
-  /** The public key of CapiPay's testnet receiving account. Its secret is never given to the Worker. */
+  /** The public key of CapiPay's testnet receiving account. */
   receivingAccount: string;
   /** Opening a payment link: 10 a minute per IP and link. */
   openLinkLimiter: RateLimiter;
