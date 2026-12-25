@@ -34,6 +34,7 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 |---|---|
 | [`packages/domain`](packages/domain) | Backend domain: money, memos, the session state machine and payment reconciliation. Pure TypeScript, no framework or SDK imports |
 | [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, payout address, stores, Payment Links and Checkout Sessions so far |
+| [`apps/checkout`](apps/checkout) | Hosted checkout: the page a payment link opens, with the QR code and the live status |
 | [`apps/landing`](apps/landing) | Marketing landing (static MVP, not functional) in English, Spanish and Brazilian Portuguese |
 | [`docs/product-definition.md`](docs/product-definition.md) | Product definition: flows, exception rules, pricing, architecture, sprint plan |
 | [`docs/brand/`](docs/brand) | Brand guide, design tokens, logo files and boards |
@@ -92,6 +93,18 @@ curl -X POST localhost:8787/v1/payment_links -H "authorization: Bearer $API_KEY"
   -d '{"name":"Latte","amount":"4.50"}'
 curl -X POST localhost:8787/v1/public/payment_links/$LINK_ID/sessions   # instructions + SEP-7 URI
 ```
+
+### Run the checkout locally
+
+With the API running on port 8787, open the payment link of the example in a browser:
+
+```bash
+cd apps/checkout
+bun run dev       # http://localhost:5173/pay/$LINK_ID
+bun run preview   # the built Worker with its security headers, instead of the dev server
+```
+
+`API_ORIGIN` points `bun run dev` to an API on another address.
 
 Every env var is documented in [`apps/api/.dev.vars.example`](apps/api/.dev.vars.example); the rate limiting bindings are in [`apps/api/wrangler.jsonc`](apps/api/wrangler.jsonc).
 
