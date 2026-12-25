@@ -20,7 +20,7 @@ function fakeSql() {
   const queries: { text: string; values: unknown[] }[] = [];
   const tx = (strings: TemplateStringsArray, ...values: unknown[]) => {
     queries.push({ text: strings.join("?"), values });
-    return Promise.resolve(strings[0]!.includes("insert into payments") ? [{ id: "pay_x" }] : []);
+    return Promise.resolve(/insert into (payments|ledger_transactions)/.test(strings[0]!) ? [{ id: "1" }] : []);
   };
   const sql = { begin: (fn: (t: typeof tx) => Promise<unknown>) => fn(tx) } as unknown as Sql;
   return { sql, queries };
