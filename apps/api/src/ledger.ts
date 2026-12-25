@@ -26,7 +26,10 @@ export async function postLedger(tx: TransactionSql, t: LedgerTransaction): Prom
   }
 }
 
-/** Settles a session that has just been paid: one payout per network and asset it was paid with. */
+/**
+ * Settles a session that has just been paid: one payout per network and asset it was paid with. If it cannot be
+ * settled, it gets no payout and is marked in `settlement_failures`.
+ */
 export async function settleSession(tx: TransactionSql, session: { id: string; accountId: string; amount: bigint }): Promise<void> {
   const rows = await tx<{ network: NetworkId; asset: string; held: string }[]>`
     select t.network, t.asset, (-sum(e.amount))::text as held
@@ -42,6 +45,8 @@ export async function settleSession(tx: TransactionSql, session: { id: string; a
     // The ledger misses part of this session, for example a payment recorded by a Worker older than the ledger.
     // Failing here would undo the payment and stop detection for every merchant, so the money stays held instead.
     console.error(`session ${session.id} is paid but was not settled: it needs a manual review`, error);
+    const reason = error instanceof Error ? error.message : String(error);
+    await tx`insert into settlement_failures (session_id, reason) values (${session.id}, ${reason}) on conflict do nothing`;
     return;
   }
   for (const s of settlements) {

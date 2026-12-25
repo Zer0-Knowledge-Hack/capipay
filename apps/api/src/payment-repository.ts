@@ -11,7 +11,8 @@ export interface PaymentRepository {
    * Records one payment in a single transaction: locks the session its reference names, lets `decide`
    * (the domain's reconcile) choose the outcome, then stores the payment, its
    * ledger entries, the session's new totals and one event per transition. A session that becomes paid is
-   * settled right there, so its payout exists if and only if the session is paid. A payment already recorded is a no-op ("duplicate").
+   * settled right there: it gets its payouts, or a mark in `settlement_failures` if the ledger cannot settle it.
+   * A payment already recorded is a no-op ("duplicate").
    */
   recordPayment(payment: IncomingPayment, decide: (session: SessionSnapshot | null) => Reconciliation): Promise<RecordOutcome>;
   /**

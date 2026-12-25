@@ -42,7 +42,8 @@ describe.skipIf(!hasDatabase)("ledger", () => {
       return BigInt(row!.owed);
     };
     const payouts = async () => [...(await db.sql()`select network, asset, gross::text, fee::text, net::text, status from payouts where session_id = ${s.id}`)];
-    return { id: s.id as string, accountId: account.id as string, pay, balance, payouts };
+    const failures = async () => [...(await db.sql()`select reason from settlement_failures where session_id = ${s.id}`)];
+    return { id: s.id as string, accountId: account.id as string, pay, balance, payouts, failures };
   }
 
   const payout = (gross: number, fee: number) => ({
@@ -58,6 +59,7 @@ describe.skipIf(!hasDatabase)("ledger", () => {
     const s = await session();
     await s.pay(usdc(1000));
     expect(await s.payouts()).toEqual([payout(1000, 10)]);
+    expect(await s.failures()).toEqual([]);
     expect(await s.balance("merchant_payable", s.accountId)).toBe(usdc(990));
     expect(await s.balance("session_held", s.id)).toBe(0n);
   });
@@ -123,7 +125,7 @@ describe.skipIf(!hasDatabase)("ledger", () => {
     ]);
   });
 
-  test("a session the ledger cannot settle is still recorded as paid and never blocks the watcher", async () => {
+  test("a session the ledger cannot settle is recorded as paid and marked for review, and never blocks the watcher", async () => {
     const s = await session();
     // As if an older Worker had recorded this first part without a ledger.
     await db.sql()`update checkout_sessions set paid_total = 40000000, status = 'partially_paid' where id = ${s.id}`;
@@ -138,6 +140,13 @@ describe.skipIf(!hasDatabase)("ledger", () => {
     expect(await s.payouts()).toEqual([]);
     expect(await s.balance("session_held", s.id)).toBe(usdc(600));
     expect(lines.join()).toContain(s.id);
+    const [stored] = await db.sql()`select status from checkout_sessions where id = ${s.id}`;
+    expect(stored?.status).toBe("paid");
+    const failures = await s.failures();
+    expect(failures).toEqual([{ reason: expect.stringContaining("holds less than its amount") }]);
+    // A later payment to the same session does not change the mark.
+    await s.pay(usdc(100));
+    expect(await s.failures()).toEqual(failures);
   });
 
   test("the database refuses an unbalanced transaction", async () => {
