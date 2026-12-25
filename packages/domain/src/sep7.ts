@@ -1,8 +1,7 @@
 import { DomainError } from "./errors";
 import { isValidMemoId } from "./memo";
 import { formatUsdc } from "./money";
-import type { UsdcAsset } from "./reconcile";
-import { isValidAccountId } from "./stellar";
+import { isValidAccountId, type StellarAsset } from "./stellar";
 
 export const TESTNET_NETWORK_PASSPHRASE = "Test SDF Network ; September 2015";
 
@@ -15,7 +14,7 @@ const MAX_MESSAGE_LENGTH = 300;
 export interface PayRequest {
   destination: string;
   amount: bigint;
-  asset: UsdcAsset;
+  asset: StellarAsset;
   memo: bigint;
   networkPassphrase: string;
   msg?: string;

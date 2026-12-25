@@ -4,17 +4,14 @@ import {
   formatUsdc,
   isExpiredAt,
   TESTNET_NETWORK_PASSPHRASE,
-  type UsdcAsset,
 } from "@capipay/domain";
 import type { Context, Hono } from "hono";
 import { ApiError, type AppEnv } from "./app";
 import type { RateLimiter } from "./env";
 import type { PaymentLinkRepository } from "./link-repository";
+import { stellarMemo, TESTNET_USDC } from "./networks";
 import type { CheckoutSession, SessionRepository } from "./session-repository";
 import { insertSession } from "./sessions";
-
-/** Circle's USDC on Stellar testnet. The receiving account only trusts this issuer. */
-export const TESTNET_USDC: UsdcAsset = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
 
 export interface PublicRouteDeps {
   links: PaymentLinkRepository;
@@ -67,13 +64,13 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: PublicRouteDeps): voi
             amount: formatUsdc(due),
             asset_code: TESTNET_USDC.code,
             asset_issuer: TESTNET_USDC.issuer,
-            memo: session.memo.toString(),
+            memo: stellarMemo(session).toString(),
             memo_type: "MEMO_ID",
             sep7_uri: buildPayUri({
               destination: receivingAccount,
               amount: due,
               asset: TESTNET_USDC,
-              memo: session.memo,
+              memo: stellarMemo(session),
               networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
             }),
           }

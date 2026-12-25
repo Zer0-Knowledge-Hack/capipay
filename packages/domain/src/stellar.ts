@@ -27,6 +27,20 @@ export function isValidAccountId(address: string): boolean {
   return crc16(body) === checksum;
 }
 
+/** An asset issued on Stellar. The issuer is part of its identity: anyone can issue a "USDC". */
+export interface StellarAsset {
+  code: string;
+  issuer: string;
+}
+
+/** Asset ID of XLM. */
+export const STELLAR_NATIVE_ASSET = "native";
+
+/** The asset ID used in `Token.asset` and `IncomingPayment.asset`: `CODE:ISSUER`. */
+export function stellarAssetId({ code, issuer }: StellarAsset): string {
+  return `${code}:${issuer}`;
+}
+
 export type PayoutMemo = { type: "id"; value: string } | { type: "text"; value: string };
 
 export interface PayoutDestination {

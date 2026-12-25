@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { memoReference } from "@capipay/domain";
+import { STELLAR_TESTNET } from "../src/networks";
 import { createSessionRepository, SessionConflict } from "../src/session-repository";
 import { useApi } from "./api";
 import { hasDatabase } from "./db";
@@ -131,6 +133,8 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
   });
 
   describe("unique constraints (real Postgres)", () => {
+    const stellarReference = (memo: bigint) => ({ network: STELLAR_TESTNET, ...memoReference(memo) });
+
     async function newSession(accountId: string, over: Record<string, unknown> = {}) {
       const createdAt = new Date();
       return {
@@ -139,7 +143,7 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
         storeId: null,
         paymentLinkId: null,
         amount: 10_000_000n,
-        memo: 1234567890123n,
+        references: [stellarReference(1234567890123n)],
         expiresAt: new Date(createdAt.getTime() + 600_000),
         createdAt,
         idempotency: null,
@@ -147,16 +151,16 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
       };
     }
 
-    test("a taken memo raises SessionConflict(memo) and leaves one row and one event", async () => {
+    test("a taken memo raises SessionConflict(reference) and leaves one row and one event", async () => {
       const { account } = await newMerchant();
       const repo = createSessionRepository(db.sql());
-      const first = await newSession(account.id, { memo: 987654321n });
+      const first = await newSession(account.id, { references: [stellarReference(987654321n)] });
       await repo.createSession(first);
-      const second = await newSession(account.id, { memo: 987654321n });
+      const second = await newSession(account.id, { references: [stellarReference(987654321n)] });
       const error = await repo.createSession(second).catch((e) => e);
       expect(error).toBeInstanceOf(SessionConflict);
-      expect((error as SessionConflict).kind).toBe("memo");
-      const [rows] = await db.sql()`select count(*)::int as n from checkout_sessions where memo = 987654321`;
+      expect((error as SessionConflict).kind).toBe("reference");
+      const [rows] = await db.sql()`select count(*)::int as n from session_references where value = '987654321'`;
       expect(rows?.n).toBe(1);
       const [events] = await db.sql()`select count(*)::int as n from session_events where session_id = ${first.id}`;
       expect(events?.n).toBe(1);
@@ -169,8 +173,8 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
       const { account } = await newMerchant();
       const repo = createSessionRepository(db.sql());
       const idempotency = { key: "dup", fingerprint: "f".repeat(64) };
-      await repo.createSession(await newSession(account.id, { memo: 111n, idempotency }));
-      const error = await repo.createSession(await newSession(account.id, { memo: 222n, idempotency })).catch((e) => e);
+      await repo.createSession(await newSession(account.id, { references: [stellarReference(111n)], idempotency }));
+      const error = await repo.createSession(await newSession(account.id, { references: [stellarReference(222n)], idempotency })).catch((e) => e);
       expect(error).toBeInstanceOf(SessionConflict);
       expect((error as SessionConflict).kind).toBe("idempotency_key");
     });

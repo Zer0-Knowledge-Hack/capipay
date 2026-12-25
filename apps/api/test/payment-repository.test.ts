@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { MAX_MEMO_ID, reconcile, type IncomingPayment, type SessionSnapshot } from "@capipay/domain";
+import { MAX_MEMO_ID, memoReference, reconcile, type IncomingPayment, type PaymentReference, type SessionSnapshot } from "@capipay/domain";
 import type { Sql } from "postgres";
+import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "../src/networks";
 import { createPaymentRepository } from "../src/payment-repository";
-import { TESTNET_USDC } from "../src/public-routes";
 
-const payment = (memo: bigint | null, operationId = "1"): IncomingPayment => ({
-  operationId,
-  transactionHash: `tx${operationId}`,
+const payment = (reference: PaymentReference | null): IncomingPayment => ({
+  network: STELLAR_TESTNET,
+  operationId: "1",
+  transactionHash: "tx1",
   successful: true,
-  asset: { type: "credit", code: TESTNET_USDC.code, issuer: TESTNET_USDC.issuer },
+  asset: ACCEPTED_TOKENS[0]!.asset,
   amount: 50_000_000n,
-  memo: memo === null ? null : { type: "id", value: memo },
-  ledgerClosedAt: new Date(),
+  reference,
+  settledAt: new Date(),
 });
 
 /** A stand-in for the postgres client: records every query, finds no existing row, and accepts inserts. */
@@ -25,32 +26,33 @@ function fakeSql() {
   return { sql, queries };
 }
 
-describe("payment repository memo guard (no database)", () => {
-  const outOfRange = [MAX_MEMO_ID + 1n, 2n ** 64n - 1n, 0n, -1n];
+async function record(reference: PaymentReference | null) {
+  const { sql, queries } = fakeSql();
+  const p = payment(reference);
+  let seen: SessionSnapshot | null | undefined;
+  const outcome = await createPaymentRepository(sql).recordPayment(p, (session) => {
+    seen = session;
+    return reconcile({ payment: p, session, accepted: ACCEPTED_TOKENS });
+  });
+  return { outcome, seen, lookup: queries.find((q) => q.text.includes("checkout_sessions")), insert: queries.find((q) => q.text.includes("insert into payments")) };
+}
 
-  for (const memo of outOfRange) {
-    test(`memo ${memo} never reaches the checkout_sessions bigint lookup and is recorded as unknown_memo`, async () => {
-      const { sql, queries } = fakeSql();
-      let seen: SessionSnapshot | null | undefined;
-      const outcome = await createPaymentRepository(sql).recordPayment(payment(memo), (session) => {
-        seen = session;
-        return reconcile({ payment: payment(memo), session, usdc: TESTNET_USDC });
-      });
-      expect(outcome).toBe("unallocated");
+describe("payment repository reference lookup (no database)", () => {
+  // Anyone can send a memo above 2^63 - 1. It is compared as text, so it can never overflow a column and fail the page.
+  for (const memo of [MAX_MEMO_ID, MAX_MEMO_ID + 1n, 2n ** 64n - 1n, 0n]) {
+    test(`memo ${memo} is looked up as text and recorded as unknown_reference when no session has it`, async () => {
+      const { outcome, seen, lookup, insert } = await record(memoReference(memo));
+      expect(lookup?.values).toEqual([STELLAR_TESTNET, "memo_id", memo.toString()]);
       expect(seen).toBeNull();
-      expect(queries.some((q) => q.text.includes("checkout_sessions"))).toBe(false);
-      const insert = queries.find((q) => q.text.includes("insert into payments"));
-      expect(insert).toBeDefined();
-      expect(insert!.values).toContain("unknown_memo");
+      expect(outcome).toBe("unallocated");
+      expect(insert!.values).toContain("unknown_reference");
     });
   }
 
-  test("the largest valid memo still reaches the session lookup, as a decimal string", async () => {
-    const { sql, queries } = fakeSql();
-    await createPaymentRepository(sql).recordPayment(payment(MAX_MEMO_ID), (session) =>
-      reconcile({ payment: payment(MAX_MEMO_ID), session, usdc: TESTNET_USDC }),
-    );
-    const lookup = queries.find((q) => q.text.includes("checkout_sessions"));
-    expect(lookup?.values).toEqual([MAX_MEMO_ID.toString()]);
+  test("a payment without a reference looks up no session", async () => {
+    const { outcome, seen, lookup } = await record(null);
+    expect(lookup).toBeUndefined();
+    expect(seen).toBeNull();
+    expect(outcome).toBe("unallocated");
   });
 });

@@ -18,18 +18,19 @@ function fakeSessions(failures: Array<SessionConflict | Error>) {
   return { repo, attempts };
 }
 
-test("draws a new memo when the first one is taken", async () => {
-  const { repo, attempts } = fakeSessions([new SessionConflict("memo")]);
+test("draws new references when the first one is taken", async () => {
+  const { repo, attempts } = fakeSessions([new SessionConflict("reference")]);
   const session = await insertSession({ sessions: repo, now }, input);
   expect(attempts).toHaveLength(2);
-  expect(attempts[0]!.memo).not.toBe(attempts[1]!.memo);
-  expect(session.memo).toBe(attempts[1]!.memo);
+  expect(attempts[0]!.references).not.toEqual(attempts[1]!.references);
+  expect(attempts[1]!.references).toEqual([{ network: "stellar:testnet", type: "memo_id", value: expect.stringMatching(/^[1-9]\d*$/) }]);
+  expect(session.references).toEqual(attempts[1]!.references);
   expect(session.expiresAt.toISOString()).toBe("2026-12-19T12:10:00.000Z");
 });
 
-test("gives up after five taken memos", async () => {
-  const { repo, attempts } = fakeSessions(Array.from({ length: 5 }, () => new SessionConflict("memo")));
-  await expect(insertSession({ sessions: repo, now }, input)).rejects.toThrow(/memo/);
+test("gives up after five taken references", async () => {
+  const { repo, attempts } = fakeSessions(Array.from({ length: 5 }, () => new SessionConflict("reference")));
+  await expect(insertSession({ sessions: repo, now }, input)).rejects.toThrow(/reference/);
   expect(attempts).toHaveLength(5);
 });
 

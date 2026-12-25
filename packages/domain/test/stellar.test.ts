@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DomainError, isValidAccountId, parsePayoutDestination, type PayoutMemo } from "../src";
+import { DomainError, isValidAccountId, parsePayoutDestination, stellarAssetId, type PayoutMemo } from "../src";
 
 // Circle's testnet USDC issuer: a real, valid account ID.
 const VALID = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
@@ -89,4 +89,9 @@ describe("parsePayoutDestination", () => {
       expect((error as DomainError).code).toBe("invalid_address");
     }
   });
+});
+
+test("a Stellar asset ID is CODE:ISSUER, so a fake USDC never equals the real one", () => {
+  expect(stellarAssetId({ code: "USDC", issuer: "GA" })).toBe("USDC:GA");
+  expect(stellarAssetId({ code: "USDC", issuer: "GB" })).not.toBe(stellarAssetId({ code: "USDC", issuer: "GA" }));
 });
