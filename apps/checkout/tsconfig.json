@@ -15,7 +15,7 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["bun"]
+    "types": ["bun", "vite/client"]
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "worker", "vite.config.ts"]
 }

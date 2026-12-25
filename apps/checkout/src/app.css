@@ -1,0 +1,65 @@
+/* Colors and fonts come from docs/brand/tokens.css. No raw values here. */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--surface); color: var(--ink); font: 400 17px/1.5 var(--font-text); }
+h1, h2, p, dl, dd { margin: 0; }
+h1 { font: 700 26px/1.2 var(--font-titles); }
+h2 { font: 600 18px/1.3 var(--font-titles); }
+:focus-visible { outline: 3px solid var(--brand-text); outline-offset: 2px; }
+
+.page { min-height: 100dvh; display: flex; flex-direction: column; }
+header {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  padding: 20px max(16px, calc(50% - 224px)) 84px; background: var(--capi-monte); color: var(--capi-crema);
+}
+header :focus-visible, .page--paid :focus-visible { outline-color: var(--capi-manteca); }
+.lake { position: absolute; inset: 0; }
+.lockup { position: relative; display: flex; align-items: center; gap: 8px; font: 700 22px/1 var(--font-titles); }
+header select {
+  position: relative; min-height: 44px; padding: 0 12px; border: 1px solid var(--capi-crema); border-radius: 22px;
+  background: var(--capi-monte); color: inherit; font: 700 15px/1 var(--font-text);
+}
+main { position: relative; flex: 1; width: min(100% - 32px, 448px); margin: -64px auto 24px; display: grid; gap: 16px; align-content: start; }
+footer { padding: 16px; text-align: center; font-size: 15px; color: var(--ink-muted); }
+
+.card { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface-raised); }
+.summary { display: grid; gap: 12px; }
+.summary [role="status"] { display: grid; gap: 6px; }
+.label { font: 800 13px/1.2 var(--font-text); letter-spacing: 1.5px; text-transform: uppercase; color: var(--brand-text); }
+.amount { font: 700 36px/1.1 var(--font-titles); overflow-wrap: anywhere; }
+.timer { display: flex; justify-content: space-between; font-weight: 700; }
+.data { font: 400 17px/1.35 var(--font-data); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.note { font-size: 15px; color: var(--ink-muted); }
+.offline { color: var(--danger); font-weight: 700; }
+.ornament { width: 88px; }
+
+.button {
+  display: block; width: 100%; padding: 14px 20px; border: 0; border-radius: 28px; background: var(--brand); color: var(--on-brand);
+  font: 800 17px/1.3 var(--font-text); text-align: center; text-decoration: none; cursor: pointer;
+}
+.scan { display: grid; gap: 16px; justify-items: center; }
+.qr { width: min(100%, 280px); padding: 8px; color: var(--ink); background: var(--surface-raised); }
+.warning { margin: 12px 0 4px; padding: 12px; border-radius: 12px; background: var(--warning); color: var(--capi-tinta); font-size: 15px; font-weight: 700; }
+.row { padding: 12px 0; }
+.row + .row { border-top: 1px solid var(--border); }
+dt { font-size: 15px; font-weight: 700; color: var(--ink-muted); }
+dd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+dd .note { grid-column: 1 / -1; color: var(--ink); font-weight: 700; }
+.copy {
+  min-height: 44px; padding: 0 14px; border: 1.5px solid var(--ink); border-radius: 22px; background: transparent; color: var(--ink);
+  font: 700 15px/1 var(--font-text); cursor: pointer;
+}
+
+/* Paid: the whole screen turns to the lake and the capybara surfaces. */
+.page--paid { background: var(--capi-monte); color: var(--capi-crema); }
+.page--paid main { margin-top: 0; }
+.page--paid .card { border: 0; background: transparent; text-align: center; justify-items: center; }
+.page--paid .label { color: var(--capi-manteca); }
+.page--paid footer { color: inherit; }
+.page--paid .ornament { width: 140px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ripple { animation: ripple 2.4s ease-in-out infinite alternate; }
+  .page--paid .ornament { animation: surface 0.6s ease-out; }
+}
+@keyframes ripple { from { opacity: 0.2; } to { opacity: 0.8; } }
+@keyframes surface { from { transform: translateY(24px); opacity: 0; } }
