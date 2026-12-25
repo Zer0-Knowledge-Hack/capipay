@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import { ApiError, readJson, requireAdmin, requireApiKey, type AppEnv } from "./app";
 import { generateApiKey, hashApiKey, newId } from "./auth";
+import { STELLAR_TESTNET } from "./networks";
 import type { Account, Repository, Store } from "./repository";
 
 export interface RouteDeps {
@@ -23,7 +24,7 @@ const payoutBody = z.object({
 const accountJson = (account: Account) => ({
   id: account.id,
   name: account.name,
-  payout_address: account.payoutDestination,
+  payout_address: account.payoutDestinations[STELLAR_TESTNET] ?? null,
   created_at: account.createdAt.toISOString(),
 });
 
@@ -62,7 +63,7 @@ export function mountRoutes(app: Hono<AppEnv>, { adminToken, repository }: Route
   app.put("/v1/account/payout_address", merchant, async (c) => {
     const body = await readJson(c, payoutBody);
     const destination = parsePayoutDestination({ address: body.address, memo: body.memo ?? null });
-    const account = await repository.setPayoutDestination(c.get("accountId"), destination);
+    const account = await repository.setPayoutDestination(c.get("accountId"), STELLAR_TESTNET, destination);
     if (!account) throw new ApiError(401, "unauthorized", "Missing or invalid credentials");
     return c.json(accountJson(account));
   });
