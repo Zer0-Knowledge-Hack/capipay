@@ -15,13 +15,13 @@ const prepared = { transactionHash: "abc", envelope: "AAAA", validUntil: new Dat
 const STALLED = Symbol("stalled");
 
 /** Answers by path. A missing path is a 404, as Horizon does for an unknown transaction. */
-function setup(routes: Record<string, unknown> = {}, over: { secret?: string; account?: string; timeoutMs?: number } = {}) {
+function setup(routes: Record<string, unknown> = {}, over: { secret?: string; account?: string; timeoutMs?: number; now?: Date } = {}) {
   const calls: { path: string; body: string | null }[] = [];
   const channel = createStellarPayouts({
     horizonUrl: HORIZON,
     account: over.account ?? source.publicKey(),
     secret: over.secret ?? source.secret(),
-    now: () => NOW,
+    now: () => over.now ?? NOW,
     timeoutMs: over.timeoutMs,
     fetch: async (url, init) => {
       const path = url.slice(HORIZON.length);
@@ -52,7 +52,7 @@ describe("prepare", () => {
 
   test("signs one payment of the exact amount and asset, valid for two minutes", async () => {
     const { channel, calls } = setup(account);
-    const p = await channel.prepare(order);
+    const p = await channel.prepare(order, null);
     const tx = TransactionBuilder.fromXDR(p.envelope, Networks.TESTNET) as Transaction;
     expect(tx.source).toBe(source.publicKey());
     expect(tx.sequence).toBe("42");
@@ -71,7 +71,7 @@ describe("prepare", () => {
     [{ type: "id", value: "18446744073709551615" }, "id", "18446744073709551615"],
     [{ type: "text", value: "año" }, "text", "año"],
   ] as const)("carries the destination memo %p", async (memo, type, value) => {
-    const p = await setup(account).channel.prepare({ ...order, destination: { address: ADDRESS, memo } });
+    const p = await setup(account).channel.prepare({ ...order, destination: { address: ADDRESS, memo } }, null);
     const tx = TransactionBuilder.fromXDR(p.envelope, Networks.TESTNET) as Transaction;
     expect(tx.memo.type).toBe(type);
     const raw = tx.memo.value;
@@ -80,7 +80,7 @@ describe("prepare", () => {
 
   test("refuses to pay CapiPay's own account", async () => {
     const toOwn = { ...order, destination: { address: source.publicKey(), memo: null } };
-    await expect(setup(account).channel.prepare(toOwn)).rejects.toThrow(/own account/);
+    await expect(setup(account).channel.prepare(toOwn, null)).rejects.toThrow(/own account/);
   });
 
   // Found before signing, so it costs no network fee and never holds the queue.
@@ -94,7 +94,7 @@ describe("prepare", () => {
     ["its XLM is committed to offers", { [own]: { sequence: "41", ...reserve, balances: holding("17.82", issuer, "5", "3.4990001") } }, /not hold enough XLM/],
     ["its XLM is reserved for others", { [own]: { sequence: "41", ...reserve, num_sponsoring: 7, balances: holding("17.82") } }, /not hold enough XLM/],
   ])("does not sign when %s", async (_case, routes, message) => {
-    const error = await setup({ ...account, ...routes }).channel.prepare(order).catch((e: unknown) => e);
+    const error = await setup({ ...account, ...routes }).channel.prepare(order, null).catch((e: unknown) => e);
     expect(String(error)).toMatch(message);
     expect(error).not.toBeInstanceOf(PaymentSourceError);
   });
@@ -102,18 +102,52 @@ describe("prepare", () => {
   test("signs with exactly the fee above the reserve, which sponsors can lower", async () => {
     for (const [over, xlm] of [[{}, "1.5010000"], [{ num_sponsored: 1 }, "1.0010000"]] as const) {
       const { channel } = setup({ ...account, [own]: { sequence: "41", ...reserve, ...over, balances: holding("17.82", issuer, xlm) } });
-      expect((await channel.prepare(order)).transactionHash).toHaveLength(64);
+      expect((await channel.prepare(order, null)).transactionHash).toHaveLength(64);
     }
   });
 
+  describe("after another payout", () => {
+    /** The envelope of a payout signed with sequence 42, at `at`. */
+    const last = async (at = NOW) => {
+      const { channel } = setup(account, { now: at });
+      return (await channel.prepare(order, null)).envelope;
+    };
+    const at = (sequence: string) => setup({ ...account, [own]: { sequence, ...reserve, balances: holding("17.82") } }).channel;
+
+    test("does not sign when Horizon has not seen it yet: everything waits a moment", async () => {
+      const error = await at("41").prepare(order, await last()).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(PaymentSourceError);
+      expect(String(error)).toContain("behind");
+    });
+
+    test("signs once Horizon has seen it, also if the account did something else since", async () => {
+      for (const [sequence, next] of [["42", "43"], ["50", "51"]] as const) {
+        const p = await at(sequence).prepare(order, await last());
+        expect((TransactionBuilder.fromXDR(p.envelope, Networks.TESTNET) as Transaction).sequence).toBe(next);
+      }
+    });
+
+    test("an old one is not compared, so a testnet reset cannot stop payouts forever", async () => {
+      const old = await last(new Date(NOW.getTime() - 13 * 60 * 1000));
+      expect((await at("5").prepare(order, old)).transactionHash).toHaveLength(64);
+    });
+
+    test("one from another account is not compared", async () => {
+      const other = Keypair.random();
+      const routes = { ...account, [`/accounts/${other.publicKey()}`]: { sequence: "900", ...reserve, balances: holding("17.82") } };
+      const theirs = await setup(routes, { account: other.publicKey(), secret: other.secret() }).channel.prepare(order, null);
+      expect((await at("41").prepare(order, theirs.envelope)).transactionHash).toHaveLength(64);
+    });
+  });
+
   test("a Horizon that never answers is an error, so the loop can back off", async () => {
-    const error = await setup({ ...account, [merchant]: STALLED }, { timeoutMs: 20 }).channel.prepare(order).catch((e: unknown) => e);
+    const error = await setup({ ...account, [merchant]: STALLED }, { timeoutMs: 20 }).channel.prepare(order, null).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PaymentSourceError);
   }, 1000);
 
   test("a Horizon error while checking is not blamed on the payout", async () => {
     const { channel } = setup({ ...account, [merchant]: new Response("busy", { status: 503 }) });
-    await expect(channel.prepare(order)).rejects.toBeInstanceOf(PaymentSourceError);
+    await expect(channel.prepare(order, null)).rejects.toBeInstanceOf(PaymentSourceError);
   });
 });
 

@@ -1,5 +1,5 @@
-import { formatUsdc, parseUsdc, TESTNET_NETWORK_PASSPHRASE, USDC_DECIMALS, type PayoutChannel, type PayoutMemo } from "@capipay/domain";
-import { Account, Asset, Keypair, Memo, Operation, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
+import { formatUsdc, parseUsdc, PaymentSourceError, TESTNET_NETWORK_PASSPHRASE, USDC_DECIMALS, type PayoutChannel, type PayoutMemo } from "@capipay/domain";
+import { Account, Asset, Keypair, Memo, Operation, Transaction, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
 import { createHorizonClient, HorizonError, horizonError, latestLedger, type HorizonFetch } from "./horizon";
 
@@ -68,6 +68,17 @@ function spendableXlm(account: z.infer<typeof ownAccountBody>): bigint {
   return parseUsdc(native.balance) - parseUsdc(native.selling_liabilities ?? "0") - BigInt(entries) * BASE_RESERVE_STROOPS;
 }
 
+/**
+ * True when Horizon answered with the account as it was before `previous`, which already reached a ledger. The
+ * network would refuse a payout signed with that old sequence number, and the queue would wait until it expires.
+ */
+function isBehind(own: z.infer<typeof ownAccountBody>, account: string, previous: string, now: Date): boolean {
+  const last = new Transaction(previous, TESTNET_NETWORK_PASSPHRASE);
+  // A server never lags this long. An older one says nothing: a testnet reset, for example, starts sequences again.
+  const isRecent = Number(last.timeBounds?.maxTime ?? 0) * 1000 + EXPIRY_MARGIN_MS > now.getTime();
+  return isRecent && last.source === account && BigInt(own.sequence) < BigInt(last.sequence);
+}
+
 function assetOf(id: string): Asset {
   const [code, issuer] = id.split(":");
   if (!code || !issuer) throw new Error(`Payouts in the asset "${id}" are not supported on Stellar`);
@@ -101,7 +112,7 @@ export function createStellarPayouts(options: StellarPayoutOptions): PayoutChann
   const now = options.now ?? (() => new Date());
 
   return {
-    async prepare({ asset: assetId, amount, destination }) {
+    async prepare({ asset: assetId, amount, destination }, previous) {
       if (destination.address === account) throw new Error("The payout destination is CapiPay's own account");
       const asset = assetOf(assetId);
       // Known failures are found here: a transaction that fails on the network still costs its fee.
@@ -113,6 +124,9 @@ export function createStellarPayouts(options: StellarPayoutOptions): PayoutChann
       });
       if (balanceOf(receiver, asset) === null) throw new Error(`The payout destination has no trustline to ${asset.getCode()}`);
       const own = await horizon.get(`/accounts/${account}`, ownAccountBody);
+      if (previous !== null && isBehind(own, account, previous, now())) {
+        throw new PaymentSourceError("Horizon is behind the last payout: signing waits until it catches up", null);
+      }
       if ((balanceOf(own, asset) ?? 0n) < amount) throw new Error(`CapiPay does not hold enough ${asset.getCode()} to send this payout`);
       // Without the fee the network refuses the transaction, and one that is signed holds the queue until it expires.
       if (spendableXlm(own) < BigInt(MAX_FEE_STROOPS)) throw new Error("CapiPay does not hold enough XLM to pay the network fee");
