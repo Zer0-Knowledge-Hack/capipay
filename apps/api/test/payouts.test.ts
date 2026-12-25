@@ -98,6 +98,19 @@ describe.skipIf(!hasDatabase)("payout engine", () => {
     expect(await p.attempts()).toEqual([null]);
   });
 
+  test("a transaction still missing past its deadline is reported, since it holds the queue", async () => {
+    const p = await paid();
+    const f = fakeChannel();
+    await step(f.channel);
+    logs.length = 0;
+    await step(f.channel);
+    expect(logs).toEqual([]);
+    await db.sql()`update payout_attempts set valid_until = now() - interval '1 second' where payout_id = ${(await p.read()).id}`;
+    expect(await step(f.channel)).toBe("waiting");
+    expect(logs.join()).toContain((await p.read()).id);
+    expect(logs.join()).toContain("past its deadline");
+  });
+
   test("a crash while sending leaves the signed transaction stored, and it is never signed again", async () => {
     const p = await paid();
     const f = fakeChannel();

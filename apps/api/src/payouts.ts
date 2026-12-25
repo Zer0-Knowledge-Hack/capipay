@@ -35,6 +35,9 @@ export async function runPayoutStep({ network, payouts, channel }: PayoutDeps): 
       return "confirmed";
     }
     if (outcome.kind === "unknown") {
+      if (open.validUntil.getTime() < Date.now()) {
+        console.error(`payout ${open.payoutId} is past its deadline without a certain result: the payouts behind it wait`);
+      }
       await channel.submit(open.envelope);
       return "waiting";
     }

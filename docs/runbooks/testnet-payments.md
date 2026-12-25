@@ -69,4 +69,8 @@ from payouts p left join payout_attempts a on a.payout_id = p.id order by p.crea
 -- What CapiPay holds and owes. Each network and asset adds up to zero.
 select t.network, t.asset, e.account, sum(e.amount) from ledger_entries e
 join ledger_transactions t on t.id = e.transaction_id group by 1, 2, 3 order by 1, 2, 3;
+
+-- Paid sessions without a payout: paid before migration 0008, or not settled and in need of a manual review.
+select s.id, s.amount, s.paid_total from checkout_sessions s
+where s.status = 'paid' and not exists (select 1 from payouts p where p.session_id = s.id);
 ```

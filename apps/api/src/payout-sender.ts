@@ -20,8 +20,11 @@ export interface SenderOverrides {
 /** One step against the real adapters. The only place that reads the payout key. */
 async function liveStep(env: Bindings): Promise<PayoutStep> {
   const secret = env.PAYOUT_SECRET;
-  // A supported mode: payments are detected and payouts wait until the key is set.
-  if (!secret) return "idle";
+  if (!secret) {
+    // The cron only starts this loop with a key, so the key was removed: payouts wait until it is back.
+    console.error("PAYOUT_SECRET is not set: payouts are waiting");
+    return "idle";
+  }
   const config = parseEnv(env);
   const channel = createStellarPayouts({ horizonUrl: config.horizonUrl, account: config.receivingAccount, secret });
   const sql = postgres(config.databaseUrl, { max: 1, fetch_types: false, onnotice: () => {} });

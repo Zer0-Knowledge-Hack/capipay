@@ -78,8 +78,16 @@ test("ensure starts a stopped loop and leaves a scheduled one alone", async () =
 test("without the key the loop idles instead of failing", async () => {
   let alarm = 0;
   const storage = { get: async () => undefined, put: async () => {}, getAlarm: async () => null, setAlarm: async (at: number) => void (alarm = at) };
-  await new PayoutSender({ storage }, {}, { now: () => 1000 }).alarm();
+  const lines: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+  try {
+    await new PayoutSender({ storage }, {}, { now: () => 1000 }).alarm();
+  } finally {
+    console.error = original;
+  }
   expect(alarm).toBe(16_000);
+  expect(lines.join()).toContain("PAYOUT_SECRET is not set");
 });
 
 test("the cron starts the sender only when the payout key is set", async () => {

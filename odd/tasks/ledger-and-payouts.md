@@ -47,4 +47,6 @@ Out of scope: volume tiers, refunds and claims, webhooks, payout endpoints, netw
   - A paid session the ledger cannot settle is logged for manual review instead of undoing the payment and stopping the watcher.
   - Unpaid payouts are logged. Without the key, the sender idles instead of failing.
 - After the follow-up: domain 165 pass, API 229 pass, 0 fail; typecheck passes.
+- Native review of `0a0df85`: approved, with 7 non-blocking findings. Follow-up, tests first (3 red): a destination Horizon answers 400 to only defers its own payout, and a transaction past its deadline or a removed key is logged. The runbook has a query for paid sessions without a payout.
+- After it: domain 165 pass, API 231 pass, 0 fail; typecheck passes.
 - Still open: retries have no attempt limit (at most one per hour), and a session logged for manual review has no tool to settle it yet.

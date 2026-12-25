@@ -79,6 +79,7 @@ describe("prepare", () => {
   // Found before signing, so it costs no network fee and never holds the queue.
   test.each([
     ["the destination does not exist", { [merchant]: undefined }, /does not exist/],
+    ["Horizon rejects the destination address", { [merchant]: new Response("bad", { status: 400 }) }, /does not exist/],
     ["the destination has no trustline", { [merchant]: { sequence: "1", balances: [{ asset_type: "native", balance: "5" }] } }, /no trustline/],
     ["the trustline is for another issuer", { [merchant]: { sequence: "1", balances: holding("0", "GOTHER") } }, /no trustline/],
     ["CapiPay holds too little", { [own]: { sequence: "41", balances: holding("17.8199999") } }, /not hold enough/],
