@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { memoReference, type PayoutChannel, type PayoutOrder, type PayoutOutcome, type PreparedPayout } from "@capipay/domain";
+import { memoReference, PaymentSourceError, type PayoutChannel, type PayoutOrder, type PayoutOutcome, type PreparedPayout } from "@capipay/domain";
 import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "../src/networks";
 import { processPage } from "../src/payment-processing";
 import { createPaymentRepository } from "../src/payment-repository";
@@ -153,6 +153,16 @@ describe.skipIf(!hasDatabase)("payout engine", () => {
     expect(await repo.release(attempt, "expired", "late", 0)).toBe(false);
     expect(await p.read()).toMatchObject({ status: "confirmed" });
     expect(await p.owed()).toBe("0");
+  });
+
+  test("a payout that cannot be signed waits, but a network error does not count against it", async () => {
+    const p = await paid();
+    const f = fakeChannel();
+    const failing = (error: Error): PayoutChannel => ({ ...f.channel, prepare: async () => Promise.reject(error) });
+    await expect(step(failing(new PaymentSourceError("Horizon answered 503", null)))).rejects.toThrow("503");
+    expect(await p.read()).toMatchObject({ status: "pending", attempts: 0 });
+    expect(await step(failing(new Error("bad destination")))).toBe("retry");
+    expect(await p.read()).toMatchObject({ status: "pending", attempts: 1, last_error: "bad destination" });
   });
 
   test("a merchant without a destination on the network waits and does not block the others", async () => {

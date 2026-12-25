@@ -1,5 +1,6 @@
-import { PaymentSourceError, type PaymentPage, type PaymentSource } from "@capipay/domain";
+import type { PaymentPage, PaymentSource } from "@capipay/domain";
 import postgres from "postgres";
+import { backoffMs, MAX_BACKOFF_MS, POLL_MS } from "./backoff";
 import { parseEnv, type Bindings } from "./env";
 import { createHorizonSource } from "./horizon";
 import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "./networks";
@@ -7,9 +8,7 @@ import { createPaymentRepository } from "./payment-repository";
 import { processPage, type ProcessResult } from "./payment-processing";
 
 const PAGE_SIZE = 200;
-const POLL_MS = 5_000;
 const BACKLOG_MS = 250;
-const MAX_BACKOFF_MS = 60_000;
 /** Consecutive failed ticks before the watcher logs an error worth an alert (about 2 minutes of failures). */
 export const FAILURE_ALERT_THRESHOLD = 5;
 
@@ -46,11 +45,7 @@ export async function runTick(deps: TickDeps, state: WatcherState): Promise<Tick
     if (failures >= FAILURE_ALERT_THRESHOLD) {
       console.error(`watcher is failing: ${failures} consecutive ticks failed, payments are not being processed`);
     }
-    let delayMs = Math.min(MAX_BACKOFF_MS, POLL_MS * 2 ** failures);
-    if (error instanceof PaymentSourceError && error.retryAfterSeconds !== null) {
-      delayMs = Math.max(delayMs, error.retryAfterSeconds * 1000);
-    }
-    return { cursor: state.cursor, failures, delayMs };
+    return { cursor: state.cursor, failures, delayMs: backoffMs(failures, error) };
   }
 }
 

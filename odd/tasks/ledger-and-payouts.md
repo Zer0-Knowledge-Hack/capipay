@@ -28,11 +28,16 @@ Out of scope: volume tiers, refunds and claims, webhooks, payout endpoints, netw
 
 | ID | Task | Specs | Route | Status |
 | --- | --- | --- | --- | --- |
-| T1 | Ledger rules in the domain | S1, S2, S3 | inline | Pending |
-| T2 | Ledger and payouts in Postgres (migration 0008) | S1 to S4 | inline | Pending |
-| T3 | Payout engine: attempts, retries, storage | S4, S5, S6 | inline | Pending |
-| T4 | Stellar payouts and the sender Durable Object | S5, S7 | inline | Pending |
+| T1 | Ledger rules in the domain | S1, S2, S3 | inline | Done |
+| T2 | Ledger and payouts in Postgres (migration 0008) | S1 to S4 | inline | Done |
+| T3 | Payout engine: attempts, retries, storage | S4, S5, S6 | inline | Done |
+| T4 | Stellar payouts and the sender Durable Object | S5, S7 | inline | Done |
 
 ## Log
 
 - **L1 (2026-12-24).** The founder asked for this work while the team reviews #27 to #30. Local only.
+- Red steps: T1 and the new modules of T3 and T4 failed to load; T2 with 8 failures; the unsignable payout case with 1.
+- After T4, against Postgres 17.6: domain 165 pass, API 220 pass, 0 fail; typecheck passes in both. `wrangler deploy --dry-run` bundles at 400 KiB gzip.
+- Signing, hashing and result decoding were checked in local `workerd` with throwaway keys and a fake Horizon.
+- Not run yet: a real payout on testnet. Horizon calls were only tested against fakes.
+- Known limits: one payout at a time per network (roughly one every 5 to 10 s); XLM spent on fees is not in the ledger; sessions paid before migration 0008 get no payout.

@@ -1,4 +1,4 @@
-import type { NetworkId, PayoutChannel } from "@capipay/domain";
+import { PaymentSourceError, type NetworkId, type PayoutChannel, type PreparedPayout } from "@capipay/domain";
 import type { PayoutRepository } from "./payout-repository";
 
 const FIRST_RETRY_MS = 30_000;
@@ -47,7 +47,16 @@ export async function runPayoutStep({ network, payouts, channel }: PayoutDeps): 
     return "retry";
   }
   const ready = { ...order, destination };
-  const prepared = await channel.prepare(ready);
+  let prepared: PreparedPayout;
+  try {
+    prepared = await channel.prepare(ready);
+  } catch (error) {
+    // The network could not be read: every payout is affected, so the whole step is tried again.
+    if (error instanceof PaymentSourceError) throw error;
+    // This payout cannot be signed: it waits, so it never blocks the ones behind it.
+    await payouts.defer(due.id, error instanceof Error ? error.message : String(error), retryDelayMs(attempts + 1));
+    return "retry";
+  }
   // Another sender was faster: what was just signed is dropped, never sent.
   if (!(await payouts.startAttempt(network, ready, prepared))) return "waiting";
   await channel.submit(prepared.envelope);
