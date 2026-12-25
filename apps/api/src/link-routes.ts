@@ -3,6 +3,7 @@ import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { ApiError, readJson, type AppEnv } from "./app";
 import { newId } from "./auth";
+import { STELLAR_TESTNET } from "./networks";
 import type { PaymentLink, PaymentLinkRepository } from "./link-repository";
 import type { Repository } from "./repository";
 
@@ -37,7 +38,7 @@ const notFound = () => new ApiError(404, "not_found", "Payment link not found");
 /** Throws unless the account can take payments: money needs somewhere to go. */
 export async function assertCanReceive(accounts: Repository, accountId: string): Promise<void> {
   const account = await accounts.getAccount(accountId);
-  if (!account?.payoutDestination) {
+  if (!account?.payoutDestinations[STELLAR_TESTNET]) {
     throw new ApiError(422, "payout_address_required", "Set a payout address before taking payments");
   }
 }
