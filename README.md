@@ -93,6 +93,13 @@ curl -X POST localhost:8787/v1/payment_links -H "authorization: Bearer $API_KEY"
 curl -X POST localhost:8787/v1/public/payment_links/$LINK_ID/sessions   # instructions + SEP-7 URI
 ```
 
+Register a webhook endpoint (public `https` only). The response is the only one that carries its signing secret, and `GET` and `DELETE /v1/webhook_endpoints` list and remove endpoints. Status changes are recorded as pending deliveries; sending them is not built yet.
+
+```bash
+curl -X POST localhost:8787/v1/webhook_endpoints -H "authorization: Bearer $API_KEY" \
+  -d '{"url":"https://example.com/hooks"}'
+```
+
 Every env var is documented in [`apps/api/.dev.vars.example`](apps/api/.dev.vars.example); the rate limiting bindings are in [`apps/api/wrangler.jsonc`](apps/api/wrangler.jsonc).
 
 ## Planned stack

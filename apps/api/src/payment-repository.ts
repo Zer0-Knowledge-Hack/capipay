@@ -3,6 +3,7 @@ import type { IncomingPayment, NetworkId, Reconciliation, SessionSnapshot, Sessi
 import type { Sql } from "postgres";
 import { newId } from "./auth";
 import { postLedger, settleSession } from "./ledger";
+import { recordSessionEvent } from "./session-events";
 
 export type RecordOutcome = "applied" | "unallocated" | "ignored" | "duplicate";
 
@@ -18,7 +19,8 @@ export interface PaymentRepository {
   /**
    * Records that `network` was read up to `watermark`, then moves to `expired`, with its event, every open
    * session payable on it whose expiry that covers. A session also payable on other networks waits until
-   * each of them was read past its expiry: a payment there may not have been seen yet. Returns how many.
+   * each of them was read past its expiry: a payment there may not have been seen yet. Commits in batches,
+   * so a failure keeps the earlier ones expired. Returns how many.
    */
   expireSessions(network: NetworkId, watermark: Date): Promise<number>;
 }
@@ -33,7 +35,10 @@ interface LockedSession {
   expires_at: Date;
 }
 
-export function createPaymentRepository(sql: Sql): PaymentRepository {
+/** Sessions expired per transaction: each one is recorded on its own, so a backlog must not share one. */
+const EXPIRY_BATCH_SIZE = 100;
+
+export function createPaymentRepository(sql: Sql, { expiryBatchSize = EXPIRY_BATCH_SIZE } = {}): PaymentRepository {
   return {
     async recordPayment(payment, decide) {
       return sql.begin(async (tx) => {
@@ -95,7 +100,7 @@ export function createPaymentRepository(sql: Sql): PaymentRepository {
         `;
         let from = session!.status;
         for (const to of result.transitions) {
-          await tx`insert into session_events (session_id, from_status, to_status) values (${result.sessionId}, ${from}, ${to})`;
+          await recordSessionEvent(tx, result.sessionId, from, to);
           from = to;
         }
         if (result.transitions.includes("paid")) {
@@ -111,27 +116,38 @@ export function createPaymentRepository(sql: Sql): PaymentRepository {
         insert into network_watermarks (network, watermark) values (${network}, ${watermark})
         on conflict (network) do update set watermark = greatest(network_watermarks.watermark, excluded.watermark)
       `;
-      const rows = await sql`
-        with due as (
-          select s.id, s.status from checkout_sessions s
-          where s.status in ('created', 'pending', 'partially_paid') and s.expires_at <= ${watermark}
-            and exists (select 1 from session_references r where r.session_id = s.id and r.network = ${network})
-            and not exists (
-              select 1 from session_references r left join network_watermarks w on w.network = r.network
-              where r.session_id = s.id and r.network <> ${network}
-                and (w.watermark is null or w.watermark < s.expires_at)
+      const expireBatch = () =>
+        sql.begin(async (tx) => {
+          const rows = await tx<{ id: string; from_status: SessionStatus }[]>`
+            with due as (
+              select s.id, s.status from checkout_sessions s
+              where s.status in ('created', 'pending', 'partially_paid') and s.expires_at <= ${watermark}
+                and exists (select 1 from session_references r where r.session_id = s.id and r.network = ${network})
+                and not exists (
+                  select 1 from session_references r left join network_watermarks w on w.network = r.network
+                  where r.session_id = s.id and r.network <> ${network}
+                    and (w.watermark is null or w.watermark < s.expires_at)
+                )
+              order by s.expires_at, s.id
+              limit ${expiryBatchSize}
+              for update of s skip locked
+            ), moved as (
+              update checkout_sessions c set status = 'expired', updated_at = clock_timestamp()
+              from due where c.id = due.id
+              returning c.id, due.status as from_status
             )
-          for update of s skip locked
-        ), moved as (
-          update checkout_sessions c set status = 'expired', updated_at = clock_timestamp()
-          from due where c.id = due.id
-          returning c.id, due.status as from_status
-        )
-        insert into session_events (session_id, from_status, to_status)
-        select id, from_status, 'expired' from moved
-        returning session_id
-      `;
-      return rows.length;
+            select id, from_status from moved order by id
+          `;
+          for (const row of rows) await recordSessionEvent(tx, row.id, row.from_status, "expired");
+          return rows.length;
+        });
+      let expired = 0;
+      let batch: number;
+      do {
+        batch = await expireBatch();
+        expired += batch;
+      } while (batch === expiryBatchSize);
+      return expired;
     },
   };
 }
