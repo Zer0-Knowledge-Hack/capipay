@@ -79,6 +79,18 @@ describe.skipIf(!hasDatabase)("ledger", () => {
     expect(await s.balance("session_held", s.id)).toBe(usdc(350));
   });
 
+  test("an excess under 0.10 USDC is paid out with the session, and a small payment after it stays held", async () => {
+    const s = await session();
+    await s.pay(usdc(1009));
+    const net = usdc(999).toString();
+    expect(await s.payouts()).toEqual([{ ...payout(1009, 10), net }]);
+    expect(await s.balance("merchant_payable", s.accountId)).toBe(usdc(999));
+    expect(await s.balance("session_held", s.id)).toBe(0n);
+    await s.pay(usdc(5));
+    expect(await s.payouts()).toEqual([{ ...payout(1009, 10), net }]);
+    expect(await s.balance("session_held", s.id)).toBe(usdc(5));
+  });
+
   test("a late payment that completes a session creates one payout for the net amount", async () => {
     const s = await session();
     const { repeat } = await s.pay(usdc(1000), { settledAt: new Date(Date.now() + 30 * 24 * 3600 * 1000) });
