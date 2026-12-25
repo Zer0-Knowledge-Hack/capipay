@@ -1,14 +1,17 @@
+import { receiptPostings } from "@capipay/domain";
 import type { IncomingPayment, NetworkId, Reconciliation, SessionSnapshot, SessionStatus } from "@capipay/domain";
 import type { Sql } from "postgres";
 import { newId } from "./auth";
+import { postLedger, settleSession } from "./ledger";
 
 export type RecordOutcome = "applied" | "unallocated" | "ignored" | "duplicate";
 
 export interface PaymentRepository {
   /**
    * Records one payment in a single transaction: locks the session its reference names, lets `decide`
-   * (the domain's reconcile) choose the outcome, then stores the payment, the session's new totals
-   * and one event per transition. A payment already recorded is a no-op ("duplicate").
+   * (the domain's reconcile) choose the outcome, then stores the payment, its
+   * ledger entries, the session's new totals and one event per transition. A session that becomes paid is
+   * settled right there, so its payout exists if and only if the session is paid. A payment already recorded is a no-op ("duplicate").
    */
   recordPayment(payment: IncomingPayment, decide: (session: SessionSnapshot | null) => Reconciliation): Promise<RecordOutcome>;
   /**
@@ -21,6 +24,7 @@ export interface PaymentRepository {
 
 interface LockedSession {
   id: string;
+  account_id: string;
   status: SessionStatus;
   amount: string;
   paid_total: string;
@@ -41,7 +45,7 @@ export function createPaymentRepository(sql: Sql): PaymentRepository {
           reference === null
             ? []
             : await tx<LockedSession[]>`
-                select s.id, s.status, s.amount, s.paid_total, s.overpaid_amount, s.expires_at
+                select s.id, s.account_id, s.status, s.amount, s.paid_total, s.overpaid_amount, s.expires_at
                 from session_references r join checkout_sessions s on s.id = r.session_id
                 where r.network = ${payment.network} and r.type = ${reference.type} and r.value = ${reference.value}
                 for update of s
@@ -75,6 +79,10 @@ export function createPaymentRepository(sql: Sql): PaymentRepository {
         `;
         // Another tick recorded it between the check and the insert: leave everything as it is.
         if (inserted.length === 0) return "duplicate" as const;
+        const { network, asset } = payment;
+        const paymentId = inserted[0]!.id as string;
+        const sessionId = result.kind === "applied" ? result.sessionId : null;
+        await postLedger(tx, { kind: "receipt", network, asset, paymentId, postings: receiptPostings(payment.amount, sessionId) });
         if (result.kind === "unallocated") return "unallocated" as const;
 
         const finalStatus = result.transitions.at(-1) ?? session!.status;
@@ -88,6 +96,9 @@ export function createPaymentRepository(sql: Sql): PaymentRepository {
         for (const to of result.transitions) {
           await tx`insert into session_events (session_id, from_status, to_status) values (${result.sessionId}, ${from}, ${to})`;
           from = to;
+        }
+        if (result.transitions.includes("paid")) {
+          await settleSession(tx, { id: result.sessionId, accountId: row!.account_id, amount: session!.amount });
         }
         return "applied" as const;
       });
