@@ -1,4 +1,5 @@
 import type { IncomingPayment } from "./reconcile";
+import type { PayoutDestination } from "./stellar";
 
 /** A page of final payments to CapiPay on one network, oldest first. */
 export type PaymentPage = {
@@ -36,4 +37,40 @@ export class PaymentSourceError extends Error {
 
 export interface Clock {
   now(): Date;
+}
+
+/** One payout to send. */
+export interface PayoutOrder {
+  id: string;
+  asset: string;
+  /** Net amount in 7-decimal units. */
+  amount: bigint;
+  destination: PayoutDestination;
+}
+
+/** A signed transaction, ready to send as many times as needed: the network accepts it at most once. */
+export interface PreparedPayout {
+  transactionHash: string;
+  envelope: string;
+  /** The network never accepts it after this time. */
+  validUntil: Date;
+}
+
+export type PayoutOutcome =
+  | { kind: "confirmed" }
+  /** The network processed it and no money moved. */
+  | { kind: "failed"; error: string }
+  /** It is not there and its deadline is well past in network time, so it can never be accepted. */
+  | { kind: "expired" }
+  /** Not there yet: it may still arrive. */
+  | { kind: "unknown" };
+
+/** Sends payouts on one network. */
+export interface PayoutChannel {
+  /** Builds and signs the transaction. Sends nothing. */
+  prepare(order: PayoutOrder): Promise<PreparedPayout>;
+  /** Sends it. Returning says nothing about the result: only `outcome` does. */
+  submit(envelope: string): Promise<void>;
+  /** What the network says. Anything but certainty is `unknown`, because `failed` and `expired` allow paying again. */
+  outcome(prepared: PreparedPayout): Promise<PayoutOutcome>;
 }
