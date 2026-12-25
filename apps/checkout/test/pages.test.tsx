@@ -1,0 +1,80 @@
+import { describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { encode } from "uqr";
+import type { FailureReason } from "../src/api";
+import { DICTS, LANGS } from "../src/i18n";
+import { FailurePage, SessionPage } from "../src/pages";
+import type { PublicSession } from "../src/session";
+import { INSTRUCTIONS, NOW, session } from "./fixtures";
+
+const render = (s: PublicSession, { now = NOW, offline = false, lang = "en" as (typeof LANGS)[number], restart = undefined as string | undefined } = {}) =>
+  renderToStaticMarkup(<SessionPage t={DICTS[lang]} session={s} now={now} offline={offline} restartHref={restart} />);
+
+const PAY_DETAILS = [INSTRUCTIONS.destination, INSTRUCTIONS.memo, "web+stellar", "<svg class=\"qr\""];
+
+describe("a session that can be paid", () => {
+  for (const lang of LANGS) {
+    test(`shows amount, address, memo, network, QR code and time left (${lang})`, () => {
+      const html = render(session(), { lang });
+      for (const detail of ["4.50 USDC", ...PAY_DETAILS, "Stellar", "testnet", "10:00", DICTS[lang].memoRequired]) expect(html).toContain(detail);
+    });
+  }
+
+  test("the QR code holds the SEP-7 URI", () => {
+    const { data } = encode(INSTRUCTIONS.sep7_uri, { ecc: "L", border: 0 });
+    const path = /<path d="([^"]+)"/.exec(render(session()).split('class="qr"')[1]!)![1]!;
+    expect(path.match(/M/g)).toHaveLength(data.flat().filter(Boolean).length);
+  });
+
+  test("a partly paid one says what arrived and what is missing", () => {
+    const html = render(session({ status: "partially_paid", paid_total: "1.25", instructions: { ...INSTRUCTIONS, amount: "3.25" } }));
+    expect(html).toContain("1.25 of 4.50 USDC");
+    // The amount that stands out is the one to send now.
+    expect(html).toContain('<p class="amount">3.25 USDC</p>');
+    for (const detail of PAY_DETAILS) expect(html).toContain(detail);
+  });
+
+  test("every state has a heading", () => {
+    for (const status of ["pending", "partially_paid", "paid", "expired", "late_payment"] as const) expect(render(session({ status }))).toContain("<h1");
+  });
+
+  test("says when the connection is lost", () => {
+    expect(render(session(), { offline: true })).toContain(DICTS.en.offline);
+    expect(render(session())).not.toContain(DICTS.en.offline);
+  });
+});
+
+describe("a session that cannot be paid shows no payment details", () => {
+  const cases: [string, PublicSession, number, string][] = [
+    // The last answer still had instructions, but the time ran out on the page.
+    ["time is up", session(), NOW + 600_000, DICTS.en.views.checking.title],
+    ["expired", session({ status: "expired", instructions: null }), NOW, DICTS.en.views.expired.title],
+    ["late payment", session({ status: "late_payment", paid_total: "2.00", instructions: null }), NOW, "2.00 of 4.50 USDC"],
+    ["paid", session({ status: "paid", paid_total: "4.50", instructions: null }), NOW, DICTS.en.views.paid.title],
+    ["refunded", session({ status: "refunded", instructions: null }), NOW, DICTS.en.views.refunded.title],
+  ];
+  for (const [name, s, now, text] of cases) {
+    test(name, () => {
+      const html = render(s, { now });
+      expect(html).toContain(text.replace("'", "&#x27;"));
+      for (const detail of PAY_DETAILS) expect(html).not.toContain(detail);
+    });
+  }
+
+  test("an expired one can start again from its link, unless money already arrived", () => {
+    const expired = session({ status: "expired", instructions: null });
+    expect(render(expired, { restart: "/pay/plink_a" })).toContain('href="/pay/plink_a"');
+    expect(render(expired)).not.toContain("/pay/");
+    const short = render({ ...expired, paid_total: "1.00" }, { restart: "/pay/plink_a" });
+    expect(short).not.toContain("/pay/");
+    expect(short).toContain("1.00 USDC");
+  });
+});
+
+test("each failure has its own message, and only a passing one can be tried again", () => {
+  const show = (reason: FailureReason, kind: "link" | "session" = "link") =>
+    renderToStaticMarkup(<FailurePage t={DICTS.en} reason={reason} kind={kind} onRetry={() => {}} />);
+  const pages = [show("not_found"), show("not_found", "session"), show("link_inactive"), show("rate_limited"), show("unavailable")];
+  expect(new Set(pages).size).toBe(5);
+  expect(pages.map((html) => html.includes("<button"))).toEqual([false, false, false, true, true]);
+});
