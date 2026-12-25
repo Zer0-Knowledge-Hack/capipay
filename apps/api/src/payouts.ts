@@ -55,9 +55,10 @@ export async function runPayoutStep({ network, payouts, channel }: PayoutDeps): 
   };
   if (!destination) return defer("no payout destination on this network");
   const ready = { ...order, destination };
+  const previous = await payouts.lastLanded(network);
   let prepared: PreparedPayout;
   try {
-    prepared = await channel.prepare(ready);
+    prepared = await channel.prepare(ready, previous);
   } catch (error) {
     // The network could not be read: every payout is affected, so the whole step is tried again.
     if (error instanceof PaymentSourceError) throw error;

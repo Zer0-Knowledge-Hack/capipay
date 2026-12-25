@@ -15,6 +15,8 @@ export type DuePayout = Omit<PayoutOrder, "destination"> & { destination: Payout
 export interface PayoutRepository {
   /** The attempt whose result is still unknown. At most one per network. */
   openAttempt(network: NetworkId): Promise<OpenAttempt | null>;
+  /** The envelope of the last transaction that reached a ledger, whether it paid or failed there. */
+  lastLanded(network: NetworkId): Promise<string | null>;
   /** The payout that has waited longest among those due. */
   nextDue(network: NetworkId): Promise<DuePayout | null>;
   /** Stores the signed transaction. Only after this returns true may it be sent. */
@@ -44,6 +46,15 @@ export function createPayoutRepository(sql: Sql): PayoutRepository {
       if (!row) return null;
       const { payout_id, transaction_hash, envelope, valid_until, attempts } = row;
       return { payoutId: payout_id, transactionHash: transaction_hash, envelope, validUntil: valid_until, attempts };
+    },
+
+    async lastLanded(network) {
+      const [row] = await sql<{ envelope: string }[]>`
+        select envelope from payout_attempts
+        where network = ${network} and outcome in ('confirmed', 'failed')
+        order by created_at desc limit 1
+      `;
+      return row?.envelope ?? null;
     },
 
     async nextDue(network) {

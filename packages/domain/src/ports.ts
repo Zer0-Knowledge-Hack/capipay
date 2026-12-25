@@ -67,8 +67,13 @@ export type PayoutOutcome =
 
 /** Sends payouts on one network. */
 export interface PayoutChannel {
-  /** Builds and signs the transaction. Sends nothing. */
-  prepare(order: PayoutOrder): Promise<PreparedPayout>;
+  /**
+   * Builds and signs the transaction. Sends nothing. `previous` is the envelope of the last payout that reached the
+   * network, to notice a source that has not seen it yet.
+   * Throws a PaymentSourceError when the network cannot be read or trusted right now: every payout waits a moment.
+   * Any other error is about this payout: only it waits, for longer each time.
+   */
+  prepare(order: PayoutOrder, previous: string | null): Promise<PreparedPayout>;
   /** Sends it. Returning says nothing about the result: only `outcome` does. */
   submit(envelope: string): Promise<void>;
   /** What the network says. Anything but certainty is `unknown`, because `failed` and `expired` allow paying again. */

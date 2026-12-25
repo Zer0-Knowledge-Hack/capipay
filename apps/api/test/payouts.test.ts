@@ -16,10 +16,13 @@ test("the retry delay doubles from 30 s up to one hour", () => {
 function fakeChannel() {
   const signed: PayoutOrder[] = [];
   const sent: string[] = [];
+  /** The previous transaction each `prepare` was given. */
+  const previous: (string | null)[] = [];
   const state = { outcome: { kind: "unknown" } as PayoutOutcome, submitError: null as Error | null };
   const channel: PayoutChannel = {
-    async prepare(order): Promise<PreparedPayout> {
+    async prepare(order, last): Promise<PreparedPayout> {
       signed.push(order);
+      previous.push(last);
       const n = `${order.id}-${signed.length}`;
       return { transactionHash: `hash-${n}`, envelope: `envelope-${n}`, validUntil: new Date(Date.now() + 120_000) };
     },
@@ -29,7 +32,7 @@ function fakeChannel() {
     },
     outcome: async () => state.outcome,
   };
-  return { channel, signed, sent, state };
+  return { channel, signed, sent, previous, state };
 }
 
 describe.skipIf(!hasDatabase)("payout engine", () => {
@@ -145,6 +148,19 @@ describe.skipIf(!hasDatabase)("payout engine", () => {
     expect(await step(f.channel)).toBe("sent");
     expect(await p.attempts()).toEqual([stored, null]);
     expect(await p.read()).toMatchObject({ status: "submitted", attempts: 2 });
+  });
+
+  test("the channel is given the last transaction that reached a ledger, confirmed or failed, and never an expired one", async () => {
+    await db.sql()`delete from payout_attempts`;
+    const f = fakeChannel();
+    for (const outcome of [{ kind: "confirmed" }, { kind: "failed", error: "x" }, { kind: "expired" }, { kind: "confirmed" }] as const) {
+      await paid();
+      expect(await step(f.channel)).toBe("sent");
+      f.state.outcome = outcome;
+      await step(f.channel);
+    }
+    const [first, second] = f.sent;
+    expect(f.previous).toEqual([null, first!, second!, second!]);
   });
 
   test("one open attempt blocks every other payout on the network", async () => {
