@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { MAX_MEMO_ID, memoReference, reconcile, type IncomingPayment, type PaymentPage, type SessionSnapshot } from "@capipay/domain";
+import { MAX_MEMO_ID, memoReference, reconcile, type IncomingPayment, type NetworkId, type PaymentPage, type SessionSnapshot } from "@capipay/domain";
 import { createPaymentRepository } from "../src/payment-repository";
 import { processPage } from "../src/payment-processing";
 import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "../src/networks";
@@ -28,7 +28,8 @@ const page = (payments: IncomingPayment[], watermark = new Date()): PaymentPage 
 
 describe.skipIf(!hasDatabase)("payment processing", () => {
   const { db, call, newMerchant } = useApi();
-  const process = (p: PaymentPage) => processPage({ payments: createPaymentRepository(db.sql()), accepted: ACCEPTED_TOKENS }, p);
+  const process = (p: PaymentPage, network: NetworkId = STELLAR_TESTNET) =>
+    processPage({ network, payments: createPaymentRepository(db.sql()), accepted: ACCEPTED_TOKENS }, p);
 
   async function session(amount = "10.00", open = true) {
     const { api_key } = await newMerchant();
@@ -183,6 +184,37 @@ describe.skipIf(!hasDatabase)("payment processing", () => {
     const again = await process(p);
     expect(again).toMatchObject({ applied: 0, unallocated: 0, duplicates: 2 });
     expect({ session: await s.read(), events: await s.timeline() }).toEqual(snapshot);
+  });
+
+  test("a session payable on two networks expires only once both were read past its expiry", async () => {
+    const OTHER = "eip155:84532";
+    const s = await session();
+    const justBefore = new Date(s.expiresAt.getTime() - 1);
+    await db.sql()`insert into session_references (session_id, network, type, value) values (${s.id}, ${OTHER}, 'address', ${s.id})`;
+
+    await process(page([], after(s)));
+    expect((await s.read()).status).toBe("pending"); // the other network was never read
+    await process(page([], justBefore), OTHER);
+    await process(page([], after(s)));
+    expect((await s.read()).status).toBe("pending"); // read, but not up to the expiry
+    await process(page([], s.expiresAt), OTHER);
+    expect((await s.read()).status).toBe("expired");
+    expect(await s.timeline()).toEqual(["created", "pending", "expired"]);
+  });
+
+  test("a network never expires a session that cannot be paid on it", async () => {
+    const s = await session();
+    expect((await process(page([], after(s)), "eip155:1")).expired).toBe(0);
+    expect((await s.read()).status).toBe("pending");
+  });
+
+  test("a watermark never moves back", async () => {
+    const network = "eip155:10";
+    const [early, late] = [new Date("2026-12-24T10:00:00Z"), new Date("2026-12-24T11:00:00Z")];
+    await process(page([], late), network);
+    await process(page([], early), network);
+    const [row] = await db.sql()`select watermark from network_watermarks where network = ${network}`;
+    expect(row?.watermark).toEqual(late);
   });
 
   test("the sweep expires open sessions at or before the watermark and nothing else", async () => {
