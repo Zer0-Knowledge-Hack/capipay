@@ -13,7 +13,7 @@
 
 CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products accept **USDC on Stellar** through payment links or an API. Every payment is verified on-chain, so the status of a payment is the truth, not a screenshot. When a payment lands, the net amount is forwarded to the merchant's wallet automatically and their flow continues through webhooks.
 
-> **Status:** pre-implementation. The product, architecture and brand are defined. The first build targets **Stellar testnet**. Nothing in this repo moves real funds yet.
+> **Status:** the core payment flow (links, checkout sessions, payment detection) runs against **Stellar testnet** and is not deployed yet. Nothing in this repo moves real funds yet.
 
 ## How it works
 
@@ -23,7 +23,7 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 
 | | |
 |---|---|
-| **Network / asset** | Stellar, USDC (Circle) only |
+| **Networks / assets** | Multichain. USDC on Stellar today; USDC and USDT on the main EVM networks and Solana next |
 | **Pricing** | 1% per successful payment, no fixed fee |
 | **Custody** | Pass-through: funds are forwarded on success, held only while an exception is resolved |
 | **Onboarding** | Progressive KYC: start in minutes with low limits |

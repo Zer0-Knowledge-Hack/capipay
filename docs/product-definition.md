@@ -1,8 +1,8 @@
 # CapiPay — Product Definition
 
-CapiPay is a crypto payment gateway on Stellar, USDC only and API-first. LATAM merchants can accept payments and **automate their business flows when a payment happens**, with no forged receipts, no manual bank checks and no paperwork to get started. The verified status of a payment is the source of truth, not a screenshot.
+CapiPay is a multichain, API-first crypto payment gateway for stablecoins. It starts with USDC on Stellar and grows to USDC and USDT on the main networks. LATAM merchants can accept payments and **automate their business flows when a payment happens**, with no forged receipts, no manual bank checks and no paperwork to get started. The verified status of a payment is the source of truth, not a screenshot.
 
-> Status: product definition, pre-implementation. Last updated: 2026-11-09.
+> Status: core payment flow (backend sprint 1) built for Stellar testnet and merged; not deployed. Last updated: 2026-12-24.
 > Decisions marked **Decided** were confirmed by the founder. Items marked **Proposed** are recommendations still awaiting explicit approval.
 
 ## Quick path (happy path)
@@ -10,7 +10,7 @@ CapiPay is a crypto payment gateway on Stellar, USDC only and API-first. LATAM m
 1. The merchant signs up, configures a payout wallet (or creates one with Pollar) and creates a **Payment Link**.
 2. The merchant shares the link on WhatsApp, Instagram or a website, or creates a **Checkout Session** through the API.
 3. The buyer opens the link. A **Checkout Session** is created with a unique memo and an expiry timer.
-4. The buyer pays in USDC on Stellar. CapiPay detects and reconciles the payment, then marks it `paid`.
+4. The buyer pays in USDC on Stellar (more networks and USDT follow, see [section 11](#11-roadmap-3-months)). CapiPay detects and reconciles the payment, then marks it `paid`.
 5. CapiPay forwards the net amount (amount minus fee) to the merchant's payout wallet **automatically**.
 6. The merchant receives a webhook, a push notification and a timeline event, and their process continues automatically.
 
@@ -40,7 +40,9 @@ CapiPay is a crypto payment gateway on Stellar, USDC only and API-first. LATAM m
 
 | Area | Decision | Status |
 |---|---|---|
-| Network / asset | Stellar, **USDC (Circle) only**. Prices are set and settled in USDC | Decided |
+| Networks | **Multichain**, EVM and non-EVM. Stellar first, then the main networks | Decided (2026-12-24, replaces "Stellar only") |
+| Assets | **USDC and USDT first**. Native coins (BTC, ETH, XLM) after the stablecoins work. Today: USDC on Stellar | Decided (2026-12-24, replaces "USDC only") |
+| Settlement network | The merchant receives the same asset on the network the buyer paid on. Bridging and conversion come later | Proposed |
 | Product shape | API-first. Payment Links, dashboard and widgets are clients of the same public API | Decided |
 | Custody | Pass-through. **Successful payments are forwarded automatically** to the merchant's payout wallet. CapiPay holds funds only while an exception is unresolved | Decided |
 | Payment model | **Persistent Payment Link** plus a **Checkout Session** created when the buyer opens it | Decided |
@@ -49,7 +51,8 @@ CapiPay is a crypto payment gateway on Stellar, USDC only and API-first. LATAM m
 | KYC | **Progressive**: start in minutes with low limits, verify identity to raise them | Decided |
 | Client app | **PWA** for this sprint, native app later | Decided |
 | Fiscal invoicing | Out of scope. CSV export so merchants can invoice | Decided |
-| Local fiat pay-in | Kalea integration in week 4 | Decided |
+| Local fiat | Kalea integration after the multichain work: the buyer pays in local currency, the merchant receives USDC or USDT, or withdraws to a bank account | Decided (direction) |
+| Agentic payments | Puls3 integration, after the multichain work | Decided (direction) |
 
 ## 4. Payment flow
 
@@ -99,7 +102,8 @@ Every transition produces a **timestamped event** and a **signed webhook**. The 
 | Volume tiers (monthly, automatic, published) | Up to 10,000 USDC: 1% · 10,000–50,000: 0.8% · over 50,000: 0.6% | Decided (thresholds unvalidated) |
 | Kalea (local fiat) payments | Percentage plus a fixed fee, calibrated on Kalea's real costs. May have its own minimum ticket | Decided (amounts pending) |
 | Minimum link amount | 0.10 USDC (anti-dust) | Decided |
-| Network fees | Absorbed by CapiPay (they are negligible on Stellar) | Decided |
+| Network fees on Stellar | Absorbed by CapiPay (they are negligible) | Decided |
+| Network fees elsewhere | A minimum amount or fee rule per network, set before that network is enabled. A USDT transfer on TRON cost about USD 2 to 4 in 2026-12, which a 1% fee does not cover on small tickets | Pending |
 | Settlement / payouts | Instant and free. No surcharge for faster settlement | Decided |
 | Refunds | No issuing fee, but the original fee is not returned | Decided |
 | Pass fee to customer | Optional per link (useful for donations) | Decided |
@@ -152,7 +156,25 @@ Every transition produces a **timestamped event** and a **signed webhook**. The 
 | Escrow (later) | Trustless Work (0.3% protocol fee) | Not in MVP |
 | Local fiat pay-in | Kalea | Testnet, simulated lifecycle |
 
-**Network facts:** about 0.00001 XLM per operation. An account needs 1 XLM of reserve and each trustline adds 0.5 XLM. USDC issuer (mainnet): `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`. USDT is not natively issued on Stellar (only LayerZero USDT0), so it is out of scope.
+**Network facts:** about 0.00001 XLM per operation. An account needs 1 XLM of reserve and each trustline adds 0.5 XLM. USDC issuer (mainnet): `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`. USDT reaches Stellar only as USDT0 (LayerZero), not issued there by Tether.
+
+### Networks and assets (checked 2026-12-24)
+
+Contract addresses are checked against the issuer's documentation when each network is added. A token is always identified by network and contract, never by its symbol.
+
+| Network | USDC | USDT | Notes |
+|---|---|---|---|
+| Stellar | Circle | USDT0 | 7 decimals. Buyers need a trustline |
+| Base | Circle | No official one found | |
+| Arbitrum, Polygon | Circle | USDT0 | |
+| Avalanche, Ethereum | Circle | Tether | Ethereum's fees are too high for small tickets |
+| Solana | Circle | Tether | Non-EVM adapter |
+| BNB Chain | Binance-Peg, not Circle | Binance-Peg, not Tether | Reported 18 decimals. The merchant must see that it is a pegged token |
+| Arc | Circle | — | USDC is the gas token |
+| TRON | — | Tether | Popular but costly, see section 6 |
+| Robinhood Chain | — | — | Uses USDG. To evaluate |
+
+OUSD (Base, Ethereum, Solana, Tempo) is new: to evaluate once USDC and USDT work.
 
 ## 10. Architecture and infrastructure
 
@@ -165,15 +187,16 @@ Everything runs on Cloudflare. The backend is a modular monolith (hexagonal + sc
 | Backend | TypeScript on Cloudflare Workers, modular monolith | Decided |
 | HTTP framework | Hono (Fastify does not fit Workers) | Proposed |
 | Database | **PostgreSQL on Neon (Launch plan)**, accessed through Hyperdrive | Decided |
-| Payment watcher | **One global Durable Object** (or a few shards) with alarms, polling Stellar RPC / Horizon by cursor every ~5 s. The cursor lives in the DO's SQLite so Neon can scale to zero | Decided |
+| Multichain core | The domain is network-neutral: networks are CAIP-2 IDs and each one is an adapter behind the same ports ([spec](../odd/tasks/multichain-foundation.md)) | Proposed |
+| Payment watcher | **One Durable Object per network**, never per merchant, with alarms, polling by cursor (Stellar RPC / Horizon every ~5 s). The cursor lives in the DO's SQLite so Neon can scale to zero | Decided |
 | Webhook delivery | Cloudflare Queues with retries | Decided |
 | Session expiry | Durable Object alarms or Cron Triggers | Decided |
 | Tooling | Bun as local package manager only. Workers run on `workerd`, not Bun | Decided |
-| Signing key | Workers secrets on testnet. Mainnet needs stronger key management | Decided (testnet) |
+| Signing keys | Workers secrets on testnet, one key per network. Mainnet needs stronger key management | Decided (testnet) |
 
 **Why Postgres and not D1:** D1 runs in auto-commit mode and only `batch()` is transactional, which is a weak fit for a double-entry ledger.
 
-**Why one watcher and not one per merchant:** a single DO polling every 5 s fits inside the included duration. One DO per merchant would cost about $3.9k/month at 50k merchants.
+**Why one watcher and not one per merchant:** a single DO polling every 5 s fits inside the included duration, and each extra network adds one more. One DO per merchant would cost about $3.9k/month at 50k merchants.
 
 ### Estimated monthly infra cost (official pricing, 2026-11)
 
@@ -193,21 +216,29 @@ Database compute is the main infra cost. Infra is still small next to revenue: 2
 | Queues | Medium | Behind a port. Handlers must be idempotent (max delay 24 h, 100 retries, 14-day retention) |
 | Durable Object watcher | Medium-high | Behind a port, same as the Horizon / RPC adapter |
 
-## 11. Sprint plan (30 days, testnet)
+## 11. Roadmap (3 months)
 
-| Week | Focus | Outcome |
-|---|---|---|
-| 1 | Core: accounts, stores, Payment Links, Checkout Sessions, memo matching, payment watcher, state machine | A session moves to `paid` / `partially_paid` / `expired` automatically |
-| 2 | Money: double-entry ledger, fees, auto-forwarding payouts, payout wallets (incl. Pollar), signed webhooks, exception handling | The merchant receives the net amount in their wallet automatically |
-| 3 | Observability: PWA dashboard, filters, timelines, CSV export, push notifications, KYC limits engine (provider mocked) | The merchant knows everything without checking the blockchain |
-| 4 | Kalea: local fiat pay-in reconciled by CapiPay | A buyer without USDC pays a seller |
+Decided on 2026-12-24: about three months, from late December 2026 to late March 2027, on solid foundations. It replaces the 30-day sprint plan, whose week 1 is done. The order inside each month is **Proposed**. Everything runs on test networks until mainnet is approved.
+
+| Month | Core | Networks and assets | Outcome |
+|---|---|---|---|
+| 1 | Multichain foundation, double-entry ledger, fees, automatic forwarding, signed webhooks ([Standard Webhooks](https://www.standardwebhooks.com)), hosted checkout | USDC on Stellar, complete. First EVM network: Base | A merchant is paid automatically on two networks |
+| 2 | Dashboard, refunds and exception handling, OpenAPI | USDC on Arbitrum, Polygon and Avalanche. USDT where it is official. Solana | The buyer chooses network and token |
+| 3 | Security review, monitoring, limits, mainnet key management | BNB Chain. Then ETH and XLM, then BTC. Evaluate Arc, Robinhood Chain and OUSD | Ready for a mainnet pilot on one or two networks, if legal review allows it |
+
+If time runs short, networks are cut, never security or correctness. Native coins need a price quote with an expiry and a volatility rule, which are product decisions still **Pending**.
+
+**After that:** Kalea (local currency in, bank account out) and Puls3 (agentic payments).
 
 ## 12. Known risks
 
 | Risk | Mitigation |
 |---|---|
-| Buyers rarely hold Stellar USDC | Kalea local pay-in (week 4), and Pollar onboarding later |
-| Regulation (VASP / PSAV) for transmitting third-party funds | Pass-through design, progressive KYC, legal review per country before mainnet |
+| Buyers rarely hold Stellar USDC | More networks and USDT, then Kalea local pay-in, and Pollar onboarding later |
+| Each network adds its own failure modes (finality, reorgs, fees, fake tokens) | One adapter and one watcher per network. Only final payments count. Tokens are matched by contract |
+| Buyer pays on the wrong network | The checkout shows one network at a time. Funds sent elsewhere may be unrecoverable, and the checkout says so |
+| More keys to protect | One key per network, and a security review before mainnet |
+| Regulation (VASP / PSAV) for transmitting third-party funds | Pass-through design, progressive KYC, legal review per country before mainnet. In Bolivia, DS 5384 covers transfer and custody of virtual assets for others |
 | AML and Circle address freezes | KYC limits, monitoring of unallocated funds |
 | Kalea is still simulated | Demo integration only. No unit economics depend on it |
 | Horizon deprecation | Detection behind an adapter |
@@ -225,6 +256,10 @@ Database compute is the main infra cost. Infra is still small next to revenue: 2
 - [ ] Kalea fees for CapiPay.
 - [ ] Validate tier thresholds with real seller volume data.
 - [ ] Verify SEP-7 support per wallet.
+- [ ] Minimum amount and fee rule per network.
+- [ ] Finality rule per network (how many confirmations count as paid).
+- [ ] Quote and volatility rules for native coins.
+- [ ] Whether to offer pegged tokens (BNB Chain) and under what label.
 - [ ] Confirm Hono as the HTTP framework.
 - [ ] Choose a Stellar RPC / Horizon provider and add its cost to the infra model.
-- [ ] Mainnet key management for the forwarding key.
+- [ ] Mainnet key management for the forwarding keys.

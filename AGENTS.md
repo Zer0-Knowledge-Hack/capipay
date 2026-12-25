@@ -6,12 +6,12 @@ This guide is for AI coding agents (and the people working with them). It define
 
 ## 1. What CapiPay is (and is not)
 
-CapiPay is an **API-first crypto payment gateway on Stellar, USDC (Circle) only**, for Latin American merchants: social sellers on WhatsApp and Instagram, freelancers, SaaS and donation campaigns.
+CapiPay is an **API-first, multichain crypto payment gateway for stablecoins**, for Latin American merchants: social sellers on WhatsApp and Instagram, freelancers, SaaS and donation campaigns.
 
 - **Source of truth:** the verified on-chain status of a payment, never a screenshot or a receipt.
 - **Custody:** pass-through. A successful payment's net amount is forwarded to the merchant's payout wallet; CapiPay holds funds only while an exception is resolved. Never claim CapiPay is "non-custodial" or that nobody is "responsible".
 - **Framing:** a gateway. **Never** frame CapiPay as a wallet, an exchange or a bank.
-- **Network:** Stellar **testnet** until mainnet is approved. Nothing moves real funds.
+- **Networks:** multichain by decision, USDC on Stellar today ([roadmap](docs/product-definition.md#11-roadmap-3-months)). **Test networks only** until mainnet is approved. Nothing moves real funds.
 - **Decisions:** [docs/product-definition.md](docs/product-definition.md) marks each rule **Decided**, **Proposed** or **Pending**. Implement Decided rules. Implement a Proposed rule only when the issue or spec says so, and say so in the PR. Never invent a product rule (fees, limits, refunds, deadlines).
 
 ## 2. Repository layout

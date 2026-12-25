@@ -2,7 +2,7 @@
 
 ## Objective
 
-Build week 1 of the sprint plan ([product definition, section 11](../../docs/product-definition.md#11-sprint-plan-30-days-testnet)): accounts, stores, Payment Links, Checkout Sessions, memo matching, the payment watcher and the session state machine.
+Build week 1 of the sprint plan ([product definition, section 11](../../docs/product-definition.md#11-roadmap-3-months), since replaced by the 3-month roadmap): accounts, stores, Payment Links, Checkout Sessions, memo matching, the payment watcher and the session state machine.
 
 **Outcome:** a Checkout Session moves to `paid`, `partially_paid` or `expired` on its own, driven by real USDC payments on Stellar testnet.
 
@@ -142,11 +142,11 @@ Bun 1.4.2 (package manager and test runner), TypeScript, Hono 5, `postgres` (pos
 
 | ID | Task | Issue | PRs | Status |
 |---|---|---|---|---|
-| T0 | This spec, reviewed and approved by the founder | — | #5 | In review |
-| T1 | Bun workspace, `packages/domain`: money, memo, state machine, reconciliation rules, ports, unit tests. CI (typecheck, test, landing, Gitleaks) | #11 | #6 (workspace, money, memo, CI), #7 (state machine, reconciliation) | In review |
-| T2 | `apps/api` scaffold: Wrangler config, Hono app, Postgres migrations and adapter, API key auth, accounts, payout address, stores | #12 | #15 (payout destination), #16 (scaffold), #17 (Postgres), #18 (endpoints) | In review |
-| T3 | Payment Links and Checkout Sessions: endpoints, payment instructions, SEP-7 URI, public endpoints, rate limiting, idempotency, events timeline | #13 | #19 (links, SEP-7), #20 (sessions, idempotency, timeline), #21 (public checkout, rate limiting) | In review |
-| T4 | Receiving account setup, Horizon adapter, watcher DO, reconciliation wiring, expiry sweep. Testnet runbook with real payments | #14 | #22 (Horizon source), #23 (payment processing), #24 (watcher DO), #25 (testnet tooling, evidence) | In review |
+| T0 | This spec, reviewed and approved by the founder | — | #5 | Merged |
+| T1 | Bun workspace, `packages/domain`: money, memo, state machine, reconciliation rules, ports, unit tests. CI (typecheck, test, landing, Gitleaks) | #11 | #6 (workspace, money, memo, CI), #7 (state machine, reconciliation) | Merged |
+| T2 | `apps/api` scaffold: Wrangler config, Hono app, Postgres migrations and adapter, API key auth, accounts, payout address, stores | #12 | #15 (payout destination), #16 (scaffold), #17 (Postgres), #18 (endpoints) | Merged |
+| T3 | Payment Links and Checkout Sessions: endpoints, payment instructions, SEP-7 URI, public endpoints, rate limiting, idempotency, events timeline | #13 | #19 (links, SEP-7), #20 (sessions, idempotency, timeline), #21 (public checkout, rate limiting) | Merged |
+| T4 | Receiving account setup, Horizon adapter, watcher DO, reconciliation wiring, expiry sweep. Testnet runbook with real payments | #14 | #22 (Horizon source), #23 (payment processing), #24 (watcher DO), #25 (testnet tooling, evidence) | Merged |
 
 ## Acceptance criteria
 
