@@ -70,7 +70,8 @@ export interface PayoutChannel {
   /**
    * Builds and signs the transaction. Sends nothing. `previous` is the envelope of the last payout that reached the
    * network, to notice a source that has not seen it yet.
-   * Throws a PaymentSourceError when the network cannot be read or trusted right now: every payout waits a moment.
+   * Throws a PaymentSourceError when no payout can be signed right now, because the network cannot be read or trusted
+   * or CapiPay cannot pay its fee: every payout waits a moment.
    * Any other error is about this payout: only it waits, for longer each time.
    */
   prepare(order: PayoutOrder, previous: string | null): Promise<PreparedPayout>;
