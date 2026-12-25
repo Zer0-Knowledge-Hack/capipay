@@ -67,7 +67,9 @@ function referenceOf(tx: HorizonRecord["transaction"]): PaymentReference | null 
   const { memo_type: type, memo } = tx;
   if (type === "none" || memo === undefined) return null;
   if (type === "id") return memoReference(BigInt(memo));
-  if (type === "text" || type === "hash" || type === "return") return { type: `memo_${type}`, value: memo };
+  // A payer can put a NUL in a text memo. Postgres cannot store one, and the failed insert would make the watcher
+  // read the same page forever. The original memo stays on the network, under the transaction hash.
+  if (type === "text" || type === "hash" || type === "return") return { type: `memo_${type}`, value: memo.replaceAll("\0", "\ufffd") };
   return null;
 }
 

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { HorizonError, createHorizonSource } from "../src/horizon";
+import { createPaymentRepository } from "../src/payment-repository";
+import { hasDatabase, useTestDatabase } from "./db";
 import { RECEIVING } from "./fakes";
 
 const HORIZON = "https://horizon.test";
@@ -170,5 +172,18 @@ describe("Horizon payment source", () => {
     const error = await source.fetchPayments("0", 200).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HorizonError);
     expect(error).toMatchObject({ status: 200, retryAfterSeconds: null });
+  });
+});
+
+describe.skipIf(!hasDatabase)("a hostile text memo", () => {
+  const db = useTestDatabase();
+
+  test("with a NUL character is stored instead of failing the page forever", async () => {
+    const { source } = fakeHorizon([payment("1", { transaction: tx("text", "a\u0000b") })]);
+    const [incoming] = (await source.fetchPayments("0", 200)).payments;
+    const outcome = await createPaymentRepository(db.sql()).recordPayment(incoming!, () => ({ kind: "unallocated", reason: "unknown_reference" }));
+    expect(outcome).toBe("unallocated");
+    const [row] = await db.sql()`select reference_type, reference_value from payments where operation_id = '1'`;
+    expect(row).toEqual({ reference_type: "memo_text", reference_value: "a\ufffdb" });
   });
 });
