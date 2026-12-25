@@ -1,0 +1,55 @@
+import type { Dict } from "./en";
+
+// Brazilian Portuguese, "você". Informal but not slangy. See docs/brand/README.md.
+export const ptBR: Dict = {
+  language: "Idioma",
+  loading: "Abrindo o pagamento",
+  timeLeft: "Tempo restante",
+  amountToSend: "Valor a enviar",
+  scan: "Escaneie com uma wallet Stellar",
+  qrLabel: "QR code com os dados do pagamento",
+  openWallet: "Abrir na minha wallet",
+  manual: "Ou envie você mesmo",
+  address: "Endereço",
+  memo: "Memo",
+  memoRequired: "O memo é obrigatório. Sem ele, não conseguimos identificar seu pagamento.",
+  network: "Rede",
+  networkOnly: (asset) => `Envie somente ${asset} pela rede Stellar. O que for enviado por outra rede pode ser perdido.`,
+  copy: "Copiar",
+  copied: "Copiado",
+  copyLabel: (what) => `Copiar: ${what}`,
+  keepOpen: "Esta página se atualiza sozinha quando seu pagamento chega.",
+  offline: "Perdemos a conexão. Estamos tentando de novo.",
+  restart: "Começar de novo",
+  retry: "Tentar de novo",
+  verifiedBy: "Pagamentos verificados por",
+  views: {
+    waiting: { label: "Aguardando pagamento", title: "Aguardando pagamento", text: () => "" },
+    partial: {
+      label: "Pagamento parcial",
+      title: "Pagamento parcial",
+      text: (paid, amount) => `Recebemos ${paid} de ${amount}. Envie o restante com o mesmo memo.`,
+    },
+    checking: {
+      label: "Tempo esgotado",
+      title: "Procurando seu pagamento",
+      text: () => "O tempo para pagar terminou, então não envie nada agora. Se você já pagou, espere aqui um momento.",
+    },
+    paid: { label: "Pago", title: "Pagamento confirmado", text: () => "Seu pagamento está verificado na Stellar. Você pode fechar esta página." },
+    expired: { label: "Expirado", title: "Este pagamento expirou", text: () => "Não use mais os dados dele. Se você já pagou, fale com o vendedor." },
+    late: {
+      label: "Pagamento atrasado",
+      title: "Seu pagamento chegou atrasado",
+      text: (paid, amount) => `Recebemos ${paid} de ${amount} depois que o tempo terminou. Fale com o vendedor.`,
+    },
+    refunded: { label: "Reembolsado", title: "Este pagamento foi reembolsado", text: () => "O valor foi devolvido, total ou parcialmente. Fale com o vendedor para saber os detalhes." },
+  },
+  expiredShort: (paid) => `Recebemos ${paid} antes de o tempo terminar. Fale com o vendedor e não envie mais nada.`,
+  failures: {
+    linkNotFound: { title: "Não encontramos este link de pagamento", text: "Confira se o link está completo ou peça um novo ao vendedor." },
+    sessionNotFound: { title: "Não encontramos este pagamento", text: "Abra o link de pagamento de novo ou peça um novo ao vendedor." },
+    inactive: { title: "Este link de pagamento não está ativo", text: "O vendedor o desativou. Peça um novo." },
+    rateLimited: { title: "Muitas tentativas", text: "Espere um minuto e tente de novo." },
+    unavailable: { title: "Não conseguimos abrir o pagamento", text: "Confira sua conexão e tente de novo." },
+  },
+};

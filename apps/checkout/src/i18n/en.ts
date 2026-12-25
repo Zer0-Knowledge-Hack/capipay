@@ -1,0 +1,55 @@
+// Master copy. Its shape is the `Dict` type, so a key missing in another language is a type error.
+export const en = {
+  language: "Language",
+  loading: "Opening the checkout",
+  timeLeft: "Time left",
+  amountToSend: "Amount to send",
+  scan: "Scan it with a Stellar wallet",
+  qrLabel: "QR code with the payment details",
+  openWallet: "Open in my wallet",
+  manual: "Or send it yourself",
+  address: "Address",
+  memo: "Memo",
+  memoRequired: "The memo is required. Without it, we cannot match your payment.",
+  network: "Network",
+  networkOnly: (asset: string) => `Send only ${asset} on the Stellar network. Anything sent on another network may be lost.`,
+  copy: "Copy",
+  copied: "Copied",
+  copyLabel: (what: string) => `Copy: ${what}`,
+  keepOpen: "This page updates by itself when your payment arrives.",
+  offline: "We lost the connection. Trying again.",
+  restart: "Start again",
+  retry: "Try again",
+  verifiedBy: "Payments verified by",
+  views: {
+    waiting: { label: "Waiting for payment", title: "Waiting for payment", text: () => "" },
+    partial: {
+      label: "Partly paid",
+      title: "Partly paid",
+      text: (paid: string, amount: string) => `We received ${paid} of ${amount}. Send the rest with the same memo.`,
+    },
+    checking: {
+      label: "Time is up",
+      title: "Checking for your payment",
+      text: () => "The time to pay is over, so do not send anything now. If you already paid, wait here a moment.",
+    },
+    paid: { label: "Paid", title: "Payment confirmed", text: () => "Your payment is verified on Stellar. You can close this page." },
+    expired: { label: "Expired", title: "This checkout expired", text: () => "Do not use its payment details anymore. If you already paid, contact the seller." },
+    late: {
+      label: "Late payment",
+      title: "Your payment arrived late",
+      text: (paid: string, amount: string) => `We received ${paid} of ${amount} after the time was over. Contact the seller.`,
+    },
+    refunded: { label: "Refunded", title: "This payment was refunded", text: () => "All or part of it was returned. Contact the seller for the details." },
+  },
+  expiredShort: (paid: string) => `We received ${paid} before the time was over. Contact the seller, and do not send anything else.`,
+  failures: {
+    linkNotFound: { title: "We cannot find this payment link", text: "Check that the link is complete, or ask the seller for a new one." },
+    sessionNotFound: { title: "We cannot find this checkout", text: "Open the payment link again, or ask the seller for a new one." },
+    inactive: { title: "This payment link is not active", text: "The seller turned it off. Ask them for a new one." },
+    rateLimited: { title: "Too many attempts", text: "Wait a minute and try again." },
+    unavailable: { title: "We cannot open the checkout", text: "Check your connection and try again." },
+  },
+};
+
+export type Dict = typeof en;
