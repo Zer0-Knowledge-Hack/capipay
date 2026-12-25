@@ -1,7 +1,7 @@
 # Ledger and automatic payouts
 
 **Objective:** when a session is paid, record who the money belongs to and forward the net amount to the merchant, exactly once.
-**Branch:** local `feat/ledger-and-payouts`, on top of #30 · **Delivery:** `ask-on-risk`, chained PRs (needs an issue first).
+**Issue:** #31 · **Branch:** `feat/31-ledger-and-payouts`, on top of #30 · **Delivery:** chained PRs, opened as #27 to #30 merge.
 **Tests:** `bun run typecheck`, `bun run test` with `TEST_DATABASE_URL` (see `apps/api/compose.yaml`).
 
 ## Specs
