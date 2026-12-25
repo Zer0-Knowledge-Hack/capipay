@@ -9,6 +9,8 @@ import { createRepository } from "./repository";
 import { createSessionRepository } from "./session-repository";
 import { mountSessionRoutes } from "./session-routes";
 import { mountRoutes } from "./routes";
+import { createWebhookRepository } from "./webhook-repository";
+import { mountWebhookRoutes } from "./webhook-routes";
 
 /** Wires the adapters into the app. The only place that knows every concrete dependency. */
 export function buildApp(config: Config, sql: Sql): Hono<AppEnv> {
@@ -23,6 +25,7 @@ export function buildApp(config: Config, sql: Sql): Hono<AppEnv> {
     mountLinkRoutes(app, { merchant, accounts, links });
     const sessions = createSessionRepository(sql);
     mountSessionRoutes(app, { merchant, accounts, links, sessions });
+    mountWebhookRoutes(app, { merchant, webhooks: createWebhookRepository(sql) });
     mountPublicRoutes(app, {
       links,
       sessions,
