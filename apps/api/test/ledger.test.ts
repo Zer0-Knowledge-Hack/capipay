@@ -79,6 +79,17 @@ describe.skipIf(!hasDatabase)("ledger", () => {
     expect(await s.balance("session_held", s.id)).toBe(usdc(350));
   });
 
+  test("a late payment that completes a session creates one payout for the net amount", async () => {
+    const s = await session();
+    const { repeat } = await s.pay(usdc(1000), { settledAt: new Date(Date.now() + 30 * 24 * 3600 * 1000) });
+    await repeat();
+    const events = await db.sql()`select to_status from session_events where session_id = ${s.id} order by id`;
+    expect(events.map((e) => e.to_status)).toEqual(["created", "expired", "late_payment", "paid"]);
+    expect(await s.payouts()).toEqual([payout(1000, 10)]);
+    expect(await s.balance("merchant_payable", s.accountId)).toBe(usdc(990));
+    expect(await s.balance("session_held", s.id)).toBe(0n);
+  });
+
   test("reading the same payment again moves nothing", async () => {
     const s = await session();
     const { repeat } = await s.pay(usdc(1000));
