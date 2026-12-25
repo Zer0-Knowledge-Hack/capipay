@@ -113,6 +113,7 @@ The repository is **public**. Anything you push can be seen and copied.
 - Local secrets live in git-ignored files. Read them from the environment and document every new variable in the matching `*.example` file.
 - Never expose a secret through frontend code, `VITE_*` variables, logs, screenshots, tests or docs. Missing or malformed secrets fail closed.
 - CI runs Gitleaks on every pull request and push to `main`, with a rule for Stellar secret seeds.
+- Deployment secrets live in the `production` environment, which only accepts `main`, never in the repository secrets. Pin every action to a commit.
 - If you leak a secret, tell the team right away and rotate it. Deleting or amending the commit is not enough.
 - Do not open a public issue for a vulnerability. Report it privately through the repository's **Security → Report a vulnerability** form (private vulnerability reporting).
 
