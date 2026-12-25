@@ -11,19 +11,24 @@ const NOW = new Date("2026-12-24T12:00:00Z");
 const order: PayoutOrder = { id: "po_1", asset: ACCEPTED_TOKENS[0]!.asset, amount: 178_200_000n, destination: { address: ADDRESS, memo: null } };
 const prepared = { transactionHash: "abc", envelope: "AAAA", validUntil: new Date("2026-12-24T12:02:00Z") };
 
+/** Horizon accepts the request and never answers. */
+const STALLED = Symbol("stalled");
+
 /** Answers by path. A missing path is a 404, as Horizon does for an unknown transaction. */
-function setup(routes: Record<string, unknown> = {}, over: { secret?: string; account?: string } = {}) {
+function setup(routes: Record<string, unknown> = {}, over: { secret?: string; account?: string; timeoutMs?: number } = {}) {
   const calls: { path: string; body: string | null }[] = [];
   const channel = createStellarPayouts({
     horizonUrl: HORIZON,
     account: over.account ?? source.publicKey(),
     secret: over.secret ?? source.secret(),
     now: () => NOW,
+    timeoutMs: over.timeoutMs,
     fetch: async (url, init) => {
       const path = url.slice(HORIZON.length);
       calls.push({ path, body: init?.body === undefined ? null : String(init.body) });
       const answer = routes[path];
       if (answer instanceof Error) throw answer;
+      if (answer === STALLED) return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
       if (answer instanceof Response) return answer;
       return answer === undefined ? new Response("{}", { status: 404 }) : Response.json(answer);
     },
@@ -35,13 +40,15 @@ const ledgerAt = (closed_at: string) => ({ "/ledgers?order=desc&limit=1": { _emb
 
 describe("prepare", () => {
   const [, issuer] = ACCEPTED_TOKENS[0]!.asset.split(":");
-  const holding = (balance: string, asset_issuer = issuer) => [
-    { asset_type: "native", balance: "5.0000000" },
+  const holding = (balance: string, asset_issuer = issuer, xlm = "5.0000000", selling_liabilities = "0.0000000") => [
+    { asset_type: "native", balance: xlm, selling_liabilities },
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer, balance },
   ];
   const own = `/accounts/${source.publicKey()}`;
   const merchant = `/accounts/${ADDRESS}`;
-  const account = { [own]: { sequence: "41", balances: holding("17.8200000") }, [merchant]: { sequence: "1", balances: holding("0.0000000") } };
+  /** With one trustline, 1.5 XLM is reserved. */
+  const reserve = { subentry_count: 1, num_sponsoring: 0, num_sponsored: 0 };
+  const account = { [own]: { sequence: "41", ...reserve, balances: holding("17.8200000") }, [merchant]: { sequence: "1", balances: holding("0.0000000") } };
 
   test("signs one payment of the exact amount and asset, valid for two minutes", async () => {
     const { channel, calls } = setup(account);
@@ -82,12 +89,27 @@ describe("prepare", () => {
     ["Horizon rejects the destination address", { [merchant]: new Response("bad", { status: 400 }) }, /does not exist/],
     ["the destination has no trustline", { [merchant]: { sequence: "1", balances: [{ asset_type: "native", balance: "5" }] } }, /no trustline/],
     ["the trustline is for another issuer", { [merchant]: { sequence: "1", balances: holding("0", "GOTHER") } }, /no trustline/],
-    ["CapiPay holds too little", { [own]: { sequence: "41", balances: holding("17.8199999") } }, /not hold enough/],
+    ["CapiPay holds too little", { [own]: { sequence: "41", ...reserve, balances: holding("17.8199999") } }, /not hold enough USDC/],
+    ["CapiPay cannot pay the network fee", { [own]: { sequence: "41", ...reserve, balances: holding("17.82", issuer, "1.5009999") } }, /not hold enough XLM/],
+    ["its XLM is committed to offers", { [own]: { sequence: "41", ...reserve, balances: holding("17.82", issuer, "5", "3.4990001") } }, /not hold enough XLM/],
+    ["its XLM is reserved for others", { [own]: { sequence: "41", ...reserve, num_sponsoring: 7, balances: holding("17.82") } }, /not hold enough XLM/],
   ])("does not sign when %s", async (_case, routes, message) => {
     const error = await setup({ ...account, ...routes }).channel.prepare(order).catch((e: unknown) => e);
     expect(String(error)).toMatch(message);
     expect(error).not.toBeInstanceOf(PaymentSourceError);
   });
+
+  test("signs with exactly the fee above the reserve, which sponsors can lower", async () => {
+    for (const [over, xlm] of [[{}, "1.5010000"], [{ num_sponsored: 1 }, "1.0010000"]] as const) {
+      const { channel } = setup({ ...account, [own]: { sequence: "41", ...reserve, ...over, balances: holding("17.82", issuer, xlm) } });
+      expect((await channel.prepare(order)).transactionHash).toHaveLength(64);
+    }
+  });
+
+  test("a Horizon that never answers is an error, so the loop can back off", async () => {
+    const error = await setup({ ...account, [merchant]: STALLED }, { timeoutMs: 20 }).channel.prepare(order).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PaymentSourceError);
+  }, 1000);
 
   test("a Horizon error while checking is not blamed on the payout", async () => {
     const { channel } = setup({ ...account, [merchant]: new Response("busy", { status: 503 }) });
@@ -156,5 +178,15 @@ describe("submit", () => {
       console.error = original;
     }
     expect(calls).toEqual([{ path: "/transactions", body: "tx=AA%2B%2F%3D" }]);
+  });
+
+  test.each([
+    [429, { "retry-after": "90" }, 90],
+    [503, {}, null],
+  ])("a busy Horizon (%p) is an error that says how long to wait", async (status, headers, retryAfterSeconds) => {
+    const { channel } = setup({ "/transactions": new Response("busy", { status, headers }) });
+    const error = await channel.submit("AAAA").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PaymentSourceError);
+    expect((error as PaymentSourceError).retryAfterSeconds).toBe(retryAfterSeconds);
   });
 });

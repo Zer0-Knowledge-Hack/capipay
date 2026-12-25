@@ -73,6 +73,9 @@ function referenceOf(tx: HorizonRecord["transaction"]): PaymentReference | null 
   return null;
 }
 
+/** How long Horizon may take to answer. It holds a submission until the transaction is in a ledger, so this is not short. */
+const REQUEST_TIMEOUT_MS = 30_000;
+
 export type HorizonFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 export interface HorizonClient {
@@ -81,13 +84,19 @@ export interface HorizonClient {
   post(path: string, body: URLSearchParams): Promise<Response>;
 }
 
-export function createHorizonClient(horizonUrl: string, fetcher?: HorizonFetch): HorizonClient {
+/** The error of an answer with an error status, with the wait it asks for. */
+export function horizonError(res: Response): HorizonError {
+  const retryAfter = Number(res.headers.get("retry-after"));
+  return new HorizonError(res.status, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null);
+}
+
+export function createHorizonClient(horizonUrl: string, fetcher?: HorizonFetch, timeoutMs = REQUEST_TIMEOUT_MS): HorizonClient {
   const base = horizonUrl.replace(/\/$/, "");
   const doFetch = fetcher ?? ((url: string, init?: RequestInit) => fetch(url, init));
 
   async function request(path: string, init: RequestInit): Promise<Response> {
     try {
-      return await doFetch(`${base}${path}`, init);
+      return await doFetch(`${base}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (error) {
       throw new PaymentSourceError(`Horizon could not be reached: ${String(error)}`, null);
     }
@@ -96,10 +105,7 @@ export function createHorizonClient(horizonUrl: string, fetcher?: HorizonFetch):
   return {
     async get(path, schema) {
       const res = await request(path, { headers: { accept: "application/hal+json" } });
-      if (!res.ok) {
-        const retryAfter = Number(res.headers.get("retry-after"));
-        throw new HorizonError(res.status, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null);
-      }
+      if (!res.ok) throw horizonError(res);
       let body: unknown;
       try {
         body = await res.json();

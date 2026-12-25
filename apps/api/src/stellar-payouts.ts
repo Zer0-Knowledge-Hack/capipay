@@ -1,12 +1,14 @@
 import { formatUsdc, parseUsdc, TESTNET_NETWORK_PASSPHRASE, USDC_DECIMALS, type PayoutChannel, type PayoutMemo } from "@capipay/domain";
 import { Account, Asset, Keypair, Memo, Operation, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
-import { createHorizonClient, HorizonError, latestLedger, type HorizonFetch } from "./horizon";
+import { createHorizonClient, HorizonError, horizonError, latestLedger, type HorizonFetch } from "./horizon";
 
 /** How long the network may accept a payout. Long enough for a busy network, short enough to retry soon. */
 const VALID_SECONDS = 120;
 /** The most a payout may cost, in stroops (0.001 XLM). The network charges less unless it is congested. */
 const MAX_FEE_STROOPS = "10000";
+/** The XLM an account must keep for each of its entries, in stroops (0.5 XLM). */
+const BASE_RESERVE_STROOPS = 5_000_000n;
 
 /**
  * How long past its deadline a missing transaction is still not called expired, in ledger time. Horizon may be
@@ -18,6 +20,15 @@ const accountBody = z.object({
   sequence: z.string(),
   balances: z.array(z.object({ balance: z.string(), asset_code: z.string().optional(), asset_issuer: z.string().optional() })),
 });
+/** CapiPay's own account, with what its spendable XLM depends on. */
+const ownAccountBody = accountBody.extend({
+  subentry_count: z.number().int(),
+  num_sponsoring: z.number().int(),
+  num_sponsored: z.number().int(),
+  balances: z.array(
+    accountBody.shape.balances.element.extend({ asset_type: z.string(), selling_liabilities: z.string().optional() }),
+  ),
+});
 const transactionBody = z.object({ successful: z.boolean(), result_xdr: z.string() });
 
 export interface StellarPayoutOptions {
@@ -28,6 +39,7 @@ export interface StellarPayoutOptions {
   secret: string;
   fetch?: HorizonFetch;
   now?: () => Date;
+  timeoutMs?: number | undefined;
 }
 
 function keypairOf(secret: string, account: string): Keypair {
@@ -45,6 +57,15 @@ function keypairOf(secret: string, account: string): Keypair {
 function balanceOf(account: z.infer<typeof accountBody>, asset: Asset): bigint | null {
   const line = account.balances.find((b) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer());
   return line ? parseUsdc(line.balance) : null;
+}
+
+/** The XLM an account can spend on fees, in stroops: the network refuses a fee that would touch the reserve or its offers. */
+function spendableXlm(account: z.infer<typeof ownAccountBody>): bigint {
+  const native = account.balances.find((b) => b.asset_type === "native");
+  if (!native) return 0n;
+  const entries = 2 + account.subentry_count + account.num_sponsoring - account.num_sponsored;
+  // XLM has 7 decimals, the same as the internal unit.
+  return parseUsdc(native.balance) - parseUsdc(native.selling_liabilities ?? "0") - BigInt(entries) * BASE_RESERVE_STROOPS;
 }
 
 function assetOf(id: string): Asset {
@@ -76,7 +97,7 @@ function failureOf(resultXdr: string): string {
 export function createStellarPayouts(options: StellarPayoutOptions): PayoutChannel {
   const { account } = options;
   const keypair = keypairOf(options.secret, account);
-  const horizon = createHorizonClient(options.horizonUrl, options.fetch);
+  const horizon = createHorizonClient(options.horizonUrl, options.fetch, options.timeoutMs);
   const now = options.now ?? (() => new Date());
 
   return {
@@ -91,8 +112,10 @@ export function createStellarPayouts(options: StellarPayoutOptions): PayoutChann
         throw error;
       });
       if (balanceOf(receiver, asset) === null) throw new Error(`The payout destination has no trustline to ${asset.getCode()}`);
-      const own = await horizon.get(`/accounts/${account}`, accountBody);
+      const own = await horizon.get(`/accounts/${account}`, ownAccountBody);
       if ((balanceOf(own, asset) ?? 0n) < amount) throw new Error(`CapiPay does not hold enough ${asset.getCode()} to send this payout`);
+      // Without the fee the network refuses the transaction, and one that is signed holds the queue until it expires.
+      if (spendableXlm(own) < BigInt(MAX_FEE_STROOPS)) throw new Error("CapiPay does not hold enough XLM to pay the network fee");
       const maxTime = Math.floor(now().getTime() / 1000) + VALID_SECONDS;
       const tx = new TransactionBuilder(new Account(account, own.sequence), {
         fee: MAX_FEE_STROOPS,
@@ -109,6 +132,8 @@ export function createStellarPayouts(options: StellarPayoutOptions): PayoutChann
 
     async submit(envelope) {
       const res = await horizon.post("/transactions", new URLSearchParams({ tx: envelope }));
+      // Horizon is busy: the loop waits as long as it asks. The transaction is stored, so `outcome` still decides.
+      if (res.status === 429 || res.status === 503) throw horizonError(res);
       // Horizon's answer is only a hint (it can time out on a transaction that lands): `outcome` decides.
       if (!res.ok) console.error(`Horizon answered ${res.status} to a payout`, (await res.text()).slice(0, 1000));
     },
