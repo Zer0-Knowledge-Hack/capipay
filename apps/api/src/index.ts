@@ -3,6 +3,7 @@ import postgres from "postgres";
 import { buildApp } from "./composition";
 import { parseEnv, type Bindings } from "./env";
 
+export { PayoutSender } from "./payout-sender";
 export { PaymentWatcher } from "./watcher";
 
 const internalError = () =>
@@ -26,11 +27,17 @@ export default {
       ctx.waitUntil(sql.end());
     }
   },
-  /** Every minute: make sure the single watcher's alarm loop is running. */
+  /** Every minute: make sure the alarm loops of the watcher and the payout sender are running. */
   async scheduled(_controller: unknown, env: Bindings): Promise<void> {
     if (!env.PAYMENT_WATCHER) throw new Error("The PAYMENT_WATCHER Durable Object binding is required");
     const watcher = env.PAYMENT_WATCHER.get(env.PAYMENT_WATCHER.idFromName("testnet"));
     const res = await watcher.fetch("https://watcher/ensure");
     if (!res.ok) throw new Error(`The payment watcher answered ${res.status}`);
+
+    // Without the key there is nothing to send: payments are still detected and payouts wait.
+    if (!env.PAYOUT_SECRET) return;
+    if (!env.PAYOUT_SENDER) throw new Error("The PAYOUT_SENDER Durable Object binding is required");
+    const sender = await env.PAYOUT_SENDER.get(env.PAYOUT_SENDER.idFromName("testnet")).fetch("https://sender/ensure");
+    if (!sender.ok) throw new Error(`The payout sender answered ${sender.status}`);
   },
 };
