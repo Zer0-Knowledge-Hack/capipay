@@ -1,3 +1,5 @@
+import type { PaymentReference } from "./reconcile";
+
 /** Returns `length` cryptographically secure random bytes. Injected so tests stay deterministic. */
 export type RandomBytes = (length: number) => Uint8Array;
 
@@ -9,6 +11,11 @@ export const MAX_MEMO_ID = 2n ** 63n - 1n;
 
 export function isValidMemoId(memo: bigint): boolean {
   return memo >= 1n && memo <= MAX_MEMO_ID;
+}
+
+/** The reference of a session paid with this `MEMO_ID`. */
+export function memoReference(memo: bigint): PaymentReference {
+  return { type: "memo_id", value: memo.toString() };
 }
 
 /** Draws a random memo. Uniqueness is enforced by the database; the caller retries on a collision. */

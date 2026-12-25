@@ -1,4 +1,3 @@
-import { isValidMemoId, sessionMemo } from "@capipay/domain";
 import type { IncomingPayment, Reconciliation, SessionSnapshot, SessionStatus } from "@capipay/domain";
 import type { Sql } from "postgres";
 import { newId } from "./auth";
@@ -7,7 +6,7 @@ export type RecordOutcome = "applied" | "unallocated" | "ignored" | "duplicate";
 
 export interface PaymentRepository {
   /**
-   * Records one payment in a single transaction: locks the session its memo names, lets `decide`
+   * Records one payment in a single transaction: locks the session its reference names, lets `decide`
    * (the domain's reconcile) choose the outcome, then stores the payment, the session's new totals
    * and one event per transition. A payment already recorded is a no-op ("duplicate").
    */
@@ -29,19 +28,19 @@ export function createPaymentRepository(sql: Sql): PaymentRepository {
   return {
     async recordPayment(payment, decide) {
       return sql.begin(async (tx) => {
-        const [seen] = await tx`select 1 from payments where horizon_operation_id = ${payment.operationId}`;
+        const [seen] = await tx`select 1 from payments where network = ${payment.network} and operation_id = ${payment.operationId}`;
         if (seen) return "duplicate" as const;
 
-        // Anyone can send a MEMO_ID above 2^63-1 (or 0). It cannot name a session, and comparing it with the
-        // bigint column would make Postgres fail the whole page, so it is treated as "no session".
-        const sessionMemoId = sessionMemo(payment);
-        const memo = sessionMemoId !== null && isValidMemoId(sessionMemoId) ? sessionMemoId : null;
+        // Compared as text: whatever a payer sends, it can only fail to match.
+        const { reference } = payment;
         const [row] =
-          memo === null
+          reference === null
             ? []
             : await tx<LockedSession[]>`
-                select id, status, amount, paid_total, overpaid_amount, expires_at
-                from checkout_sessions where memo = ${memo.toString()} for update
+                select s.id, s.status, s.amount, s.paid_total, s.overpaid_amount, s.expires_at
+                from session_references r join checkout_sessions s on s.id = r.session_id
+                where r.network = ${payment.network} and r.type = ${reference.type} and r.value = ${reference.value}
+                for update of s
               `;
         const session: SessionSnapshot | null = row
           ? {
@@ -57,18 +56,17 @@ export function createPaymentRepository(sql: Sql): PaymentRepository {
         const result = decide(session);
         if (result.kind === "ignored") return "ignored" as const;
 
-        const asset = payment.asset.type === "credit" ? payment.asset : null;
         const inserted = await tx`
           insert into payments (
-            id, horizon_operation_id, transaction_hash, session_id, asset_code, asset_issuer,
-            amount, memo_type, memo, ledger_closed_at, unallocated_reason
+            id, network, operation_id, transaction_hash, session_id, asset,
+            amount, reference_type, reference_value, settled_at, unallocated_reason
           ) values (
-            ${newId("pay")}, ${payment.operationId}, ${payment.transactionHash},
-            ${result.kind === "applied" ? result.sessionId : null}, ${asset?.code ?? null}, ${asset?.issuer ?? null},
-            ${payment.amount.toString()}, ${payment.memo?.type ?? null}, ${payment.memo?.value.toString() ?? null},
-            ${payment.ledgerClosedAt}, ${result.kind === "unallocated" ? result.reason : null}
+            ${newId("pay")}, ${payment.network}, ${payment.operationId}, ${payment.transactionHash},
+            ${result.kind === "applied" ? result.sessionId : null}, ${payment.asset},
+            ${payment.amount.toString()}, ${reference?.type ?? null}, ${reference?.value ?? null},
+            ${payment.settledAt}, ${result.kind === "unallocated" ? result.reason : null}
           )
-          on conflict (horizon_operation_id) do nothing
+          on conflict (network, operation_id) do nothing
           returning id
         `;
         // Another tick recorded it between the check and the insert: leave everything as it is.

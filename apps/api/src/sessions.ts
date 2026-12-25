@@ -1,9 +1,10 @@
-import { expiresAt, formatUsdc, generateMemoId, type RandomBytes } from "@capipay/domain";
+import { expiresAt, formatUsdc, generateMemoId, memoReference, type RandomBytes } from "@capipay/domain";
 import { newId, randomBytes } from "./auth";
+import { STELLAR_TESTNET, stellarMemo } from "./networks";
 import { SessionConflict, type CheckoutSession, type SessionEvent, type SessionRepository } from "./session-repository";
 
 /** A random 63-bit memo collides with odds near 2^-63; a few retries are plenty. */
-const MEMO_ATTEMPTS = 5;
+const REFERENCE_ATTEMPTS = 5;
 
 export interface SessionServiceDeps {
   sessions: SessionRepository;
@@ -20,11 +21,11 @@ export interface SessionInput {
   idempotency: { key: string; fingerprint: string } | null;
 }
 
-/** Creates a session in `created` with a fresh memo, drawing again if the memo is taken. */
+/** Creates a session in `created` with a fresh payment reference, drawing again if it is taken. */
 export async function insertSession(deps: SessionServiceDeps, input: SessionInput): Promise<CheckoutSession> {
   const random = deps.random ?? randomBytes;
   const createdAt = (deps.now ?? (() => new Date()))();
-  for (let attempt = 0; attempt < MEMO_ATTEMPTS; attempt++) {
+  for (let attempt = 0; attempt < REFERENCE_ATTEMPTS; attempt++) {
     try {
       return await deps.sessions.createSession({
         id: newId("cs", random),
@@ -32,16 +33,16 @@ export async function insertSession(deps: SessionServiceDeps, input: SessionInpu
         storeId: input.storeId,
         paymentLinkId: input.paymentLinkId,
         amount: input.amount,
-        memo: generateMemoId(random),
+        references: [{ network: STELLAR_TESTNET, ...memoReference(generateMemoId(random)) }],
         expiresAt: expiresAt(createdAt, input.ttlSeconds),
         createdAt,
         idempotency: input.idempotency,
       });
     } catch (error) {
-      if (!(error instanceof SessionConflict && error.kind === "memo")) throw error;
+      if (!(error instanceof SessionConflict && error.kind === "reference")) throw error;
     }
   }
-  throw new Error(`No free memo after ${MEMO_ATTEMPTS} attempts`);
+  throw new Error(`No free payment reference after ${REFERENCE_ATTEMPTS} attempts`);
 }
 
 export const sessionJson = (s: CheckoutSession) => ({
@@ -53,7 +54,7 @@ export const sessionJson = (s: CheckoutSession) => ({
   paid_total: formatUsdc(s.paidTotal),
   overpaid_amount: formatUsdc(s.overpaidAmount),
   currency: "USDC",
-  memo: s.memo.toString(),
+  memo: stellarMemo(s).toString(),
   expires_at: s.expiresAt.toISOString(),
   created_at: s.createdAt.toISOString(),
 });

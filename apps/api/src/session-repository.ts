@@ -1,4 +1,4 @@
-import type { SessionStatus } from "@capipay/domain";
+import type { SessionReference, SessionStatus } from "@capipay/domain";
 import type { Sql } from "postgres";
 
 export interface CheckoutSession {
@@ -7,7 +7,8 @@ export interface CheckoutSession {
   storeId: string | null;
   paymentLinkId: string | null;
   amount: bigint;
-  memo: bigint;
+  /** One per network the session can be paid on. */
+  references: SessionReference[];
   status: SessionStatus;
   paidTotal: bigint;
   overpaidAmount: bigint;
@@ -22,7 +23,8 @@ export interface NewCheckoutSession {
   storeId: string | null;
   paymentLinkId: string | null;
   amount: bigint;
-  memo: bigint;
+  /** One per network the session can be paid on. */
+  references: SessionReference[];
   expiresAt: Date;
   createdAt: Date;
   idempotency: { key: string; fingerprint: string } | null;
@@ -37,14 +39,14 @@ export interface SessionEvent {
 
 /** Why an insert failed on a unique constraint the caller can act on. */
 export class SessionConflict extends Error {
-  constructor(readonly kind: "memo" | "idempotency_key") {
+  constructor(readonly kind: "reference" | "idempotency_key") {
     super(`checkout session ${kind} already exists`);
     this.name = "SessionConflict";
   }
 }
 
 export interface SessionRepository {
-  /** Inserts the session in `created` with its first event. Throws SessionConflict on a taken memo or key. */
+  /** Inserts the session in `created` with its first event. Throws SessionConflict on a taken payment reference or key. */
   createSession(session: NewCheckoutSession): Promise<CheckoutSession>;
   getSession(accountId: string, id: string): Promise<CheckoutSession | null>;
   /** Any account's session: for the public checkout, which must never expose who owns it. */
@@ -66,7 +68,7 @@ interface SessionRow {
   store_id: string | null;
   payment_link_id: string | null;
   amount: string;
-  memo: string;
+  payment_references: SessionReference[] | null;
   status: SessionStatus;
   paid_total: string;
   overpaid_amount: string;
@@ -81,7 +83,7 @@ export const toSession = (row: SessionRow): CheckoutSession => ({
   storeId: row.store_id,
   paymentLinkId: row.payment_link_id,
   amount: BigInt(row.amount),
-  memo: BigInt(row.memo),
+  references: row.payment_references ?? [],
   status: row.status,
   paidTotal: BigInt(row.paid_total),
   overpaidAmount: BigInt(row.overpaid_amount),
@@ -93,29 +95,39 @@ export const toSession = (row: SessionRow): CheckoutSession => ({
 function conflictKind(error: unknown): SessionConflict["kind"] | null {
   const e = error as { code?: string; constraint_name?: string };
   if (e.code !== "23505") return null;
-  if (e.constraint_name === "checkout_sessions_memo_key") return "memo";
+  if (e.constraint_name === "session_references_value_key") return "reference";
   if (e.constraint_name === "checkout_sessions_idempotency_key_idx") return "idempotency_key";
   return null;
 }
 
 export function createSessionRepository(sql: Sql): SessionRepository {
+  /** Every column of the session `s` plus its payment references. */
+  const columns = sql`
+    s.*, (
+      select json_agg(json_build_object('network', r.network, 'type', r.type, 'value', r.value) order by r.network)
+      from session_references r where r.session_id = s.id
+    ) as payment_references
+  `;
   return {
     async createSession(s) {
       try {
         return await sql.begin(async (tx) => {
           const [row] = await tx<SessionRow[]>`
             insert into checkout_sessions (
-              id, account_id, store_id, payment_link_id, amount, memo, status, expires_at,
+              id, account_id, store_id, payment_link_id, amount, status, expires_at,
               idempotency_key, idempotency_fingerprint, created_at, updated_at
             ) values (
-              ${s.id}, ${s.accountId}, ${s.storeId}, ${s.paymentLinkId}, ${s.amount.toString()}, ${s.memo.toString()},
+              ${s.id}, ${s.accountId}, ${s.storeId}, ${s.paymentLinkId}, ${s.amount.toString()},
               'created', ${s.expiresAt}, ${s.idempotency?.key ?? null}, ${s.idempotency?.fingerprint ?? null},
               ${s.createdAt}, ${s.createdAt}
             )
             returning *
           `;
+          for (const r of s.references) {
+            await tx`insert into session_references (session_id, network, type, value) values (${s.id}, ${r.network}, ${r.type}, ${r.value})`;
+          }
           await tx`insert into session_events (session_id, from_status, to_status, created_at) values (${s.id}, null, 'created', ${s.createdAt})`;
-          return toSession(row!);
+          return toSession({ ...row!, payment_references: s.references });
         });
       } catch (error) {
         const kind = conflictKind(error);
@@ -124,21 +136,21 @@ export function createSessionRepository(sql: Sql): SessionRepository {
     },
 
     async getSession(accountId, id) {
-      const [row] = await sql<SessionRow[]>`select * from checkout_sessions where id = ${id} and account_id = ${accountId}`;
+      const [row] = await sql<SessionRow[]>`select ${columns} from checkout_sessions s where id = ${id} and account_id = ${accountId}`;
       return row ? toSession(row) : null;
     },
 
     async findSession(id) {
-      const [row] = await sql<SessionRow[]>`select * from checkout_sessions where id = ${id}`;
+      const [row] = await sql<SessionRow[]>`select ${columns} from checkout_sessions s where id = ${id}`;
       return row ? toSession(row) : null;
     },
 
     async transition(id, from, to) {
       return sql.begin(async (tx) => {
         const [row] = await tx<SessionRow[]>`
-          update checkout_sessions set status = ${to}, updated_at = clock_timestamp()
+          update checkout_sessions s set status = ${to}, updated_at = clock_timestamp()
           where id = ${id} and status = ${from}
-          returning *
+          returning ${columns}
         `;
         if (!row) return null;
         await tx`insert into session_events (session_id, from_status, to_status) values (${id}, ${from}, ${to})`;
@@ -148,7 +160,7 @@ export function createSessionRepository(sql: Sql): SessionRepository {
 
     async findByIdempotencyKey(accountId, key) {
       const [row] = await sql<SessionRow[]>`
-        select * from checkout_sessions where account_id = ${accountId} and idempotency_key = ${key}
+        select ${columns} from checkout_sessions s where account_id = ${accountId} and idempotency_key = ${key}
       `;
       return row ? toSession(row) : null;
     },

@@ -1,29 +1,36 @@
 import { MIN_PAYMENT_AMOUNT } from "./money";
+import type { NetworkId, Token } from "./network";
 import { assertTransition, isExpiredAt, isOpen, type SessionStatus } from "./session";
 
-export type UsdcAsset = { code: string; issuer: string };
+/**
+ * What ties a payment to a session on one network: a memo on Stellar, an address or a reference key elsewhere.
+ * The adapter chooses the types and writes each value in one canonical form, because it is compared as text.
+ */
+export type PaymentReference = { type: string; value: string };
 
-export type IncomingAsset = { type: "native" } | { type: "credit"; code: string; issuer: string };
+/** The reference a session is paid with on one network. */
+export type SessionReference = PaymentReference & { network: NetworkId };
 
-export type IncomingMemo = { type: "id"; value: bigint } | { type: "text" | "hash" | "return"; value: string };
-
-/** One payment operation into the receiving account, as read from the network. */
+/** One final payment to CapiPay, as read from its network. */
 export type IncomingPayment = {
-  /** Network operation ID. Unique, so each payment is processed exactly once. */
+  network: NetworkId;
+  /** Unique within its network, so each payment is processed exactly once. */
   operationId: string;
   transactionHash: string;
   successful: boolean;
-  asset: IncomingAsset;
+  /** On-chain identity of the asset, in the same form as `Token.asset`. */
+  asset: string;
+  /** In 7-decimal units (see `fromTokenUnits`). */
   amount: bigint;
-  memo: IncomingMemo | null;
+  reference: PaymentReference | null;
   /**
-   * When the ledger closed. Decides whether the payment was late, however much later it is processed,
+   * When the network settled it (the block or ledger time). Decides whether the payment was late, however much later it is processed,
    * unless the session was already expired by the sweep: then it can only go through late_payment.
    */
-  ledgerClosedAt: Date;
+  settledAt: Date;
 };
 
-/** The state of the session whose memo the payment carries. */
+/** The state of the session the payment refers to. */
 export type SessionSnapshot = {
   id: string;
   status: SessionStatus;
@@ -33,7 +40,7 @@ export type SessionSnapshot = {
   expiresAt: Date;
 };
 
-export type UnallocatedReason = "unknown_memo" | "dust" | "wrong_asset";
+export type UnallocatedReason = "unknown_reference" | "dust" | "wrong_asset";
 
 export type Reconciliation =
   | { kind: "ignored" }
@@ -47,34 +54,30 @@ export type Reconciliation =
       overpaidAmount: bigint;
     };
 
-/** The memo the payment carries, if it is a session memo (`MEMO_ID`). */
-export function sessionMemo(payment: IncomingPayment): bigint | null {
-  return payment.memo?.type === "id" ? payment.memo.value : null;
-}
-
-function isUsdc(asset: IncomingAsset, usdc: UsdcAsset): boolean {
-  return asset.type === "credit" && asset.code === usdc.code && asset.issuer === usdc.issuer;
+function isAccepted(payment: IncomingPayment, accepted: readonly Token[]): boolean {
+  return accepted.some((token) => token.network === payment.network && token.asset === payment.asset);
 }
 
 /**
  * Decides what a payment does (week 1 part of the exception rules, docs/product-definition.md section 5).
- * Pure: the caller looks up the session by `sessionMemo(payment)` and stores the result.
+ * Pure: the caller looks up the session by the payment's network and reference and stores the result.
  * Nothing here moves money. Excess and late funds are only recorded.
  *
- * Exactly-once is not enforced here. The caller must make `payment.operationId` unique (a unique constraint
+ * Exactly-once is not enforced here. The caller must make the payment's network and `operationId` unique (a unique constraint
  * or an insert that reports a duplicate) in the same transaction that stores the result and moves the cursor.
  * Reconciling the same operation twice would count it twice.
  */
 export function reconcile(input: {
   payment: IncomingPayment;
   session: SessionSnapshot | null;
-  usdc: UsdcAsset;
+  /** Every token CapiPay takes, on every network. */
+  accepted: readonly Token[];
 }): Reconciliation {
-  const { payment, session, usdc } = input;
+  const { payment, session, accepted } = input;
   if (!payment.successful || payment.amount <= 0n) return { kind: "ignored" };
-  if (!isUsdc(payment.asset, usdc)) return { kind: "unallocated", reason: "wrong_asset" };
+  if (!isAccepted(payment, accepted)) return { kind: "unallocated", reason: "wrong_asset" };
   if (!session) {
-    return { kind: "unallocated", reason: payment.amount < MIN_PAYMENT_AMOUNT ? "dust" : "unknown_memo" };
+    return { kind: "unallocated", reason: payment.amount < MIN_PAYMENT_AMOUNT ? "dust" : "unknown_reference" };
   }
 
   const paidTotal = session.paidTotal + payment.amount;
@@ -98,11 +101,11 @@ export function reconcile(input: {
   }
 
   // Once the sweep has expired a session there is no way back to paid except through late_payment,
-  // even if the payment's ledger closed a moment before expiry.
+  // even if the payment settled a moment before expiry.
   const late =
     status === "expired" ||
     status === "late_payment" ||
-    isExpiredAt(session.expiresAt, payment.ledgerClosedAt);
+    isExpiredAt(session.expiresAt, payment.settledAt);
   if (late) {
     if (isOpen(status)) move("expired");
     if (status === "expired") move("late_payment");

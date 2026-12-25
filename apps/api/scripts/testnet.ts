@@ -3,7 +3,7 @@
 //   bun run testnet pay --secret-file ~/.capipay/payer.secret --to G... --amount 4.50 [--memo 123] [--xlm]
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { TESTNET_USDC } from "../src/public-routes";
+import { TESTNET_USDC } from "../src/networks";
 import { createTestnetAccount, payUsdc } from "./testnet-tools";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..", "..");

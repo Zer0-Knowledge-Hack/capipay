@@ -1,5 +1,5 @@
 import { Asset, Horizon, Keypair, Memo, Networks, Operation, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
-import { formatUsdc, parseUsdc, type UsdcAsset } from "@capipay/domain";
+import { formatUsdc, parseUsdc, type StellarAsset } from "@capipay/domain";
 import { existsSync, realpathSync } from "node:fs";
 import { chmod, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -17,7 +17,7 @@ const sevenDecimals = (amount: bigint) => {
   return `${whole}.${frac.padEnd(7, "0")}`;
 };
 
-export function buildTrustlineTx(source: Source, usdc: UsdcAsset, fee: string): Transaction {
+export function buildTrustlineTx(source: Source, usdc: StellarAsset, fee: string): Transaction {
   return new TransactionBuilder(source, { fee, networkPassphrase: Networks.TESTNET })
     .addOperation(Operation.changeTrust({ asset: new Asset(usdc.code, usdc.issuer) }))
     .setTimeout(TIMEOUT_SECONDS)
@@ -26,7 +26,7 @@ export function buildTrustlineTx(source: Source, usdc: UsdcAsset, fee: string): 
 
 export function buildPaymentTx(
   source: Source,
-  p: { to: string; amount: bigint; memo: bigint | null; usdc: UsdcAsset; fee: string; native?: boolean },
+  p: { to: string; amount: bigint; memo: bigint | null; usdc: StellarAsset; fee: string; native?: boolean },
 ): Transaction {
   const asset = p.native ? Asset.native() : new Asset(p.usdc.code, p.usdc.issuer);
   return new TransactionBuilder(source, { fee: p.fee, networkPassphrase: Networks.TESTNET })
@@ -68,10 +68,10 @@ export function assertOutsideRepo(path: string, repoRoot: string): void {
 export interface TestnetAccountIo {
   fetch?: (url: string) => Promise<Response>;
   /** Adds the USDC trustline to the funded account. */
-  trust?: (keypair: Keypair, usdc: UsdcAsset) => Promise<void>;
+  trust?: (keypair: Keypair, usdc: StellarAsset) => Promise<void>;
 }
 
-async function addTrustline(keypair: Keypair, usdc: UsdcAsset): Promise<void> {
+async function addTrustline(keypair: Keypair, usdc: StellarAsset): Promise<void> {
   const server = new Horizon.Server(HORIZON_TESTNET);
   const tx = buildTrustlineTx(await server.loadAccount(keypair.publicKey()), usdc, String(await server.fetchBaseFee()));
   tx.sign(keypair);
@@ -86,7 +86,7 @@ async function addTrustline(keypair: Keypair, usdc: UsdcAsset): Promise<void> {
 export async function createTestnetAccount(
   secretFile: string,
   repoRoot: string,
-  usdc: UsdcAsset,
+  usdc: StellarAsset,
   io: TestnetAccountIo = {},
 ): Promise<string> {
   assertOutsideRepo(secretFile, repoRoot);
@@ -106,7 +106,7 @@ export async function createTestnetAccount(
 /** Sends a USDC payment (or XLM with `native`, to test wrong_asset) from the account whose secret is in `secretFile`. Returns the transaction hash. */
 export async function payUsdc(
   secretFile: string,
-  p: { to: string; amount: string; memo: bigint | null; usdc: UsdcAsset; native?: boolean },
+  p: { to: string; amount: string; memo: bigint | null; usdc: StellarAsset; native?: boolean },
 ): Promise<string> {
   const keypair = Keypair.fromSecret((await readFile(secretFile, "utf8")).trim());
   const server = new Horizon.Server(HORIZON_TESTNET);
