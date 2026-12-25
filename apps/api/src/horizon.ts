@@ -73,39 +73,68 @@ function referenceOf(tx: HorizonRecord["transaction"]): PaymentReference | null 
   return null;
 }
 
+export type HorizonFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+export interface HorizonClient {
+  /** Reads and checks a resource. Any failure is a PaymentSourceError; an error status is a HorizonError. */
+  get<T extends z.ZodType>(path: string, schema: T): Promise<z.infer<T>>;
+  post(path: string, body: URLSearchParams): Promise<Response>;
+}
+
+export function createHorizonClient(horizonUrl: string, fetcher?: HorizonFetch): HorizonClient {
+  const base = horizonUrl.replace(/\/$/, "");
+  const doFetch = fetcher ?? ((url: string, init?: RequestInit) => fetch(url, init));
+
+  async function request(path: string, init: RequestInit): Promise<Response> {
+    try {
+      return await doFetch(`${base}${path}`, init);
+    } catch (error) {
+      throw new PaymentSourceError(`Horizon could not be reached: ${String(error)}`, null);
+    }
+  }
+
+  return {
+    async get(path, schema) {
+      const res = await request(path, { headers: { accept: "application/hal+json" } });
+      if (!res.ok) {
+        const retryAfter = Number(res.headers.get("retry-after"));
+        throw new HorizonError(res.status, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null);
+      }
+      let body: unknown;
+      try {
+        body = await res.json();
+      } catch {
+        throw new HorizonError(res.status, null, `${path} did not return JSON`);
+      }
+      const parsed = schema.safeParse(body);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        throw new HorizonError(res.status, null, `unexpected response from ${path} at ${issue?.path.join(".") || "(root)"}: ${issue?.message}`);
+      }
+      return parsed.data;
+    },
+    post: (path, body) => request(path, { method: "POST", body }),
+  };
+}
+
+/** The newest ledger this Horizon has read. */
+export async function latestLedger(horizon: HorizonClient): Promise<{ paging_token: string; closed_at: string }> {
+  return (await horizon.get("/ledgers?order=desc&limit=1", ledgers))._embedded.records[0]!;
+}
+
 export interface HorizonOptions {
   /** The network this Horizon serves. */
   network: NetworkId;
   horizonUrl: string;
   /** The receiving account: only operations into it are returned. */
   account: string;
-  fetch?: (url: string, init?: RequestInit) => Promise<Response>;
+  fetch?: HorizonFetch;
 }
 
 /** Reads payments into the receiving account from Horizon, oldest first. */
 export function createHorizonSource(options: HorizonOptions): PaymentSource {
-  const base = options.horizonUrl.replace(/\/$/, "");
-  const doFetch = options.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
-
-  async function get<T extends z.ZodType>(path: string, schema: T): Promise<z.infer<T>> {
-    const res = await doFetch(`${base}${path}`, { headers: { accept: "application/hal+json" } });
-    if (!res.ok) {
-      const retryAfter = Number(res.headers.get("retry-after"));
-      throw new HorizonError(res.status, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null);
-    }
-    let body: unknown;
-    try {
-      body = await res.json();
-    } catch {
-      throw new HorizonError(res.status, null, `${path} did not return JSON`);
-    }
-    const parsed = schema.safeParse(body);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      throw new HorizonError(res.status, null, `unexpected response from ${path} at ${issue?.path.join(".") || "(root)"}: ${issue?.message}`);
-    }
-    return parsed.data;
-  }
+  const horizon = createHorizonClient(options.horizonUrl, options.fetch);
+  const { get } = horizon;
 
   /** An account merge record has no amount; the credit to the account is in its effects. */
   async function mergedAmount(operationId: string): Promise<bigint> {
@@ -144,7 +173,7 @@ export function createHorizonSource(options: HorizonOptions): PaymentSource {
   return {
     async fetchPayments(cursor, limit) {
       // The newest ledger is read first: once the page below is not full, every payment up to it has been seen.
-      const ledger = (await get("/ledgers?order=desc&limit=1", ledgers))._embedded.records[0]!;
+      const ledger = await latestLedger(horizon);
       const start = cursor ?? ledger.paging_token;
       const query = `cursor=${encodeURIComponent(start)}&order=asc&limit=${limit}&join=transactions`;
       const records = (await get(`/accounts/${options.account}/payments?${query}`, payments))._embedded.records;
