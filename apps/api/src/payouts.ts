@@ -60,7 +60,7 @@ export async function runPayoutStep({ network, payouts, channel }: PayoutDeps): 
   try {
     prepared = await channel.prepare(ready, previous);
   } catch (error) {
-    // The network could not be read: every payout is affected, so the whole step is tried again.
+    // Every payout is affected, so none is blamed: the whole step is tried again.
     if (error instanceof PaymentSourceError) throw error;
     // This payout cannot be signed: it waits, so it never blocks the ones behind it.
     return defer(error instanceof Error ? error.message : String(error));
