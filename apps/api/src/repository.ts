@@ -1,10 +1,11 @@
-import type { PayoutDestination } from "@capipay/domain";
+import type { NetworkId, PayoutDestination } from "@capipay/domain";
 import type { Sql } from "postgres";
 
 export interface Account {
   id: string;
   name: string;
-  payoutDestination: PayoutDestination | null;
+  /** Where the merchant is paid out on each network it has set up. */
+  payoutDestinations: Partial<Record<NetworkId, PayoutDestination>>;
   createdAt: Date;
 }
 
@@ -20,7 +21,8 @@ export interface Repository {
   createAccount(input: { id: string; name: string; apiKeyId: string; keyHash: string }): Promise<Account>;
   findAccountIdByKeyHash(keyHash: string): Promise<string | null>;
   getAccount(id: string): Promise<Account | null>;
-  setPayoutDestination(accountId: string, destination: PayoutDestination): Promise<Account | null>;
+  /** Sets or replaces the destination on one network. Null when the account does not exist. */
+  setPayoutDestination(accountId: string, network: NetworkId, destination: PayoutDestination): Promise<Account | null>;
   createStore(input: { id: string; accountId: string; name: string }): Promise<Store>;
   listStores(accountId: string): Promise<Store[]>;
 }
@@ -28,10 +30,14 @@ export interface Repository {
 interface AccountRow {
   id: string;
   name: string;
-  payout_address: string | null;
-  payout_memo_type: "id" | "text" | null;
-  payout_memo: string | null;
   created_at: Date;
+}
+
+interface PayoutRow {
+  network: NetworkId;
+  address: string;
+  memo_type: "id" | "text" | null;
+  memo: string | null;
 }
 
 interface StoreRow {
@@ -41,25 +47,30 @@ interface StoreRow {
   created_at: Date;
 }
 
-function toAccount(row: AccountRow): Account {
-  const memo = row.payout_memo_type && row.payout_memo !== null ? { type: row.payout_memo_type, value: row.payout_memo } : null;
-  return {
-    id: row.id,
-    name: row.name,
-    payoutDestination: row.payout_address === null ? null : { address: row.payout_address, memo },
-    createdAt: row.created_at,
-  };
+function toAccount(row: AccountRow, payouts: PayoutRow[]): Account {
+  const payoutDestinations: Account["payoutDestinations"] = {};
+  for (const p of payouts) {
+    const memo = p.memo_type !== null && p.memo !== null ? { type: p.memo_type, value: p.memo } : null;
+    payoutDestinations[p.network] = { address: p.address, memo };
+  }
+  return { id: row.id, name: row.name, payoutDestinations, createdAt: row.created_at };
 }
 
 const toStore = (row: StoreRow): Store => ({ id: row.id, accountId: row.account_id, name: row.name, createdAt: row.created_at });
 
 export function createRepository(sql: Sql): Repository {
+  async function getAccount(id: string): Promise<Account | null> {
+    const [row] = await sql<AccountRow[]>`select * from accounts where id = ${id}`;
+    if (!row) return null;
+    return toAccount(row, await sql<PayoutRow[]>`select network, address, memo_type, memo from payout_destinations where account_id = ${id}`);
+  }
+
   return {
     async createAccount({ id, name, apiKeyId, keyHash }) {
       return sql.begin(async (tx) => {
         const [row] = await tx<AccountRow[]>`insert into accounts (id, name) values (${id}, ${name}) returning *`;
         await tx`insert into api_keys (id, account_id, key_hash) values (${apiKeyId}, ${id}, ${keyHash})`;
-        return toAccount(row!);
+        return toAccount(row!, []);
       });
     },
 
@@ -70,19 +81,16 @@ export function createRepository(sql: Sql): Repository {
       return row?.account_id ?? null;
     },
 
-    async getAccount(id) {
-      const [row] = await sql<AccountRow[]>`select * from accounts where id = ${id}`;
-      return row ? toAccount(row) : null;
-    },
+    getAccount,
 
-    async setPayoutDestination(accountId, { address, memo }) {
-      const [row] = await sql<AccountRow[]>`
-        update accounts
-        set payout_address = ${address}, payout_memo_type = ${memo?.type ?? null}, payout_memo = ${memo?.value ?? null}
-        where id = ${accountId}
-        returning *
+    async setPayoutDestination(accountId, network, { address, memo }) {
+      await sql`
+        insert into payout_destinations (account_id, network, address, memo_type, memo)
+        select id, ${network}, ${address}, ${memo?.type ?? null}, ${memo?.value ?? null} from accounts where id = ${accountId}
+        on conflict (account_id, network) do update
+        set address = excluded.address, memo_type = excluded.memo_type, memo = excluded.memo, updated_at = clock_timestamp()
       `;
-      return row ? toAccount(row) : null;
+      return getAccount(accountId);
     },
 
     async createStore({ id, accountId, name }) {

@@ -1,7 +1,9 @@
-import { assertTransition, reconcile, type PaymentPage, type SessionStatus, type Token } from "@capipay/domain";
+import { assertTransition, reconcile, type NetworkId, type PaymentPage, type SessionStatus, type Token } from "@capipay/domain";
 import type { PaymentRepository } from "./payment-repository";
 
 export interface ProcessDeps {
+  /** The network the pages come from. */
+  network: NetworkId;
   payments: PaymentRepository;
   accepted: readonly Token[];
 }
@@ -31,6 +33,6 @@ export async function processPage(deps: ProcessDeps, page: PaymentPage): Promise
     else result.duplicates++;
   }
   for (const status of SWEPT) assertTransition(status, "expired");
-  result.expired = await deps.payments.expireSessions(page.watermark);
+  result.expired = await deps.payments.expireSessions(deps.network, page.watermark);
   return result;
 }

@@ -76,7 +76,7 @@ async function liveTick(env: Bindings, state: WatcherState): Promise<TickResult>
   try {
     const source = createHorizonSource({ network: STELLAR_TESTNET, horizonUrl: config.horizonUrl, account: config.receivingAccount });
     const payments = createPaymentRepository(sql);
-    return await runTick({ source, process: (page) => processPage({ payments, accepted: ACCEPTED_TOKENS }, page) }, state);
+    return await runTick({ source, process: (page) => processPage({ network: STELLAR_TESTNET, payments, accepted: ACCEPTED_TOKENS }, page) }, state);
   } finally {
     await sql.end();
   }

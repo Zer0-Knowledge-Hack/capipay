@@ -1,4 +1,4 @@
-import type { IncomingPayment, Reconciliation, SessionSnapshot, SessionStatus } from "@capipay/domain";
+import type { IncomingPayment, NetworkId, Reconciliation, SessionSnapshot, SessionStatus } from "@capipay/domain";
 import type { Sql } from "postgres";
 import { newId } from "./auth";
 
@@ -11,8 +11,12 @@ export interface PaymentRepository {
    * and one event per transition. A payment already recorded is a no-op ("duplicate").
    */
   recordPayment(payment: IncomingPayment, decide: (session: SessionSnapshot | null) => Reconciliation): Promise<RecordOutcome>;
-  /** Moves every open session whose expiry is at or before `at` to `expired`, with its event. Returns how many. */
-  expireSessions(at: Date): Promise<number>;
+  /**
+   * Records that `network` was read up to `watermark`, then moves to `expired`, with its event, every open
+   * session payable on it whose expiry that covers. A session also payable on other networks waits until
+   * each of them was read past its expiry: a payment there may not have been seen yet. Returns how many.
+   */
+  expireSessions(network: NetworkId, watermark: Date): Promise<number>;
 }
 
 interface LockedSession {
@@ -31,7 +35,7 @@ export function createPaymentRepository(sql: Sql): PaymentRepository {
         const [seen] = await tx`select 1 from payments where network = ${payment.network} and operation_id = ${payment.operationId}`;
         if (seen) return "duplicate" as const;
 
-        // Compared as text: whatever a payer sends, it can only fail to match.
+        // Compared as text, so a value out of range for a number (such as a memo above 2^63 - 1) just does not match.
         const { reference } = payment;
         const [row] =
           reference === null
@@ -89,12 +93,23 @@ export function createPaymentRepository(sql: Sql): PaymentRepository {
       });
     },
 
-    async expireSessions(at) {
+    async expireSessions(network, watermark) {
+      // Its own statement, before the sweep: when two networks finish at once, the later sweep sees both.
+      await sql`
+        insert into network_watermarks (network, watermark) values (${network}, ${watermark})
+        on conflict (network) do update set watermark = greatest(network_watermarks.watermark, excluded.watermark)
+      `;
       const rows = await sql`
         with due as (
-          select id, status from checkout_sessions
-          where status in ('created', 'pending', 'partially_paid') and expires_at <= ${at}
-          for update skip locked
+          select s.id, s.status from checkout_sessions s
+          where s.status in ('created', 'pending', 'partially_paid') and s.expires_at <= ${watermark}
+            and exists (select 1 from session_references r where r.session_id = s.id and r.network = ${network})
+            and not exists (
+              select 1 from session_references r left join network_watermarks w on w.network = r.network
+              where r.session_id = s.id and r.network <> ${network}
+                and (w.watermark is null or w.watermark < s.expires_at)
+            )
+          for update of s skip locked
         ), moved as (
           update checkout_sessions c set status = 'expired', updated_at = clock_timestamp()
           from due where c.id = due.id

@@ -47,6 +47,23 @@ describe.skipIf(!hasDatabase)("0005 keeps existing sessions and payments", () =>
   });
 });
 
+describe.skipIf(!hasDatabase)("0007 keeps existing payout destinations", () => {
+  const db = useTestDatabase("0007");
+
+  test("moves each destination, with its memo, to Stellar testnet", async () => {
+    const sql = db.sql();
+    await sql`
+      insert into accounts (id, name, payout_address, payout_memo_type, payout_memo) values
+        ('acct_1', 'With memo', 'GA', 'text', 'hi'), ('acct_2', 'Without memo', 'GB', null, null), ('acct_3', 'None', null, null, null)
+    `;
+    await migrate(sql, (await loadMigrations()).filter((m) => m.name < "0008"));
+    expect([...(await sql`select account_id, network, address, memo_type, memo from payout_destinations order by account_id`)]).toEqual([
+      { account_id: "acct_1", network: "stellar:testnet", address: "GA", memo_type: "text", memo: "hi" },
+      { account_id: "acct_2", network: "stellar:testnet", address: "GB", memo_type: null, memo: null },
+    ]);
+  });
+});
+
 describe.skipIf(!hasDatabase)("migrate", () => {
   const db = useTestDatabase();
 

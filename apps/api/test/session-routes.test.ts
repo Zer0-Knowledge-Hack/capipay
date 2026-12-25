@@ -29,7 +29,7 @@ function setup() {
   } as unknown as SessionRepository;
   const accounts = {
     async getAccount() {
-      return { payoutDestination: { address: "G", memo: null } };
+      return { payoutDestinations: { "stellar:testnet": { address: "G", memo: null } } };
     },
   } as unknown as Repository;
   const app = createApp((root) =>
