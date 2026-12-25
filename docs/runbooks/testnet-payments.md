@@ -73,7 +73,11 @@ from payouts p left join payout_attempts a on a.payout_id = p.id order by p.crea
 select t.network, t.asset, e.account, sum(e.amount) from ledger_entries e
 join ledger_transactions t on t.id = e.transaction_id group by 1, 2, 3 order by 1, 2, 3;
 
--- Paid sessions without a payout: paid before migration 0008, or not settled and in need of a manual review.
+-- Paid sessions that could not be settled, with the reason. Each one needs a manual review: the merchant is not paid.
+select f.session_id, f.reason, f.created_at, s.account_id, s.amount, s.paid_total
+from settlement_failures f join checkout_sessions s on s.id = f.session_id order by f.created_at;
+
+-- Every paid session without a payout: those above, and those completed before the ledger or by a Worker without it.
 select s.id, s.amount, s.paid_total from checkout_sessions s
 where s.status = 'paid' and not exists (select 1 from payouts p where p.session_id = s.id);
 ```

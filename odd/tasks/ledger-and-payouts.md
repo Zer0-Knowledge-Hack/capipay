@@ -57,7 +57,7 @@ Out of scope: volume tiers, refunds and claims, webhooks, payout endpoints, netw
 - After the follow-up: domain 165 pass, API 229 pass, 0 fail; typecheck passes.
 - Native review of `0a0df85`: approved, with 7 non-blocking findings. Follow-up, tests first (3 red): a destination Horizon answers 400 to only defers its own payout, and a transaction past its deadline or a removed key is logged. The runbook has a query for paid sessions without a payout.
 - After it: domain 165 pass, API 231 pass, 0 fail; typecheck passes.
-- Still open: retries have no attempt limit (at most one per hour), and a session logged for manual review has no tool to settle it yet.
+- Still open: retries have no attempt limit (at most one per hour), and a session marked for manual review has no tool to settle it yet.
 - Native review of `07f5662`: approved, with 4 suggestions left open (repeated log lines, and one message for both a 400 and a 404).
 
 ### Testnet run, 2026-12-24
@@ -94,3 +94,5 @@ After it: domain 165 pass, API 242 pass, 0 fail; typecheck passes. Still open: a
 **Excess under 0.10 USDC, 2026-12-25.** The founder confirmed that it goes to the merchant. S3 has the rule. Tests first (2 red). Before mainnet, the terms the buyer sees must say it. The overpaid case of the testnet run above was over the limit, so it does not change.
 
 **Old sequence numbers, 2026-12-25.** A Horizon server that has not seen the last payout yet gives an old sequence number, and a payout signed with it is refused. The engine now gives the channel the last transaction that reached a ledger, and the channel does not sign while Horizon is behind it: the loop backs off and the payout keeps its attempts. Only a recent transaction of the same account is compared, so a testnet reset or a new account cannot stop the queue. Tests first (2 red).
+
+**Sessions that could not be settled, 2026-12-25.** Until now they only left a log line. The same database transaction that records the payment now writes them to `settlement_failures` (migration `0009`) with the reason, and the runbook has a query for them. Tests first (2 red). Nothing sends an alert yet: someone has to run the query.
