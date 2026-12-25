@@ -62,7 +62,7 @@ After each case, save the transaction hash and `GET /v1/checkout_sessions/:id/ev
 |---|---|---|
 | Payout | Pay 4.50 | The merchant receives 4.455, and the payout is `confirmed` |
 | No trustline | Use a payout address without one | The payout stays `pending` with a "no trustline" error, and is sent after the trustline is added |
-| No XLM for the fee | Not covered on testnet yet | The payout stays `pending` with a "not hold enough XLM" error, and is sent after the receiving account gets XLM |
+| No XLM for the fee | Not covered on testnet yet | Every payout stays `pending` without using an attempt, and the log repeats "not hold enough XLM" at least once a minute. They are sent within about a minute after the receiving account gets XLM |
 | Sender off | Leave `PAYOUT_SECRET` empty | The session is `paid` and the payout waits as `pending` |
 
 ```sql
