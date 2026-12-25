@@ -1,7 +1,7 @@
 # Multichain foundation
 
 **Objective:** make the core network-neutral so a new network is an adapter plus registry entries, with no change to Stellar behavior.
-**Branch:** `feat/multichain-foundation` · **Delivery:** `ask-on-risk`, one PR per task (needs an issue first).
+**Branches:** `docs/26-*`, `feat/26-*` · **Delivery:** `ask-on-risk`, four chained PRs, issue #26.
 **Tests:** `bun run typecheck`, `bun run test` with `TEST_DATABASE_URL` (see `apps/api/compose.yaml`).
 
 ## Specs
@@ -30,13 +30,13 @@ KALEA can enter as another way to fund a session, and Puls3 as an API client tha
 
 ## Tasks
 
-| ID | Task | Specs | Route | Status | Commit |
+| ID | Task | Specs | Route | Status | PR |
 | --- | --- | --- | --- | --- | --- |
-| T1 | Product definition and this spec | all | inline | Done | `58d66a1` |
-| T2 | Networks, tokens and amount conversion in the domain | S1, S2 | inline | Done | `2581519` |
-| T3 | Network-neutral payments and per-network references (migration 0005) | S3, S4, S7 | inline | Done | `e22c896` |
-| T4 | Watermark per network and expiry sweep (migration 0006) | S5, S7 | inline | Done | `cd45af5` |
-| T5 | Payout destination per network (migration 0007) | S6, S7 | inline | Done | `ce57452` |
+| T1 | Product definition and this spec | all | inline | Done | #27 |
+| T2 | Networks, tokens and amount conversion in the domain | S1, S2 | inline | Done | #28 |
+| T3 | Network-neutral payments and per-network references (migration 0005) | S3, S4, S7 | inline | Done | #29 |
+| T4 | Watermark per network and expiry sweep (migration 0006) | S5, S7 | inline | Done | #30 |
+| T5 | Payout destination per network (migration 0007) | S6, S7 | inline | Done | #30 |
 
 ## Log
 
@@ -47,4 +47,4 @@ KALEA can enter as another way to fund a session, and Puls3 as an API client tha
 - `payment-repository.test.ts` was rewritten: it guarded the `bigint` memo column, which no longer exists. References are compared as text, and the same out-of-range memos are still tested.
 - Migrations 0005 and 0007 drop columns after copying them, so the previous API version cannot run on the new schema: deploy both together. Nothing is deployed today.
 - Native review (risk and reliability lenses) approved T1 to T5 with one advisory: a text memo with a NUL character. It predates this work. Reproduced with a failing test and fixed in the Horizon adapter in its own commit.
-- Not run: real payments on testnet after these changes.
+- Not run yet: a real payment on testnet after these changes. It is the last open criterion of #26.
