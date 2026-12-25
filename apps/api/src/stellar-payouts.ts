@@ -129,7 +129,10 @@ export function createStellarPayouts(options: StellarPayoutOptions): PayoutChann
       }
       if ((balanceOf(own, asset) ?? 0n) < amount) throw new Error(`CapiPay does not hold enough ${asset.getCode()} to send this payout`);
       // Without the fee the network refuses the transaction, and one that is signed holds the queue until it expires.
-      if (spendableXlm(own) < BigInt(MAX_FEE_STROOPS)) throw new Error("CapiPay does not hold enough XLM to pay the network fee");
+      // No payout can be sent until the account gets XLM, so the whole queue waits, not just this payout.
+      if (spendableXlm(own) < BigInt(MAX_FEE_STROOPS)) {
+        throw new PaymentSourceError("CapiPay does not hold enough XLM to pay the network fee", null);
+      }
       const maxTime = Math.floor(now().getTime() / 1000) + VALID_SECONDS;
       const tx = new TransactionBuilder(new Account(account, own.sequence), {
         fee: MAX_FEE_STROOPS,

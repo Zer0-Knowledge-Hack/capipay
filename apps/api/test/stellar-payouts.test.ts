@@ -90,13 +90,20 @@ describe("prepare", () => {
     ["the destination has no trustline", { [merchant]: { sequence: "1", balances: [{ asset_type: "native", balance: "5" }] } }, /no trustline/],
     ["the trustline is for another issuer", { [merchant]: { sequence: "1", balances: holding("0", "GOTHER") } }, /no trustline/],
     ["CapiPay holds too little", { [own]: { sequence: "41", ...reserve, balances: holding("17.8199999") } }, /not hold enough USDC/],
-    ["CapiPay cannot pay the network fee", { [own]: { sequence: "41", ...reserve, balances: holding("17.82", issuer, "1.5009999") } }, /not hold enough XLM/],
-    ["its XLM is committed to offers", { [own]: { sequence: "41", ...reserve, balances: holding("17.82", issuer, "5", "3.4990001") } }, /not hold enough XLM/],
-    ["its XLM is reserved for others", { [own]: { sequence: "41", ...reserve, num_sponsoring: 7, balances: holding("17.82") } }, /not hold enough XLM/],
-  ])("does not sign when %s", async (_case, routes, message) => {
+  ])("does not sign when %s: only this payout waits", async (_case, routes, message) => {
     const error = await setup({ ...account, ...routes }).channel.prepare(order, null).catch((e: unknown) => e);
     expect(String(error)).toMatch(message);
     expect(error).not.toBeInstanceOf(PaymentSourceError);
+  });
+
+  test.each([
+    ["CapiPay cannot pay the network fee", { [own]: { sequence: "41", ...reserve, balances: holding("17.82", issuer, "1.5009999") } }, /not hold enough XLM/],
+    ["its XLM is committed to offers", { [own]: { sequence: "41", ...reserve, balances: holding("17.82", issuer, "5", "3.4990001") } }, /not hold enough XLM/],
+    ["its XLM is reserved for others", { [own]: { sequence: "41", ...reserve, num_sponsoring: 7, balances: holding("17.82") } }, /not hold enough XLM/],
+  ])("does not sign when %s: every payout waits", async (_case, routes, message) => {
+    const error = await setup({ ...account, ...routes }).channel.prepare(order, null).catch((e: unknown) => e);
+    expect(String(error)).toMatch(message);
+    expect(error).toBeInstanceOf(PaymentSourceError);
   });
 
   test("signs with exactly the fee above the reserve, which sponsors can lower", async () => {
