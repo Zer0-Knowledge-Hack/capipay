@@ -79,3 +79,5 @@ Not covered on testnet: an expired or failed transaction, and a late payment.
 ### Delivery, 2026-12-25
 
 #27 to #30 are merged. The work was built on `feat/31-ledger-and-payouts`, and the commits named in this log are there. The five pull requests split its final state by unit, so the fixes made after the native reviews are already in the unit they belong to. Apart from this spec, the last one ends with the same files as that branch.
+
+Native review of the fifth pull request: approved, with 4 non-blocking findings. Follow-up, tests first (1 red): the cron starts the watcher and the payout sender separately, so a watcher that is down no longer keeps a stopped sender from restarting. The sender's real step is now tested with a wrong key, a malformed one and the right one. After it: domain 165 pass, API 234 pass, 0 fail; typecheck passes. Still open: without the key, a loop that is already running logs an error every 15 s.
