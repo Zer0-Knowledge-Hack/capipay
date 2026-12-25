@@ -54,6 +54,26 @@ describe("settle", () => {
     expect(s?.gross).toBe(parseUsdc("18.00"));
   });
 
+  test("an excess under 0.10 USDC goes to the merchant, without a fee on it", () => {
+    const [s] = settle({ ...input, held: [{ ...STELLAR, amount: parseUsdc("18.0999999") }] });
+    expect(s).toMatchObject({ gross: parseUsdc("18.0999999"), fee: parseUsdc("0.18"), net: parseUsdc("17.9199999") });
+    expect(total(s!.postings)).toBe(0n);
+  });
+
+  test("an excess of 0.10 USDC or more stays whole in the session", () => {
+    const [s] = settle({ ...input, held: [{ ...STELLAR, amount: parseUsdc("18.10") }] });
+    expect(s).toMatchObject({ gross: parseUsdc("18.00"), fee: parseUsdc("0.18"), net: parseUsdc("17.82") });
+  });
+
+  test("the excess is measured across networks, and a small one goes with the part it was paid with", () => {
+    const nets = (base: string) =>
+      settle({ ...input, held: [{ ...STELLAR, amount: parseUsdc("10.00") }, { ...BASE, amount: parseUsdc(base) }] }).map((p) => p.net);
+    expect(nets("8.05")).toEqual([parseUsdc("9.90"), parseUsdc("7.97")]);
+    expect(nets("8.10")).toEqual([parseUsdc("9.90"), parseUsdc("7.92")]);
+    const [first, ...rest] = settle({ ...input, held: [{ ...STELLAR, amount: parseUsdc("18.05") }, { ...BASE, amount: parseUsdc("0.05") }] });
+    expect([first!.gross, rest]).toEqual([parseUsdc("18.00"), []]);
+  });
+
   test("a session paid on two networks settles each part where it was paid", () => {
     const parts = settle({ ...input, held: [{ ...STELLAR, amount: parseUsdc("10.00") }, { ...BASE, amount: parseUsdc("9.00") }] });
     expect(parts.map((p) => [p.network, p.gross, p.net])).toEqual([

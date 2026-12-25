@@ -10,7 +10,7 @@ Month 1 of the [roadmap](../../docs/product-definition.md#11-roadmap-3-months). 
 
 - **S1. Double entry.** Every movement is a ledger transaction whose entries add up to zero, per network and asset. The database rejects an unbalanced one, and entries are never changed or deleted. Debits are positive.
 - **S2. Accounts.** `custody` (what CapiPay holds on chain), `session_held` (paid into a session, not settled yet), `merchant_payable`, `fees` and `unallocated`.
-- **S3. Settlement.** When a session becomes `paid`, its amount leaves `session_held`: 1% to `fees`, the rest to `merchant_payable` (1% is **Decided**). Whatever was paid above the amount stays in `session_held`: refunds are a later task.
+- **S3. Settlement.** When a session becomes `paid`, its amount leaves `session_held`: 1% to `fees`, the rest to `merchant_payable` (1% is **Decided**). Whatever was paid above the amount stays in `session_held`: refunds are a later task. An excess under 0.10 USDC in total when the session is paid goes to the merchant instead, with no fee on it (**Decided** on 2026-12-25), as long as it is on a network and asset being settled. Small payments that arrive after the session was paid stay held.
 - **S4. Exactly one payout.** Settling creates one payout per session, network and asset, in the same database transaction as the payment.
 - **S5. Never paid twice.** A signed transaction is stored before it is sent, with a deadline. While its result is unknown, only that same transaction is sent again. A new one is built only after the network shows it failed, or its deadline passed in network time and it is not there. One attempt at a time per network.
 - **S6. Failures wait and retry.** No destination, no trustline or too little balance keeps the payout pending with its error and a growing delay, up to one hour. Nothing is lost or skipped.
@@ -19,7 +19,6 @@ Month 1 of the [roadmap](../../docs/product-definition.md#11-roadmap-3-months). 
 ### Proposed rules used here (founder to confirm)
 
 - The fee rounds down to the 7-decimal unit, in the merchant's favor.
-- Overpaid amounts stay held, including those under 0.10 USDC. The product definition proposes giving small ones to the merchant.
 - A late payment that completes a session is settled like any other (section 5, "accepted by default").
 
 Out of scope: volume tiers, refunds and claims, webhooks, payout endpoints, network fees in the ledger, several payouts in one transaction, verified payout addresses and cooldown, mainnet keys.

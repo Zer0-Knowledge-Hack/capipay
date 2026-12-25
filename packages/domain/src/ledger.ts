@@ -1,3 +1,4 @@
+import { MIN_PAYMENT_AMOUNT } from "./money";
 import type { NetworkId } from "./network";
 
 /**
@@ -26,7 +27,9 @@ export interface Balance {
 export interface Settlement {
   network: NetworkId;
   asset: string;
+  /** What leaves the session: its amount, plus an excess too small to refund. */
   gross: bigint;
+  /** On the session amount only. */
   fee: bigint;
   /** What the merchant receives. */
   net: bigint;
@@ -57,16 +60,21 @@ export function payoutPostings(accountId: string, net: bigint): Posting[] {
 
 /**
  * Splits a paid session into what the merchant is owed and the fee. Each part is settled on the network and
- * asset it was paid with. What the session holds above its amount is left there, owed to the buyer.
+ * asset it was paid with. What the session holds above its amount is left there, owed to the buyer, unless it is
+ * under 0.10 USDC in total: then it goes to the merchant (docs/product-definition.md, section 5). It is only added
+ * to a part that is being settled, because a payout of its own could cost more than it is worth.
  */
 export function settle(input: { sessionId: string; accountId: string; amount: bigint; held: Balance[] }): Settlement[] {
   const settlements: Settlement[] = [];
+  const excess = input.held.reduce((sum, { amount }) => sum + amount, 0n) - input.amount;
+  const givesExcess = excess < MIN_PAYMENT_AMOUNT;
   let remaining = input.amount;
   for (const { network, asset, amount } of input.held) {
-    const gross = amount < remaining ? amount : remaining;
-    if (gross <= 0n) continue;
-    remaining -= gross;
-    const fee = feeOn(gross);
+    const due = amount < remaining ? amount : remaining;
+    if (due <= 0n) continue;
+    remaining -= due;
+    const gross = givesExcess ? amount : due;
+    const fee = feeOn(due);
     const net = gross - fee;
     const postings: Posting[] = [
       { account: "session_held", owner: input.sessionId, amount: gross },
