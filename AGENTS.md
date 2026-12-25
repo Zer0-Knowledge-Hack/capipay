@@ -20,6 +20,7 @@ CapiPay is an **API-first, multichain crypto payment gateway for stablecoins**, 
 | --- | --- | --- | --- |
 | `packages/domain/` | Money, memos, session state machine, reconciliation rules, ports | Pure TypeScript | `bun test` (unit) |
 | `apps/api/` | Public `/v1` API, Postgres adapter, Horizon adapter, payment watcher (Durable Object) | Cloudflare Workers, Hono (Proposed, to confirm), Postgres (Neon via Hyperdrive) | Unit and integration tests |
+| `apps/checkout/` | Hosted checkout: the page where a buyer pays, in `en`, `es`, `pt-BR` | React + Vite, Cloudflare Workers | Unit tests |
 | `apps/landing/` | Marketing landing in `en`, `es`, `pt-BR` | React + Vite, own lockfile | `bun run typecheck`, `bun run build` |
 | `docs/` | Product definition, brand guide | Markdown | Review |
 | `odd/tasks/` | Specs for multi-PR work: scope, tasks, progress, evidence | Markdown | Review |

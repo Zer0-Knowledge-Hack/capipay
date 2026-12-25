@@ -22,6 +22,17 @@
         "wrangler": "4.176.0",
       },
     },
+    "apps/checkout": {
+      "name": "@capipay/checkout",
+      "version": "0.1.0",
+      "dependencies": {
+        "@capipay/domain": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.5",
+        "typescript": "7.1.2",
+      },
+    },
     "packages/domain": {
       "name": "@capipay/domain",
       "version": "0.1.0",
@@ -33,6 +44,8 @@
   },
   "packages": {
     "@capipay/api": ["@capipay/api@workspace:apps/api"],
+
+    "@capipay/checkout": ["@capipay/checkout@workspace:apps/checkout"],
 
     "@capipay/domain": ["@capipay/domain@workspace:packages/domain"],
 
