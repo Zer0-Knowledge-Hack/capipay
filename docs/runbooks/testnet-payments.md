@@ -35,6 +35,8 @@ bun run dev -- --test-scheduled
 curl "localhost:8787/__scheduled?cron=*+*+*+*+*"   # starts the watcher's alarm loop
 ```
 
+**Applying migration `0008` to a database that already takes payments:** stop the old Worker first, then migrate, then start the new one. A payment the old Worker records after the migration is missing from the ledger, so a session it completes gets no payout. The watcher continues from its cursor, so payments made in between are not lost. Afterwards, run the last query of section 5: it must not list any session paid after the migration.
+
 Create a merchant, a payout address and a Payment Link as in the README, then open the link to get a session and its memo.
 
 ## 4. Pay and check
@@ -60,6 +62,7 @@ After each case, save the transaction hash and `GET /v1/checkout_sessions/:id/ev
 |---|---|---|
 | Payout | Pay 4.50 | The merchant receives 4.455, and the payout is `confirmed` |
 | No trustline | Use a payout address without one | The payout stays `pending` with a "no trustline" error, and is sent after the trustline is added |
+| No XLM for the fee | Not covered on testnet yet | The payout stays `pending` with a "not hold enough XLM" error, and is sent after the receiving account gets XLM |
 | Sender off | Leave `PAYOUT_SECRET` empty | The session is `paid` and the payout waits as `pending` |
 
 ```sql

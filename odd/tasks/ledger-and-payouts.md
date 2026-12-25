@@ -81,3 +81,12 @@ Not covered on testnet: an expired or failed transaction, and a late payment.
 #27 to #30 are merged. The work was built on `feat/31-ledger-and-payouts`, and the commits named in this log are there. The five pull requests split its final state by unit, so the fixes made after the native reviews are already in the unit they belong to. Apart from this spec, the last one ends with the same files as that branch.
 
 Native review of the fifth pull request: approved, with 4 non-blocking findings. Follow-up, tests first (1 red): the cron starts the watcher and the payout sender separately, so a watcher that is down no longer keeps a stopped sender from restarting. The sender's real step is now tested with a wrong key, a malformed one and the right one. After it: domain 165 pass, API 234 pass, 0 fail; typecheck passes. Still open: without the key, a loop that is already running logs an error every 15 s.
+
+Native review of the whole chain: approved, with 13 non-blocking findings. Follow-up, tests first (6 red):
+
+- The XLM that CapiPay can spend is checked before signing. Without the fee, the payout waits with its real error instead of holding the queue for about 12 minutes.
+- A Horizon request fails after 30 s, for the watcher too. A 429 or 503 to a submission backs off for as long as Horizon asks.
+- The runbook says how to apply migration `0008` to a database that already takes payments.
+- A test covers the payout of a late payment.
+
+After it: domain 165 pass, API 242 pass, 0 fail; typecheck passes. Still open: a signed transaction that the network refuses for another reason, such as a stale sequence number, holds the queue until it can be called expired. This is on purpose: a new one before that could pay twice. Also open: a stored mark for sessions that need a manual review, the destination's trustline limit, and `truncate` on the ledger tables.
