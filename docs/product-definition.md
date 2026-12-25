@@ -82,7 +82,7 @@ Every transition produces a **timestamped event** and a **signed webhook**. The 
 | Case | Rule | Status |
 |---|---|---|
 | Underpaid | `partially_paid`, not forwarded. The buyer may top up with the same memo before expiry. The merchant can set an optional tolerance (e.g. accept a shortfall of ≤1%). On expiry, the funds go to a buyer refund claim | Proposed |
-| Overpaid | The session amount is forwarded. The excess is held and refundable to the buyer. An excess under 0.10 USDC goes to the merchant, as stated in the terms | Proposed |
+| Overpaid | The session amount is forwarded. The excess is held and refundable to the buyer. An excess under 0.10 USDC goes to the merchant without a fee, as stated in the terms | Decided |
 | Duplicate payment | Treated as an overpayment, fully refundable | Proposed |
 | Late payment (after expiry) | A `late_payment` event. **Accepted by default**, since USDC carries no FX risk. The merchant may reject it, which turns it into a refund | Proposed |
 | Unknown or missing memo | Recorded in the ledger as **unallocated funds**. Claimable by transaction hash | Proposed |

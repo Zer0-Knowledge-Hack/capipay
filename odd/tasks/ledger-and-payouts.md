@@ -1,0 +1,81 @@
+# Ledger and automatic payouts
+
+**Objective:** when a session is paid, record who the money belongs to and forward the net amount to the merchant, exactly once.
+**Issue:** #31 · **Delivery:** five chained PRs to `main`, at most four open at a time. Merge in order.
+**Tests:** `bun run typecheck`, `bun run test` with `TEST_DATABASE_URL` (see `apps/api/compose.yaml`).
+
+## Specs
+
+Month 1 of the [roadmap](../../docs/product-definition.md#11-roadmap-3-months). Requested by the founder on 2026-12-24: "start with the ledger and the automatic forwarding to the merchant, locally".
+
+- **S1. Double entry.** Every movement is a ledger transaction whose entries add up to zero, per network and asset. The database rejects an unbalanced one, and entries are never changed or deleted. Debits are positive.
+- **S2. Accounts.** `custody` (what CapiPay holds on chain), `session_held` (paid into a session, not settled yet), `merchant_payable`, `fees` and `unallocated`.
+- **S3. Settlement.** When a session becomes `paid`, its amount leaves `session_held`: 1% to `fees`, the rest to `merchant_payable` (1% is **Decided**). Whatever was paid above the amount stays in `session_held`: refunds are a later task. An excess under 0.10 USDC in total when the session is paid goes to the merchant instead, with no fee on it (**Decided** on 2026-12-25), as long as it is on a network and asset being settled. Small payments that arrive after the session was paid stay held.
+- **S4. Exactly one payout.** Settling creates one payout per session, network and asset, in the same database transaction as the payment.
+- **S5. Never paid twice.** A signed transaction is stored before it is sent, with a deadline. While its result is unknown, only that same transaction is sent again. A new one is built only after the network shows it failed, or its deadline passed in network time and it is not there. One attempt at a time per network.
+- **S6. Failures wait and retry.** No destination, no trustline or too little balance keeps the payout pending with its error and a growing delay, up to one hour. Nothing is lost or skipped.
+- **S7. The key is isolated.** Only the payout sender reads `PAYOUT_SECRET`. Without it, payments are still detected and payouts wait. It is never logged.
+
+### Proposed rules used here (founder to confirm)
+
+- The fee rounds down to the 7-decimal unit, in the merchant's favor.
+- A late payment that completes a session is settled like any other (section 5, "accepted by default").
+
+Out of scope: volume tiers, refunds and claims, webhooks, payout endpoints, network fees in the ledger, several payouts in one transaction, verified payout addresses and cooldown, mainnet keys.
+
+## Tasks
+
+| ID | Task | Specs | Route | Status |
+| --- | --- | --- | --- | --- |
+| T1 | Ledger rules in the domain | S1, S2, S3 | inline | Done |
+| T2 | Ledger and payouts in Postgres (migration 0008) | S1 to S4 | inline | Done |
+| T3 | Payout engine: attempts, retries, storage | S4, S5, S6 | inline | Done |
+| T4 | Stellar payouts and the sender Durable Object | S5, S7 | inline | Done |
+
+### Pull requests
+
+| # | Branch | Content |
+| --- | --- | --- |
+| 1 | `feat/31-ledger-rules` | T1 and this spec |
+| 2 | `feat/31-ledger-storage` | T2 |
+| 3 | `feat/31-payout-engine` | T3 |
+| 4 | `feat/31-stellar-payouts` | T4: the Stellar channel |
+| 5 | `feat/31-payout-sender` | T4: the sender Durable Object, its configuration and the runbook |
+
+## Log
+
+- **L1 (2026-12-24).** The founder asked for this work while the team reviews #27 to #30. Local only.
+- Red steps: T1 and the new modules of T3 and T4 failed to load; T2 with 8 failures; the unsignable payout case with 1.
+- After T4, against Postgres 17.6: domain 165 pass, API 220 pass, 0 fail; typecheck passes in both. `wrangler deploy --dry-run` bundles at 400 KiB gzip.
+- Signing, hashing and result decoding were checked in local `workerd` with throwaway keys and a fake Horizon.
+- Known limits: one payout at a time per network (roughly one every 5 to 10 s); XLM spent on fees is not in the ledger; sessions paid before migration 0008 get no payout.
+- Native review of `f5bf432` plus the NUL memo fix up to `1365355`: approved, with 11 non-blocking findings. Follow-up, tests first (12 red):
+  - A missing transaction is called expired only 10 minutes of ledger time after its deadline, so a lagging Horizon replica cannot cause a second payment.
+  - The destination account, its trustline and CapiPay's balance are checked before signing, so known failures cost no fee and do not hold the queue.
+  - A paid session the ledger cannot settle is logged for manual review instead of undoing the payment and stopping the watcher.
+  - Unpaid payouts are logged. Without the key, the sender idles instead of failing.
+- After the follow-up: domain 165 pass, API 229 pass, 0 fail; typecheck passes.
+- Native review of `0a0df85`: approved, with 7 non-blocking findings. Follow-up, tests first (3 red): a destination Horizon answers 400 to only defers its own payout, and a transaction past its deadline or a removed key is logged. The runbook has a query for paid sessions without a payout.
+- After it: domain 165 pass, API 231 pass, 0 fail; typecheck passes.
+- Still open: retries have no attempt limit (at most one per hour), and a session logged for manual review has no tool to settle it yet.
+- Native review of `07f5662`: approved, with 4 suggestions left open (repeated log lines, and one message for both a 400 and a 404).
+
+### Testnet run, 2026-12-24
+
+Local Worker (`wrangler dev`) and Postgres against Stellar testnet with Circle's test USDC. Receiving account `GBJ4Q4WYM7PBHQACDF3AR7WFP75PNW63UGICMAUVWZULV6ACG6ZOHOYN`.
+
+| Case | Paid | Merchant received | Payout transaction |
+|---|---|---|---|
+| Exact | 4.50 | 4.455 | `202b636ad9c549a089f8e9dfd80318e977461ef64500f7ffdf5395dcf2c6e69d` |
+| Short, then top-up | 2.00 + 2.50 | 4.455 | `e1757313a96e2612c5fe945033d583a5818b38b68d189c55563c536387fb70c5` |
+| Overpaid | 5.00 of 4.50 | 4.455, and 0.50 stays held | `36ff404688a121fe4417db21ac1ddc66988a29dff1a882f16d5f5c7d71ed2ff4` |
+| No trustline, then added | 2.00 | 1.98, after two attempts that signed nothing | `35153761b2a27ff495c22943cea839bf17339d87d576eb0c7a35952a3d2edc85` |
+| Worker killed with the payout sent and not confirmed | 3.00 | 2.97, once: the restarted Worker confirmed the same transaction | `6851f438af93125e249251bd64a3800848d179c1d78ddc6c1fff149428af3268` |
+
+Horizon shows exactly these five outgoing payments. The receiving account holds 0.685 USDC, the same as `custody` in the ledger: 0.185 in fees and 0.50 held for the buyer who overpaid.
+
+Not covered on testnet: an expired or failed transaction, and a late payment.
+
+### Delivery, 2026-12-25
+
+#27 to #30 are merged. The work was built on `feat/31-ledger-and-payouts`, and the commits named in this log are there. The five pull requests split its final state by unit, so the fixes made after the native reviews are already in the unit they belong to. Apart from this spec, the last one ends with the same files as that branch.
