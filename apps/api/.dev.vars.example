@@ -1,7 +1,8 @@
 # Copy to .dev.vars for `wrangler dev`. .dev.vars is gitignored; never commit real values.
 
-# Postgres for local development (apps/api/compose.yaml). In production the HYPERDRIVE binding replaces it.
-DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay
+# The Worker reaches Postgres through the HYPERDRIVE binding of wrangler.jsonc, which locally is the one in
+# compose.yaml. To use another local database, set this variable in the shell that runs `wrangler dev`:
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://user:password@127.0.0.1:5432/database
 
 # Admin token for POST /v1/accounts. At least 32 characters, or admin access stays off.
 # Generate one with: openssl rand -hex 32

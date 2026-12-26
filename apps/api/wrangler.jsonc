@@ -5,8 +5,14 @@
   // Node.js compatibility, which postgres.js needs, is on by default from 2026-08-04.
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  // The public address is the Pages project in gateway/, which reaches this Worker through a service binding.
+  // How to deploy both: docs/runbooks/testnet-deployment.md
+  "workers_dev": false,
+  "preview_urls": false,
   "vars": {
-    "HORIZON_URL": "https://horizon-testnet.stellar.org"
+    "HORIZON_URL": "https://horizon-testnet.stellar.org",
+    // Public key of the deployed testnet receiving account. A local .dev.vars overrides it.
+    "RECEIVING_ACCOUNT": "GDB2WKAOAP4CZPWTOCBRIRKWBMGFQJ4NC42UGNGHTPHUIJ67TBBNKZNH"
   },
   // Public endpoints. Keys: client IP plus link for opening a link, client IP alone for opening any link,
   // the link alone for sessions created from it, client IP for the checkout view.
@@ -22,8 +28,15 @@
     "bindings": [{ "name": "PAYMENT_WATCHER", "class_name": "PaymentWatcher" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PaymentWatcher"] }],
-  "triggers": { "crons": ["* * * * *"] }
-  // Deployed only: add the Hyperdrive binding once the Neon database exists, e.g.
-  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive id>" }]
+  "triggers": { "crons": ["* * * * *"] },
+  // The Neon testnet database. Query caching must stay off: a cached read would show an old payment status.
+  // `wrangler dev` uses localConnectionString instead: the Postgres of compose.yaml.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "45147f7665d949c5befa2eedd220cc82",
+      "localConnectionString": "postgres://capipay:capipay@127.0.0.1:54329/capipay"
+    }
+  ]
   // Secrets (never in this file): wrangler secret put ADMIN_TOKEN
 }
