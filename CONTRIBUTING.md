@@ -161,7 +161,7 @@ The `Issue gate` check reads the `- [ ]` checkboxes under **Acceptance criteria*
 
 | Workflow | Runs | Checks |
 | --- | --- | --- |
-| `CI` | Every PR, push to `main` and merge queue run | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`. `landing`: typecheck and build of `apps/landing` |
+| `CI` | Every PR, push to `main` and merge queue run | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`, build of `apps/checkout`. `landing`: typecheck and build of `apps/landing` |
 | `Commit policy` | Every PR, push to `main` and merge queue run | `verify`: Conventional Commit subjects, no AI `Co-Authored-By` trailers or AI attribution. `policy-tests`: tests of the policy script and the issue gate |
 | `Secrets` | Every PR, push to `main` and merge queue run | Gitleaks 8.30.1 with the Stellar seed rule |
 | `Issue gate` | Every PR to `main` | `issue-gate`: `Closes #N` needs every acceptance criterion of #N ticked; code changes need an issue reference |

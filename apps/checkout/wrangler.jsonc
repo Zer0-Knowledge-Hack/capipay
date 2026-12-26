@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "capipay-checkout",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // The page is static. Any path that is not a file is the app itself, which reads the URL.
+  "assets": { "not_found_handling": "single-page-application", "run_worker_first": ["/v1/*"] },
+  // The public API is served from the page's own origin, so it needs no CORS. See vite.config.ts for local work.
+  "services": [{ "binding": "API", "service": "capipay-api" }]
+}
