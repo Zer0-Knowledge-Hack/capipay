@@ -12,13 +12,13 @@ name: Issue gate
 # (GraphQL), not from parsing the body: it covers keyword and URL forms and issues
 # linked by hand in the Development sidebar. `Refs` is still read from the body.
 #
-# SECURITY: this uses `pull_request_target`, so the workflow file AND the
-# checked-out code both come from the base branch. A PR (same-repo or fork)
-# cannot edit the gate that judges it. Never check out or execute PR-controlled
-# code here (no `ref: pull_request.head.*`); the PR body, title and labels are
-# read as data inside github-script and never interpolated into a shell.
-# Consequence: a PR that changes the gate is judged by the current base version.
+# SECURITY: this uses `pull_request`. GitHub blocks `pull_request_target` by default on
+# public repositories, and this check needs no secrets. The gate's code is checked out from
+# the base branch, so a PR is not judged by its own copy of it. This workflow file does come
+# from the PR: a reviewer must read any change to it. The PR body, title and labels are read
+# as data inside github-script and never interpolated into a shell.
 # The `policy-tests` job of commit-policy.yml runs the tests of the PR's own copy before it merges.
+# On a PR from a fork the token is read-only: the check works, but it cannot leave its comment.
 #
 # MERGE QUEUE: `issue-gate` must also report on the queue's `merge_group` event.
 # A PR enters the queue only after this check passed on its pull request, and a
@@ -26,7 +26,7 @@ name: Issue gate
 # reports success and nothing is checked out.
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
   merge_group:
@@ -54,19 +54,20 @@ jobs:
       - name: Report the merge queue
         if: github.event_name == 'merge_group'
         run: echo "Checked on the pull request before it entered the merge queue."
-      # Default ref under pull_request_target is the base branch tip.
+      # The default ref would be the PR merged into its base, with the PR's own copy of the scripts.
       - name: Check out base gate scripts
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.base_ref }}
           sparse-checkout: .github/scripts
           persist-credentials: false
       # The runner image ships Node 20+, so no setup action is needed.
       - name: Unit tests
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         run: node --test .github/scripts/issue-gate.test.js
       - name: Check issue deliverables
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
         with:
           script: |
@@ -126,9 +127,8 @@ jobs:
             });
             for (const n of result.notices) core.notice(n);
 
-            // One sticky comment, found by marker and bot author. Under pull_request_target
-            // fork PRs get the base repo's token (nothing from the PR runs, so this is safe), but a
-            // failed write is still only a warning, never a gate failure.
+            // One sticky comment, found by marker and bot author. The token of a fork PR is
+            // read-only, so a failed write is only a warning, never a gate failure.
             try {
               const comments = await github.paginate(github.rest.issues.listComments,
                 { owner, repo, issue_number: pr.number, per_page: 100 });
