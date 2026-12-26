@@ -35,7 +35,7 @@ One pull request per task, T1 to T4, in this order.
 
 ## Log
 
-- Red steps: every test file failed to load before its module existed. Later, 3 failures: the amount that stands out on a partly paid session, a heading for each state, and the clock tolerance.
+- Red steps: every test file failed to load before its module existed. Later, 3 failures: the amount that stands out on a partly paid session, a heading for each state, and the clock tolerance. Then 2 for the countdown, which started one second too high.
 - `@cloudflare/vite-plugin` stays on 1.72.3: version 2 does not read `wrangler.jsonc` and needs another CLI, and 1.72.4 needs a newer Wrangler than `apps/api` pins.
 - The plugin only runs for builds. In development it does not find the API started by this Wrangler, because each one keeps its own registry of local Workers.
 - The built app was driven in headless Chromium against a local API and Postgres, with payments recorded through the payment repository, not on the network: opening a link, reading the QR code back, reload, partial payment, connection lost, paid, expired, late payment, inactive and unknown links, rate limit, keyboard and a 320 px screen.

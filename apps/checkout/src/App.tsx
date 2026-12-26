@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import markCrema from "../../../docs/brand/logo/capipay-mark-crema.svg";
 import { createApi, type FailureReason } from "./api";
 import { DICTS, initialLang, LANG_NAMES, LANGS, saveLang, type Lang } from "./i18n";
@@ -73,14 +73,14 @@ function useCheckout(attempt: number): State {
   return state;
 }
 
-/** The current time, every second. */
+/** The current time. Read on every render, so an answer from the API is never compared with an older time. */
 function useNow(): number {
-  const [now, setNow] = useState(api.now);
+  const [, tick] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
-    const timer = setInterval(() => setNow(api.now()), 1000);
+    const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, []);
-  return now;
+  return api.now();
 }
 
 export function App() {
