@@ -44,7 +44,8 @@ Create a merchant, a payout address and a Payment Link as in the README, then op
 | Exact payment | `bun run testnet pay --secret-file ~/.capipay/payer.secret --to $RECEIVING --amount 4.50 --memo $MEMO` | Session `paid` within two ticks (~10 s) |
 | Short, then top-up | `--amount 2.00`, then `--amount 2.50` with the same memo | `partially_paid`, then `paid` |
 | No one pays | Wait past `expires_at` | `expired` within one tick of a newer ledger |
-| Late payment | Pay an expired session's memo | `late_payment`, then `paid` if the total covers it |
+| Late payment | Pay an expired session's memo within 24 hours of `expires_at` | `late_payment`, then `paid` if the total covers it |
+| Too late payment | Pay the memo more than 24 hours after `expires_at` | Stays `late_payment`: no payout, the money is held for the buyer |
 | Unknown memo | `--memo 1` | Payment stored as unallocated, `unknown_reference` |
 | Dust | `--amount 0.05` without a memo | Unallocated, `dust` |
 

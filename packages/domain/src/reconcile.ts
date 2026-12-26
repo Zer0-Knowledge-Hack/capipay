@@ -54,6 +54,12 @@ export type Reconciliation =
       overpaidAmount: bigint;
     };
 
+/**
+ * How long after expiry a late payment can still complete a session: the longest a session can last
+ * (docs/product-definition.md, section 5). Later money is held for the buyer and never settled to the merchant.
+ */
+export const LATE_PAYMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 function isAccepted(payment: IncomingPayment, accepted: readonly Token[]): boolean {
   return accepted.some((token) => token.network === payment.network && token.asset === payment.asset);
 }
@@ -113,7 +119,10 @@ export function reconcile(input: {
     move("pending");
   }
 
-  if (paidTotal >= session.amount) move("paid");
+  const tooLate = payment.settledAt.getTime() > session.expiresAt.getTime() + LATE_PAYMENT_WINDOW_MS;
+  const completes = paidTotal >= session.amount && !tooLate;
+
+  if (completes) move("paid");
   else if (status === "pending") move("partially_paid");
 
   return {
@@ -121,6 +130,7 @@ export function reconcile(input: {
     sessionId: session.id,
     transitions,
     paidTotal,
-    overpaidAmount: paidTotal > session.amount ? paidTotal - session.amount : 0n,
+    // A session that is not paid owes the buyer everything it holds, so none of it is excess yet.
+    overpaidAmount: completes ? paidTotal - session.amount : 0n,
   };
 }

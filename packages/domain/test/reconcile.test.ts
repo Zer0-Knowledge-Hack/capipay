@@ -197,6 +197,36 @@ describe("payments after the session closed", () => {
     });
   });
 
+  const LIMIT = EXPIRES.getTime() + 24 * 60 * 60 * 1000;
+
+  test("a payment that closed exactly 24 hours after expiry still completes the session", () => {
+    const d = run(payment({ settledAt: new Date(LIMIT) }), session({ status: "expired" }));
+    expect(d).toMatchObject({ transitions: ["late_payment", "paid"] });
+  });
+
+  test("one second past the limit the money is held and the session stays in late_payment", () => {
+    const d = run(payment({ settledAt: new Date(LIMIT + 1000) }), session({ status: "expired" }));
+    expect(d).toMatchObject({ transitions: ["late_payment"], paidTotal: parseUsdc("18.00"), overpaidAmount: 0n });
+  });
+
+  test("a too late payment the sweep has not seen yet still ends in late_payment", () => {
+    const d = run(payment({ settledAt: new Date(LIMIT + 1000) }), session({ status: "pending" }));
+    expect(d).toMatchObject({ transitions: ["expired", "late_payment"] });
+  });
+
+  test("a partly paid session is never completed after the limit", () => {
+    const d = run(
+      payment({ amount: parseUsdc("25.00"), settledAt: new Date(LIMIT + 1000) }),
+      session({ status: "late_payment", paidTotal: parseUsdc("10.00") }),
+    );
+    expect(d).toMatchObject({ transitions: [], paidTotal: parseUsdc("35.00"), overpaidAmount: 0n });
+  });
+
+  test("a duplicate on a paid session stays excess even after the limit", () => {
+    const d = run(payment({ settledAt: new Date(LIMIT + 1000) }), session({ status: "paid", paidTotal: parseUsdc("18.00") }));
+    expect(d).toMatchObject({ transitions: [], overpaidAmount: parseUsdc("18.00") });
+  });
+
   test("a wrong-asset payment with a known memo never touches the session", () => {
     const xlm = payment({ asset: "native", reference: memoReference(42n) });
     expect(run(xlm, session({ status: "pending" }))).toEqual({ kind: "unallocated", reason: "wrong_asset" });
