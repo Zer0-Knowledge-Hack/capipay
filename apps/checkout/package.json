@@ -1,0 +1,17 @@
+{
+  "name": "@capipay/checkout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@capipay/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "7.1.2"
+  }
+}

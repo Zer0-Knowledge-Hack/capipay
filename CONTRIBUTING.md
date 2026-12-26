@@ -50,7 +50,7 @@ Work that spans several pull requests also gets a spec in [`odd/tasks/`](odd/tas
 | `area: brand` | `docs/brand/` |
 | `area: domain` | `packages/domain/` |
 | `area: api` | `apps/api/` |
-| `area: landing` | `apps/landing/` |
+| `area: landing` | `apps/landing/`, `apps/checkout/` |
 | `area: infra` | `.github/`, `scripts/`, Cloudflare and Neon configuration |
 
 ### Branches
@@ -68,7 +68,7 @@ Examples: `feat/12-payment-watcher`, `docs/3-contributing`, `chore/20-ci`.
 
 ### Commits
 
-- [Conventional Commits](https://www.conventionalcommits.org): `feat(api): add checkout sessions`, `fix(domain): reject expired top-ups`, `docs: add contributing guide`, `ci: scan for secrets`. Use the package name as the scope (`domain`, `api`, `landing`).
+- [Conventional Commits](https://www.conventionalcommits.org): `feat(api): add checkout sessions`, `fix(domain): reject expired top-ups`, `docs: add contributing guide`, `ci: scan for secrets`. Use the package name as the scope (`domain`, `api`, `checkout`, `landing`).
 - The types are the branch types, plus `build`, `refactor`, `perf` and `revert` when they apply.
 - Each commit is one coherent unit, with its tests and docs alongside the behavior.
 - Do not mix unrelated changes, formatting sweeps or dependency bumps into a feature commit.

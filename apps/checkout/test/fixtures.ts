@@ -1,0 +1,25 @@
+import type { PublicSession } from "../src/session";
+
+export const NOW = Date.parse("2026-12-25T12:00:00Z");
+export const LINK_ID = `plink_${"a".repeat(26)}`;
+export const SESSION_ID = `cs_${"b".repeat(26)}`;
+
+export const INSTRUCTIONS = {
+  network: "testnet",
+  destination: "GBJ4Q4WYM7PBHQACDF3AR7WFP75PNW63UGICMAUVWZULV6ACG6ZOHOYN",
+  amount: "4.50",
+  asset_code: "USDC",
+  memo: "7234567890123456789",
+  sep7_uri: "web+stellar:pay?destination=GBJ4&amount=4.50&memo=7234567890123456789&memo_type=MEMO_ID",
+};
+
+export const session = (over: Partial<PublicSession> = {}): PublicSession => ({
+  id: SESSION_ID,
+  status: "pending",
+  amount: "4.50",
+  paid_total: "0.00",
+  currency: "USDC",
+  expires_at: new Date(NOW + 600_000).toISOString(),
+  instructions: INSTRUCTIONS,
+  ...over,
+});
