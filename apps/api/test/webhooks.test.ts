@@ -27,7 +27,7 @@ describe.skipIf(!hasDatabase)("webhooks", () => {
   };
   const types = async (endpointId: string) => (await delivered(endpointId)).map((p) => p.type);
 
-  const pay = async (sessionId: string, amount: bigint, operationId: string) => {
+  const pay = async (sessionId: string, amount: bigint, operationId: string, settledAt = new Date()) => {
     const [ref] = await db.sql()`select value from session_references where session_id = ${sessionId}`;
     const payment: IncomingPayment = {
       network: STELLAR_TESTNET,
@@ -37,7 +37,7 @@ describe.skipIf(!hasDatabase)("webhooks", () => {
       asset: ACCEPTED_TOKENS[0]!.asset,
       amount,
       reference: memoReference(BigInt(ref!.value)),
-      settledAt: new Date(),
+      settledAt,
     };
     return createPaymentRepository(db.sql()).recordPayment(payment, (session) => reconcile({ payment, session, accepted: ACCEPTED_TOKENS }));
   };
@@ -98,6 +98,23 @@ describe.skipIf(!hasDatabase)("webhooks", () => {
     expect(await types(second.id)).toEqual(expected);
     const paid = (await delivered(first.id)).at(-1)!;
     expect(paid.data).toMatchObject({ id: session.id, status: "paid", previous_status: "partially_paid", amount: "5.00", paid_total: "5.00" });
+  });
+
+  test("a step a payment only passes through does not carry its money", async () => {
+    const { api_key } = await newMerchant();
+    const endpoint = await register(api_key);
+    const events = async () => (await delivered(endpoint.id)).map((p) => [p.data.status, p.data.paid_total]);
+
+    // Never opened by the buyer, so one payment takes it from created through pending to paid.
+    const onTime = await openSession(api_key);
+    await pay(onTime.id, 50_000_000n, "301");
+    expect(await events()).toEqual([["created", "0.00"], ["pending", "0.00"], ["paid", "5.00"]]);
+
+    await db.sql()`delete from webhook_deliveries where endpoint_id = ${endpoint.id}`;
+    const late = await openSession(api_key);
+    // Paid an hour from now, past its expiry, before the sweep saw it.
+    await pay(late.id, 50_000_000n, "302", new Date(Date.now() + 3_600_000));
+    expect(await events()).toEqual([["created", "0.00"], ["expired", "0.00"], ["late_payment", "5.00"], ["paid", "5.00"]]);
   });
 
   test("expiry creates a delivery", async () => {

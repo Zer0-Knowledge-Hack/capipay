@@ -4,7 +4,8 @@ import { newId } from "./auth";
 
 /**
  * The only way a session status change is recorded: its event, plus one pending webhook delivery for each
- * endpoint of the account. Call it in the transaction that changes the status, after the session row is updated.
+ * endpoint of the account. Call it in the transaction that changes the status. The event carries the totals the
+ * session row holds at that moment.
  */
 export async function recordSessionEvent(
   tx: TransactionSql,
@@ -39,10 +40,10 @@ export async function recordSessionEvent(
     storeId: s!.store_id,
     paymentLinkId: s!.payment_link_id,
   });
-  for (const endpoint of endpoints) {
-    await tx`
-      insert into webhook_deliveries (id, endpoint_id, session_event_id, payload)
-      values (${newId("msg")}, ${endpoint.id}, ${event!.id}, ${payload})
-    `;
-  }
+  // One statement however many endpoints: this runs inside the payment's transaction.
+  await tx`
+    insert into webhook_deliveries (id, endpoint_id, session_event_id, payload)
+    select d.id, d.endpoint_id, ${event!.id}, ${payload}
+    from unnest(${endpoints.map(() => newId("msg"))}::text[], ${endpoints.map((e) => e.id)}::text[]) as d (id, endpoint_id)
+  `;
 }

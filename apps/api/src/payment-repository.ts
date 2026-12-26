@@ -92,17 +92,21 @@ export function createPaymentRepository(sql: Sql, { expiryBatchSize = EXPIRY_BAT
         if (result.kind === "unallocated") return "unallocated" as const;
 
         const finalStatus = result.transitions.at(-1) ?? session!.status;
+        let from = session!.status;
+        const record = async (to: SessionStatus) => {
+          await recordSessionEvent(tx, result.sessionId, from, to);
+          from = to;
+        };
+        // An event carries the totals as they are, and these two steps happen before the payment counts.
+        const uncounted = result.transitions.filter((to) => to === "pending" || to === "expired");
+        for (const to of uncounted) await record(to);
         await tx`
           update checkout_sessions
           set status = ${finalStatus}, paid_total = ${result.paidTotal.toString()},
               overpaid_amount = ${result.overpaidAmount.toString()}, updated_at = clock_timestamp()
           where id = ${result.sessionId}
         `;
-        let from = session!.status;
-        for (const to of result.transitions) {
-          await recordSessionEvent(tx, result.sessionId, from, to);
-          from = to;
-        }
+        for (const to of result.transitions.slice(uncounted.length)) await record(to);
         if (result.transitions.includes("paid")) {
           await settleSession(tx, { id: result.sessionId, accountId: row!.account_id, amount: session!.amount });
         }
