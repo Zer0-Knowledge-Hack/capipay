@@ -62,7 +62,7 @@ CapiPay is an API-first crypto payment gateway for stablecoins. It starts with U
 - **More networks later, because buyers already hold their stablecoins somewhere.** We expect few of them to hold USDC on Stellar, and the network people use changes from one emerging market to another. Asking a buyer to move funds between networks before paying a small order can lose the sale.
 - **One complete network before a second one.** Each network adds its own fees, finality rules, keys and failures. Stellar is complete when a buyer can pay in the hosted checkout, the merchant is paid automatically and their systems receive the signed webhook.
 
-A merchant's integration keeps working when a network is added: same links, same API, same webhooks. To accept the new network, they only add a payout address on it.
+A merchant's integration keeps working when a network is added: same links, same API, same webhooks. To accept the new network, they would only add a payout address on it (**Proposed**, like the settlement network above).
 
 ## 4. Payment flow
 
