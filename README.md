@@ -23,7 +23,7 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 
 | | |
 |---|---|
-| **Networks / assets** | Multichain. USDC on Stellar today; USDC and USDT on the main EVM networks and Solana next |
+| **Networks / assets** | USDC on Stellar. Other networks come after Stellar is complete ([why, and in what order](docs/product-definition.md#why-stellar-first-and-why-more-networks-later)) |
 | **Pricing** | 1% per successful payment, no fixed fee |
 | **Custody** | Pass-through: funds are forwarded on success, held only while an exception is resolved |
 | **Onboarding** | Progressive KYC: start in minutes with low limits |
