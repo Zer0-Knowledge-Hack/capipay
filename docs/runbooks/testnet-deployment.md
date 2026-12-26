@@ -21,7 +21,7 @@ Use the owner role and the direct address, the one without `-pooler`:
 
 ```bash
 cd apps/api
-export DATABASE_URL="$(neon connection-string --project-id <neon project id>)"
+export DATABASE_URL="$(neon connection-string --project-id <neon project id> --role-name neondb_owner)"
 bun run migrate
 unset DATABASE_URL
 ```
@@ -61,15 +61,29 @@ bunx wrangler pages deploy --branch main
    After the first deployment it can take up to 15 minutes, because Cloudflare needs that long to start a new cron.
 3. Pay a session as in [testnet-payments.md](testnet-payments.md#4-pay-and-check). It is `paid` in about 10 seconds.
 
+## If a check fails
+
+- **The API answers with errors:** `bunx wrangler rollback` in `apps/api` returns to the version before. It does not undo migrations, so first check that the older version works with the new tables. If it does not, fix the problem and deploy again.
+- **The time of the watcher is old:** run `bunx wrangler tail capipay-api` in `apps/api` and look for `watcher tick failed`. The watcher keeps its place and reads what it missed once the cause is fixed.
+- **The database refuses connections:** see [Limits](#limits).
+
 ## Set it up from zero
 
 1. Create the database: `neon projects create --name capipay-testnet --region-id aws-sa-east-1 --pg-version 17 --cu 0.25 --no-set-context`. Its output contains the password. Then do step 1.
 2. Create the role of the API, which reads and writes rows but cannot change tables: `neon roles create --name capipay_api --access read_write`.
-3. Create the connection with that role and put its ID in `wrangler.jsonc`: `bunx wrangler hyperdrive create capipay-testnet --caching-disabled --connection-string="..."`. With caching on, a buyer who already paid could keep seeing an unpaid session for a minute.
+3. Create the connection with that role and put its ID in `wrangler.jsonc`. The variable keeps the password out of the shell history:
+
+   ```bash
+   API_URL="$(neon connection-string --project-id <neon project id> --role-name capipay_api)"
+   bunx wrangler hyperdrive create capipay-testnet --caching-disabled --connection-string="$API_URL"
+   unset API_URL
+   ```
+
+   With caching on, a buyer who already paid could keep seeing an unpaid session for a minute.
 4. Create the receiving account ([testnet-payments.md](testnet-payments.md#1-create-the-receiving-account)) and put its public key in `wrangler.jsonc`.
 5. Do step 2, then create the Pages project once: `bunx wrangler pages project create capipay-testnet --production-branch main --force`. Without `--force`, Wrangler tries to create a Worker instead. Then do steps 3 and 4.
 
 ## Limits
 
-- **The database never sleeps**, because the watcher writes to it every 5 seconds. The free plan of Neon includes 100 CU-hours a month, about 16 days at 0.25 CU. When they run out, the database stops until the next month and no payment is recorded.
+- **The database never sleeps**, because the watcher writes to it every 5 seconds. The free plan of Neon includes 100 CU-hours a month, about 16 days at 0.25 CU. When they run out, the database stops until the next month. Check the usage in the Neon console every week. To bring it back sooner, change to the Launch plan: about USD 19 a month at this size. The watcher then reads the payments it missed.
 - **Merchants are not paid yet.** Payouts are recorded as pending until the payout sender (#31) is deployed with its secret.
