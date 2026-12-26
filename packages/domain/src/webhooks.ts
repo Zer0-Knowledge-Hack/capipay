@@ -11,6 +11,16 @@ const SECRET_BYTES = 24;
 const toBase64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));
 const fromBase64 = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 
+/** Each status change writes one delivery per endpoint inside the payment's transaction, so their number is capped. */
+export const MAX_WEBHOOK_ENDPOINTS = 5;
+
+/** Throws when an account that already has `existing` endpoints cannot add another. */
+export function assertWebhookEndpointRoom(existing: number): void {
+  if (existing >= MAX_WEBHOOK_ENDPOINTS) {
+    throw new DomainError("webhook_endpoint_limit", `An account can have at most ${MAX_WEBHOOK_ENDPOINTS} webhook endpoints`);
+  }
+}
+
 /** A new signing secret for one endpoint. */
 export function generateWebhookSecret(randomBytes: RandomBytes): string {
   return SECRET_PREFIX + toBase64(randomBytes(SECRET_BYTES));

@@ -1,3 +1,4 @@
+import { assertWebhookEndpointRoom } from "@capipay/domain";
 import type { Sql } from "postgres";
 
 export interface WebhookEndpoint {
@@ -14,6 +15,7 @@ export interface NewWebhookEndpoint {
 }
 
 export interface WebhookRepository {
+  /** Throws `webhook_endpoint_limit` when the account is full. */
   createEndpoint(endpoint: NewWebhookEndpoint): Promise<WebhookEndpoint>;
   /** Only the account's own, without their secrets. */
   listEndpoints(accountId: string): Promise<WebhookEndpoint[]>;
@@ -32,11 +34,19 @@ const toEndpoint = (row: EndpointRow): WebhookEndpoint => ({ id: row.id, url: ro
 export function createWebhookRepository(sql: Sql): WebhookRepository {
   return {
     async createEndpoint({ id, accountId, url, secret }) {
-      const [row] = await sql<EndpointRow[]>`
-        insert into webhook_endpoints (id, account_id, url, secret) values (${id}, ${accountId}, ${url}, ${secret})
-        returning id, url, created_at
-      `;
-      return toEndpoint(row!);
+      return sql.begin(async (tx) => {
+        // Requests of one account take turns, so two of them cannot both take the last place.
+        await tx`select 1 from accounts where id = ${accountId} for no key update`;
+        const [existing] = await tx<{ count: number }[]>`
+          select count(*)::int as count from webhook_endpoints where account_id = ${accountId}
+        `;
+        assertWebhookEndpointRoom(existing!.count);
+        const [row] = await tx<EndpointRow[]>`
+          insert into webhook_endpoints (id, account_id, url, secret) values (${id}, ${accountId}, ${url}, ${secret})
+          returning id, url, created_at
+        `;
+        return toEndpoint(row!);
+      });
     },
 
     async listEndpoints(accountId) {

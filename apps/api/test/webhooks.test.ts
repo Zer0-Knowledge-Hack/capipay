@@ -71,6 +71,22 @@ describe.skipIf(!hasDatabase)("webhooks", () => {
     expect((await call("GET", "/v1/webhook_endpoints", owner.api_key)).body.data).toHaveLength(1);
   });
 
+  test("an account holds at most 5 endpoints, also when they are requested at once", async () => {
+    const { api_key } = await newMerchant();
+    const create = () => call("POST", "/v1/webhook_endpoints", api_key, { url: URL_A });
+    const results = await Promise.all(Array.from({ length: 8 }, create));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 201, 201, 201, 201, 422, 422, 422]);
+    expect(results.find((r) => r.status === 422)!.body.error.code).toBe("webhook_endpoint_limit");
+    const list = (await call("GET", "/v1/webhook_endpoints", api_key)).body.data;
+    expect(list).toHaveLength(5);
+
+    // Deleting one frees its place, and another account is not affected.
+    await call("DELETE", `/v1/webhook_endpoints/${list[0].id}`, api_key);
+    expect((await create()).status).toBe(201);
+    expect((await create()).status).toBe(422);
+    await register((await newMerchant()).api_key);
+  });
+
   test("rejects a URL that is not public https, and a request without a key", async () => {
     const { api_key } = await newMerchant();
     for (const url of ["http://example.com/", "https://127.0.0.1/"]) {

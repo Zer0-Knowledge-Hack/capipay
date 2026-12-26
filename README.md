@@ -93,7 +93,7 @@ curl -X POST localhost:8787/v1/payment_links -H "authorization: Bearer $API_KEY"
 curl -X POST localhost:8787/v1/public/payment_links/$LINK_ID/sessions   # instructions + SEP-7 URI
 ```
 
-Register a webhook endpoint (public `https` only). The response is the only one that carries its signing secret, and `GET` and `DELETE /v1/webhook_endpoints` list and remove endpoints. Status changes are recorded as pending deliveries; sending them is not built yet.
+Register a webhook endpoint (public `https` only). The response is the only one that carries its signing secret, and `GET` and `DELETE /v1/webhook_endpoints` list and remove endpoints. An account holds at most 5; a sixth is rejected with `webhook_endpoint_limit`. Status changes are recorded as pending deliveries; sending them is not built yet.
 
 ```bash
 curl -X POST localhost:8787/v1/webhook_endpoints -H "authorization: Bearer $API_KEY" \
