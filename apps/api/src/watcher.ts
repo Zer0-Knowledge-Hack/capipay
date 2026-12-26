@@ -84,7 +84,8 @@ async function liveTick(env: Bindings, state: WatcherState): Promise<TickResult>
 
 /**
  * The payment watcher: a single Durable Object whose alarm polls Horizon every ~5 s.
- * Its cursor lives in the object's own storage, so Postgres (Neon) can scale to zero between payments.
+ * Its cursor lives in the object's own storage, but every tick writes the network's watermark
+ * to Postgres, so the database (Neon) never scales to zero while the watcher runs.
  */
 export class PaymentWatcher {
   private readonly tick: (state: WatcherState) => Promise<TickResult>;
