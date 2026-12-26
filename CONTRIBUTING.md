@@ -145,7 +145,7 @@ The description is pre-filled from [`.github/pull_request_template.md`](.github/
 The `Issue gate` check reads the `- [ ]` checkboxes under **Acceptance criteria** in each referenced issue:
 
 - `Closes #N` (also `Fixes`/`Resolves`, the URL form, and issues linked in the Development sidebar) passes only when **every** acceptance criterion of #N is ticked. Tick them in the issue with evidence, or use `Refs #N`.
-- `Refs #N` is for partial work. The check keeps one comment on the PR listing what remains, and fails if every criterion of an open #N is already ticked: then use `Closes #N`.
+- `Refs #N` is for partial work. The check keeps one comment on the PR listing what remains (not on PRs from forks, where it cannot write), and fails if every criterion of an open #N is already ticked: then use `Closes #N`.
 - A pull request that changes code must reference an issue. Docs-only changes (Markdown, images, `docs/`, the templates) may skip it. A maintainer can add the `no-issue` label to opt out.
 - An issue with no acceptance checklist does not block `Closes`. Editing an issue does not re-run the check: re-run it from the Actions tab or edit the PR description.
 
