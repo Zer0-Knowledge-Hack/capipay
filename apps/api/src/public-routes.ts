@@ -9,7 +9,7 @@ import type { Context, Hono } from "hono";
 import { ApiError, type AppEnv } from "./app";
 import type { RateLimiter } from "./env";
 import type { PaymentLinkRepository } from "./link-repository";
-import { stellarMemo, TESTNET_USDC } from "./networks";
+import { muxedAddress, stellarMemo, TESTNET_USDC } from "./networks";
 import type { CheckoutSession, SessionRepository } from "./session-repository";
 import { insertSession } from "./sessions";
 
@@ -61,6 +61,8 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: PublicRouteDeps): voi
         ? {
             network: "testnet",
             destination: receivingAccount,
+            // For a payment by hand: the account and the memo in one address. `destination` needs the memo with it.
+            muxed_destination: muxedAddress(receivingAccount, stellarMemo(session)),
             amount: formatUsdc(due),
             asset_code: TESTNET_USDC.code,
             asset_issuer: TESTNET_USDC.issuer,

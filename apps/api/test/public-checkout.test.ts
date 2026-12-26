@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { useApi, type Json } from "./api";
+import { muxedAddress } from "../src/networks";
 import { hasDatabase } from "./db";
 import { RECEIVING } from "./fakes";
 
@@ -29,6 +30,7 @@ describe.skipIf(!hasDatabase)("public checkout", () => {
       expect(res.body.instructions).toEqual({
         network: "testnet",
         destination: RECEIVING,
+        muxed_destination: muxedAddress(RECEIVING, BigInt(memo)),
         amount: "18.00",
         asset_code: "USDC",
         asset_issuer: ISSUER,

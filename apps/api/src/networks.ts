@@ -1,3 +1,4 @@
+import { Account, MuxedAccount } from "@stellar/stellar-sdk/base";
 import { stellarAssetId, type NetworkId, type StellarAsset, type Token } from "@capipay/domain";
 import type { CheckoutSession } from "./session-repository";
 
@@ -16,4 +17,9 @@ export function stellarMemo(session: CheckoutSession): bigint {
   const reference = session.references.find((r) => r.network === STELLAR_TESTNET && r.type === "memo_id");
   if (!reference) throw new Error(`Session ${session.id} has no Stellar memo`);
   return BigInt(reference.value);
+}
+
+/** One `M...` address that holds the account and the session's memo, so a buyer who copies it has no memo to forget. */
+export function muxedAddress(account: string, memo: bigint): string {
+  return new MuxedAccount(new Account(account, "0"), memo.toString()).accountId();
 }

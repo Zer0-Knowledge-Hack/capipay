@@ -1,6 +1,6 @@
 // Testnet maintainer tooling. Secrets are written only to files outside the repository.
 //   bun run testnet create-account --secret-file ~/.capipay/receiving.secret
-//   bun run testnet pay --secret-file ~/.capipay/payer.secret --to G... --amount 4.50 [--memo 123] [--xlm]
+//   bun run testnet pay --secret-file ~/.capipay/payer.secret --to G...|M... --amount 4.50 [--memo 123] [--xlm]
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { TESTNET_USDC } from "../src/networks";
