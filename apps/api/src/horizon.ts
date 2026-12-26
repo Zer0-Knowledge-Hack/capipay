@@ -39,6 +39,7 @@ const record = z.object({
   transaction_successful: z.boolean(),
   // payment and path payments
   to: z.string().optional(),
+  to_muxed_id: z.string().optional(),
   amount: z.string().optional(),
   asset_type: z.string().optional(),
   asset_code: z.string().optional(),
@@ -48,6 +49,7 @@ const record = z.object({
   starting_balance: z.string().optional(),
   // account_merge
   into: z.string().optional(),
+  into_muxed_id: z.string().optional(),
   transaction: z.object({ memo_type: z.string(), memo: z.string().optional() }),
 });
 
@@ -63,8 +65,12 @@ type HorizonRecord = z.infer<typeof record>;
 
 const PAYMENT_TYPES = new Set(["payment", "path_payment_strict_receive", "path_payment_strict_send"]);
 
-function referenceOf(tx: HorizonRecord["transaction"]): PaymentReference | null {
-  const { memo_type: type, memo } = tx;
+function referenceOf(r: HorizonRecord): PaymentReference | null {
+  // The ID inside a muxed address (`M...`) is the session's memo. It counts over the memo of the transaction, which
+  // the payer can fill with anything.
+  const muxedId = r.to_muxed_id ?? r.into_muxed_id;
+  if (muxedId !== undefined) return memoReference(BigInt(muxedId));
+  const { memo_type: type, memo } = r.transaction;
   if (type === "none" || memo === undefined) return null;
   if (type === "id") return memoReference(BigInt(memo));
   // A payer can put a NUL in a text memo. Postgres cannot store one, and the failed insert would make the watcher
@@ -156,7 +162,7 @@ export function createHorizonSource(options: HorizonOptions): PaymentSource {
       operationId: r.id,
       transactionHash: r.transaction_hash,
       successful: r.transaction_successful,
-      reference: referenceOf(r.transaction),
+      reference: referenceOf(r),
       settledAt: new Date(r.created_at),
     };
     if (PAYMENT_TYPES.has(r.type) && r.to === options.account && r.amount !== undefined) {

@@ -47,6 +47,7 @@ CapiPay is an API-first crypto payment gateway for stablecoins. It starts with U
 | Custody | Pass-through. **Successful payments are forwarded automatically** to the merchant's payout wallet. CapiPay holds funds only while an exception is unresolved | Decided |
 | Payment model | **Persistent Payment Link** plus a **Checkout Session** created when the buyer opens it | Decided |
 | Session expiry | Default 10 min, merchant-configurable, **min 5 min, max 24 h** | Decided |
+| Payment details on Stellar | The **QR code carries every detail** (address, amount, asset, memo, network). **Copy and paste uses a muxed address** (`M...`), which already holds the session's memo. Address and memo stay for buyers who pay from an exchange | Decided (2026-12-26) |
 | Payout wallet | Required before the first link is activated. Connect an existing wallet, use an external address + memo, or create one with Pollar | Decided |
 | KYC | **Progressive**: start in minutes with low limits, verify identity to raise them | Decided |
 | Client app | **PWA** for this sprint, native app later | Decided |

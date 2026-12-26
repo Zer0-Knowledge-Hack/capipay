@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { MuxedAccount } from "@stellar/stellar-sdk/base";
 import { HorizonError, createHorizonSource } from "../src/horizon";
+import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "../src/networks";
+import { processPage } from "../src/payment-processing";
 import { createPaymentRepository } from "../src/payment-repository";
+import { useApi } from "./api";
 import { hasDatabase, useTestDatabase } from "./db";
 import { RECEIVING } from "./fakes";
 
@@ -92,6 +96,23 @@ describe("Horizon payment source", () => {
     expect(failed?.successful).toBe(false);
   });
 
+  test("a payment to a muxed address is matched by its ID, which counts over any memo", async () => {
+    const { source } = fakeHorizon([
+      payment("1", { to_muxed: "M...", to_muxed_id: "77", transaction: tx("none") }),
+      payment("2", { to_muxed: "M...", to_muxed_id: "77", transaction: tx("id", "42") }),
+      payment("3", { to_muxed: "M...", to_muxed_id: "77", transaction: tx("text", "thanks") }),
+      // The largest uint64: above every memo CapiPay gives, and it must not lose precision.
+      payment("4", { to_muxed: "M...", to_muxed_id: "18446744073709551615", transaction: tx("none") }),
+    ]);
+    const { payments } = await source.fetchPayments("0", 200);
+    expect(payments.map((p) => p.reference)).toEqual([
+      { type: "memo_id", value: "77" },
+      { type: "memo_id", value: "77" },
+      { type: "memo_id", value: "77" },
+      { type: "memo_id", value: "18446744073709551615" },
+    ]);
+  });
+
   test("keeps path payments into the account and skips outgoing operations", async () => {
     const { source } = fakeHorizon([
       payment("1", { type: "path_payment_strict_receive" }),
@@ -116,7 +137,14 @@ describe("Horizon payment source", () => {
   });
 
   test("reads an account merge into the account, with the amount from its effects", async () => {
-    const merge = { ...payment("9", {}), type: "account_merge", account: PAYER, into: RECEIVING };
+    const merge = {
+      ...payment("9", { transaction: tx("none") }),
+      type: "account_merge",
+      account: PAYER,
+      into: RECEIVING,
+      into_muxed: "M...",
+      into_muxed_id: "77",
+    };
     const effects = {
       _embedded: {
         records: [
@@ -127,7 +155,12 @@ describe("Horizon payment source", () => {
     };
     const { source } = fakeHorizon([merge], { [`${HORIZON}/operations/9/effects?limit=50`]: effects });
     const [credited] = (await source.fetchPayments("0", 200)).payments;
-    expect(credited).toMatchObject({ operationId: "9", asset: "native", amount: 35_000_000n });
+    expect(credited).toMatchObject({
+      operationId: "9",
+      asset: "native",
+      amount: 35_000_000n,
+      reference: { type: "memo_id", value: "77" },
+    });
   });
 
   test("a full page sets the watermark to its last payment, not the newest ledger", async () => {
@@ -185,5 +218,34 @@ describe.skipIf(!hasDatabase)("a hostile text memo", () => {
     expect(outcome).toBe("unallocated");
     const [row] = await db.sql()`select reference_type, reference_value from payments where operation_id = '1'`;
     expect(row).toEqual({ reference_type: "memo_text", reference_value: "a\ufffdb" });
+  });
+});
+
+describe.skipIf(!hasDatabase)("a payment to the muxed address of a session", () => {
+  const { db, call, newMerchant } = useApi();
+
+  /** As Horizon reports it: the account and the ID apart, and no memo. */
+  async function pay(operationId: string, muxedId: string) {
+    const { source } = fakeHorizon([
+      payment(operationId, { created_at: new Date().toISOString(), to_muxed: "M...", to_muxed_id: muxedId, transaction: tx("none") }),
+    ]);
+    const page = await source.fetchPayments("0", 200);
+    return processPage({ network: STELLAR_TESTNET, payments: createPaymentRepository(db.sql()), accepted: ACCEPTED_TOKENS }, page);
+  }
+
+  test("pays the session", async () => {
+    const { api_key } = await newMerchant();
+    const { id } = (await call("POST", "/v1/checkout_sessions", api_key, { amount: "18.00" })).body;
+    const { instructions } = (await call("GET", `/v1/public/checkout_sessions/${id}`)).body;
+    const to = MuxedAccount.fromAddress(instructions.muxed_destination, "0");
+    expect(to.baseAccount().accountId()).toBe(RECEIVING);
+    expect(await pay("1", to.id())).toMatchObject({ applied: 1, unallocated: 0 });
+    expect((await call("GET", `/v1/checkout_sessions/${id}`, api_key)).body).toMatchObject({ status: "paid", paid_total: "18.00" });
+  });
+
+  test("is unallocated when the ID belongs to no session", async () => {
+    expect(await pay("2", "77")).toMatchObject({ applied: 0, unallocated: 1 });
+    const [row] = await db.sql()`select unallocated_reason, reference_type, reference_value from payments where operation_id = '2'`;
+    expect(row).toEqual({ unallocated_reason: "unknown_reference", reference_type: "memo_id", reference_value: "77" });
   });
 });
