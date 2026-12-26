@@ -12,7 +12,7 @@ const toBase64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...byte
 const fromBase64 = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 
 /** Each status change writes one delivery per endpoint inside the payment's transaction, so their number is capped. */
-export const MAX_WEBHOOK_ENDPOINTS = 5;
+export const MAX_WEBHOOK_ENDPOINTS = 10;
 
 /** Throws when an account that already has `existing` endpoints cannot add another. */
 export function assertWebhookEndpointRoom(existing: number): void {

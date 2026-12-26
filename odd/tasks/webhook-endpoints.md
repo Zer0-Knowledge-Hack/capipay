@@ -11,7 +11,7 @@
 - **S3. URL.** Only `https`, without credentials. Local names and addresses that are not public are rejected.
 - **S4. Deliveries.** Every row added to `session_events` creates one delivery per endpoint of the account, in the same database transaction. A payment read twice creates nothing new.
 - **S5. Signature.** Standard Webhooks `v1` (HMAC-SHA256), checked against the official library test values. The domain imports no package.
-- **S6. Limit.** An account holds at most 5 endpoints, also under concurrent requests. A further `POST` answers 422 `webhook_endpoint_limit`.
+- **S6. Limit.** An account holds at most 10 endpoints, also under concurrent requests. A further `POST` answers 422 `webhook_endpoint_limit`.
 
 ### Assumptions (not product decisions)
 
