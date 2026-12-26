@@ -37,8 +37,10 @@ bunx wrangler deploy
 The secrets already set are kept. The first time, or to change the admin token (at least 32 characters):
 
 ```bash
-bunx wrangler deploy --secrets-file ~/.capipay/testnet-api.env   # ADMIN_TOKEN=...
+bunx wrangler deploy --secrets-file ~/.capipay/testnet-api.env   # ADMIN_TOKEN=... and PAYOUT_SECRET=...
 ```
+
+`PAYOUT_SECRET` is the secret of the receiving account in `wrangler.jsonc`. With it, the Worker sends every pending payout, including the ones recorded before. Without it, payments are still detected and payouts wait.
 
 ## 3. Deploy the public address
 
@@ -86,4 +88,4 @@ bunx wrangler pages deploy --branch main
 ## Limits
 
 - **The database never sleeps**, because the watcher writes to it every 5 seconds. The free plan of Neon includes 100 CU-hours a month, about 16 days at 0.25 CU. When they run out, the database stops until the next month. Check the usage in the Neon console every week. To bring it back sooner, change to the Launch plan: about USD 19 a month at this size. The watcher then reads the payments it missed.
-- **Merchants are not paid yet.** Payouts are recorded as pending until the payout sender (#31) is deployed with its secret.
+- **Merchants are paid only when `PAYOUT_SECRET` is set** (step 2). Until then their payouts are recorded as pending. To check them: [testnet-payments.md](testnet-payments.md#5-check-the-payout).
