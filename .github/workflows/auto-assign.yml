@@ -1,0 +1,52 @@
+name: Auto assign
+
+# Assigns the PR author to the PR and to the unassigned open issues it closes or
+# references with `Refs`, and flags issues assigned to someone else. It never blocks a
+# merge, so it must not be a required check. Logic and tests: .github/scripts/auto-assign.js.
+#
+# ADMIN: public repositories block `pull_request_target` by default, so this workflow runs
+# only once an Actions event policy allows the trigger for this file.
+#
+# SECURITY: `pull_request_target` gives a write token, also for PRs from forks. So only
+# the base branch's .github/scripts is checked out, no PR code is ever checked out or run,
+# and no event data is interpolated into a script: the script reads the PR body from the
+# API, as data.
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-assign-${{ github.event.pull_request.number }}
+  # Never interrupt a run between its writes; the next one reads the PR again.
+  cancel-in-progress: false
+
+jobs:
+  auto-assign:
+    name: auto-assign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check out base scripts
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.base_ref }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      # The runner image ships Node 20+, so no setup action is needed.
+      - name: Unit tests
+        run: node --test .github/scripts/auto-assign.test.js
+      - name: Assign
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const { run } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/auto-assign.js`);
+            await run({ github, context, core });
