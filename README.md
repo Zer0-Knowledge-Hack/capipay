@@ -125,6 +125,8 @@ The backend lives in a Bun workspace at the repository root (the landing keeps i
 
 ```bash
 bun install
+bun run format:check
+bun run lint
 bun run typecheck
 bun run test
 ```

@@ -42,9 +42,11 @@ jobs:
         with:
           bun-version: 1.4.2
 
-      # The root workspace holds the backend packages. apps/landing keeps its own
-      # lockfile and is checked by the job below.
+      # The root workspace holds the backend packages. apps/landing keeps its own lockfile and is
+      # typechecked and built by the landing job; format and lint here cover both from one config.
       - run: bun install --frozen-lockfile
+      - run: bun run format:check
+      - run: bun run lint
       - run: bun run typecheck
       - run: bun run test
       - run: bun run --filter @capipay/checkout build
