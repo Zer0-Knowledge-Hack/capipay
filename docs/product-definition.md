@@ -1,8 +1,8 @@
 # CapiPay — Product Definition
 
-CapiPay is a multichain, API-first crypto payment gateway for stablecoins. It starts with USDC on Stellar and grows to USDC and USDT on the main networks. LATAM merchants can accept payments and **automate their business flows when a payment happens**, with no forged receipts, no manual bank checks and no paperwork to get started. The verified status of a payment is the source of truth, not a screenshot.
+CapiPay is an API-first crypto payment gateway for stablecoins. It starts with USDC on Stellar and, once Stellar is complete, grows to USDC and USDT on the main networks. LATAM merchants can accept payments and **automate their business flows when a payment happens**, with no forged receipts, no manual bank checks and no paperwork to get started. The verified status of a payment is the source of truth, not a screenshot.
 
-> Status: core payment flow (backend sprint 1) built for Stellar testnet and merged; not deployed. Last updated: 2026-12-24.
+> Status: core payment flow (backend sprint 1) built for Stellar testnet and merged; not deployed. Last updated: 2026-12-26.
 > Decisions marked **Decided** were confirmed by the founder. Items marked **Proposed** are recommendations still awaiting explicit approval.
 
 ## Quick path (happy path)
@@ -40,7 +40,7 @@ CapiPay is a multichain, API-first crypto payment gateway for stablecoins. It st
 
 | Area | Decision | Status |
 |---|---|---|
-| Networks | **Multichain**, EVM and non-EVM. Stellar first, then the main networks | Decided (2026-12-24, replaces "Stellar only") |
+| Networks | **Multichain**, EVM and non-EVM. Stellar is completed first, then the main networks ([why](#why-stellar-first-and-why-more-networks-later)) | Decided (2026-12-24, replaces "Stellar only"; order confirmed 2026-12-26) |
 | Assets | **USDC and USDT first**. Native coins (BTC, ETH, XLM) after the stablecoins work. Today: USDC on Stellar | Decided (2026-12-24, replaces "USDC only") |
 | Settlement network | The merchant receives the same asset on the network the buyer paid on. Bridging and conversion come later | Proposed |
 | Product shape | API-first. Payment Links, dashboard and widgets are clients of the same public API | Decided |
@@ -53,6 +53,16 @@ CapiPay is a multichain, API-first crypto payment gateway for stablecoins. It st
 | Fiscal invoicing | Out of scope. CSV export so merchants can invoice | Decided |
 | Local fiat | Kalea integration after the multichain work: the buyer pays in local currency, the merchant receives USDC or USDT, or withdraws to a bank account | Decided (direction) |
 | Agentic payments | Puls3 integration, after the multichain work | Decided (direction) |
+
+### Why Stellar first, and why more networks later
+
+**The product is what happens after a payment, not the network.** A merchant wants to share a link, get paid and have the order continue. The network should not be their problem.
+
+- **Stellar first, because small sales work on it.** A payment costs a tiny fraction of a cent, so CapiPay can absorb the network fee and charge a flat 1% even on a small ticket. Circle issues USDC there, and each payment can carry a memo that says which session it belongs to.
+- **More networks later, because buyers already hold their stablecoins somewhere.** We expect few of them to hold USDC on Stellar, and the network people use changes from one emerging market to another. Asking a buyer to move funds between networks before paying a small order can lose the sale.
+- **One complete network before a second one.** Each network adds its own fees, finality rules, keys and failures. Stellar is complete when a buyer can pay in the hosted checkout, the merchant is paid automatically and their systems receive the signed webhook.
+
+A merchant's integration keeps working when a network is added: same links, same API, same webhooks. To accept the new network, they would only add a payout address on it (**Proposed**, like the settlement network above).
 
 ## 4. Payment flow
 
@@ -218,12 +228,12 @@ Database compute is the main infra cost. Infra is still small next to revenue: 2
 
 ## 11. Roadmap (3 months)
 
-Decided on 2026-12-24: about three months, from late December 2026 to late March 2027, on solid foundations. It replaces the 30-day sprint plan, whose week 1 is done. The order inside each month is **Proposed**. Everything runs on test networks until mainnet is approved.
+Decided on 2026-12-24: about three months, from late December 2026 to late March 2027, on solid foundations. It replaces the 30-day sprint plan, whose week 1 is done. On 2026-12-26 Base moved from month 1 to after Stellar is complete. The order inside each month is **Proposed**. Everything runs on test networks until mainnet is approved.
 
 | Month | Core | Networks and assets | Outcome |
 |---|---|---|---|
-| 1 | Multichain foundation, double-entry ledger, fees, automatic forwarding, signed webhooks ([Standard Webhooks](https://www.standardwebhooks.com)), hosted checkout | USDC on Stellar, complete. First EVM network: Base | A merchant is paid automatically on two networks |
-| 2 | Dashboard, refunds and exception handling, OpenAPI | USDC on Arbitrum, Polygon and Avalanche. USDT where it is official. Solana | The buyer chooses network and token |
+| 1 | Multichain foundation, double-entry ledger, fees, automatic forwarding, signed webhooks ([Standard Webhooks](https://www.standardwebhooks.com)), hosted checkout | USDC on Stellar, complete | A buyer pays in the hosted checkout, and the merchant is paid automatically and notified |
+| 2 | Dashboard, refunds and exception handling, OpenAPI | Once Stellar is complete: Base, then USDC on Arbitrum, Polygon and Avalanche. USDT where it is official. Solana | The buyer chooses network and token |
 | 3 | Security review, monitoring, limits, mainnet key management | BNB Chain. Then ETH and XLM, then BTC. Evaluate Arc, Robinhood Chain and OUSD | Ready for a mainnet pilot on one or two networks, if legal review allows it |
 
 If time runs short, networks are cut, never security or correctness. Native coins need a price quote with an expiry and a volatility rule, which are product decisions still **Pending**.

@@ -11,7 +11,7 @@ CapiPay is an **API-first, multichain crypto payment gateway for stablecoins**, 
 - **Source of truth:** the verified on-chain status of a payment, never a screenshot or a receipt.
 - **Custody:** pass-through. A successful payment's net amount is forwarded to the merchant's payout wallet; CapiPay holds funds only while an exception is resolved. Never claim CapiPay is "non-custodial" or that nobody is "responsible".
 - **Framing:** a gateway. **Never** frame CapiPay as a wallet, an exchange or a bank.
-- **Networks:** multichain by decision, USDC on Stellar today ([roadmap](docs/product-definition.md#11-roadmap-3-months)). **Test networks only** until mainnet is approved. Nothing moves real funds.
+- **Networks:** multichain by decision, USDC on Stellar today. Stellar is completed before another network is added ([roadmap](docs/product-definition.md#11-roadmap-3-months)). **Test networks only** until mainnet is approved. Nothing moves real funds.
 - **Decisions:** [docs/product-definition.md](docs/product-definition.md) marks each rule **Decided**, **Proposed** or **Pending**. Implement Decided rules. Implement a Proposed rule only when the issue or spec says so, and say so in the PR. Never invent a product rule (fees, limits, refunds, deadlines).
 
 ## 2. Repository layout
