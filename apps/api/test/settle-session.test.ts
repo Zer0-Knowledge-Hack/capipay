@@ -84,7 +84,7 @@ describe.skipIf(!hasDatabase)("settle-session", () => {
   /** The query of docs/runbooks/manual-settlement.md, read from there so the two cannot drift apart. */
   async function listed(): Promise<string[]> {
     const runbook = await Bun.file(join(import.meta.dir, "../../../docs/runbooks/manual-settlement.md")).text();
-    const query = /```sql\n([\s\S]*?)```/.exec(runbook)![1]!;
+    const query = /```sql\r?\n([\s\S]*?)```/.exec(runbook)![1]!;
     return (await db.sql().unsafe(query)).map((row) => row.session_id as string);
   }
 
