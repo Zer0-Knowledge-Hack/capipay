@@ -95,7 +95,7 @@ Every transition produces a **timestamped event** and a **signed webhook**. The 
 | Underpaid | `partially_paid`, not forwarded. The buyer may top up with the same memo before expiry. The merchant can set an optional tolerance (e.g. accept a shortfall of ≤1%). On expiry, the funds go to a buyer refund claim | Proposed |
 | Overpaid | The session amount is forwarded. The excess is held and refundable to the buyer. An excess under 0.10 USDC goes to the merchant without a fee, as stated in the terms | Decided |
 | Duplicate payment | Treated as an overpayment, fully refundable | Proposed |
-| Late payment (after expiry) | A `late_payment` event. Up to **24 hours** after expiry, a payment that completes the session is settled like any other. After that the money is always returned to the buyer: it is held, never sent to the merchant, and the merchant does not choose | Decided |
+| Late payment (after expiry) | A `late_payment` event. Up to **24 hours** after expiry, a payment that completes the session is settled like any other. After that the money is always returned to the buyer: it is held, never sent to the merchant, and the merchant does not choose | Decided (2026-12-26) |
 | Unknown or missing memo | Recorded in the ledger as **unallocated funds**. Claimable by transaction hash | Proposed |
 | Dust (< 0.10 USDC) | Recorded as unallocated. No notification, no refund | Proposed |
 | Wrong asset | A fake "USDC" cannot arrive, because the account only trusts Circle's issuer. An XLM payment goes to unallocated funds and is claimable | Proposed |
@@ -110,6 +110,7 @@ Every transition produces a **timestamped event** and a **signed webhook**. The 
 | Item | Rule | Status |
 |---|---|---|
 | USDC direct payments | **1% per successful payment, no fixed fee** | Decided |
+| Fee rounding | The fee rounds **down** to the 7-decimal unit, so a merchant never pays more than 1% | Decided (2026-12-26) |
 | Volume tiers (monthly, automatic, published) | Up to 10,000 USDC: 1% · 10,000–50,000: 0.8% · over 50,000: 0.6% | Decided (thresholds unvalidated) |
 | Kalea (local fiat) payments | Percentage plus a fixed fee, calibrated on Kalea's real costs. May have its own minimum ticket | Decided (amounts pending) |
 | Minimum link amount | 0.10 USDC (anti-dust) | Decided |
