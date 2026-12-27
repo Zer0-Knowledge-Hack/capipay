@@ -76,11 +76,24 @@ bunx wrangler secret delete PAYOUT_SECRET      # terminal 2
 
 Wrangler asks you to confirm: answer yes. This deploys at once. Payments are still detected, and new payouts wait as `pending`.
 
-1. **Check that it stopped.** The log shows `PAYOUT_SECRET is not set: payouts are waiting` once. It took 26 seconds when we tried it, but Cloudflare can take up to 5 minutes. Until then, the old version may still be sending. If it keeps sending, run the first command of [step 2](#2-deploy-the-api) from an up-to-date `main`: the secret stays deleted and the change arrives at once. Do not use the one with `--secrets-file`, which would set the secret again. We have not tried this during a stop yet. If you missed the line, check that `bunx wrangler secret list` no longer shows `PAYOUT_SECRET`, and keep the log open for 5 minutes. A quiet database proves nothing: a running sender can wait up to an hour before it tries a payout again.
+1. **Check that it stopped.** The log shows `PAYOUT_SECRET is not set: payouts are waiting` once. It took 26 seconds when we tried it, but Cloudflare can take up to 5 minutes. Until then, the old version may still be sending. If it keeps sending, [activate the running version again](#if-it-keeps-sending). If you missed the line, check that `bunx wrangler secret list` no longer shows `PAYOUT_SECRET`, and keep the log open for 5 minutes. A quiet database proves nothing: a running sender can wait up to an hour before it tries a payout again.
 2. **Look at what was sent** with the first query of [testnet-payments.md](testnet-payments.md#5-check-the-payout). A payment already sent to Stellar cannot be stopped or taken back. A `submitted` payout may have arrived, although CapiPay has not recorded it: look for its transaction hash on Stellar.
 3. **Do not change payouts by hand in the database**, and do not pay a `submitted` one from another wallet: the merchant could be paid twice.
 
-To start again, once the cause is fixed and deployed:
+### If it keeps sending
+
+Deleting the secret made a new version without it. Activate that same version again, this time replacing the running code at once:
+
+```bash
+bunx wrangler deployments status               # copy the version ID that has 100%
+bunx wrangler versions deploy <version id>@100% --durable-objects-code-update-mode immediate
+```
+
+This builds nothing, so it cannot ship code or need migrations that are not on testnet yet. **Do not run `wrangler deploy` during a stop:** `main` may have both, and the command with `--secrets-file` would also set the secret again. We have not tried this during a stop, and Cloudflare does not document what happens when the version is already active: keep the log open until it shows that payouts are waiting.
+
+### Start again
+
+Once the cause is fixed and deployed:
 
 ```bash
 bunx wrangler secret put PAYOUT_SECRET
@@ -92,7 +105,7 @@ The sender starts within a minute or two and sends **every** pending payout. If 
 
 ## If a check fails
 
-- **The API answers with errors:** `bunx wrangler rollback` in `apps/api` returns to the version before. It does not undo migrations, so first check that the older version works with the new tables. If it does not, fix the problem and deploy again. Cloudflare also refuses to go back to a version from before a Durable Object was added, such as the payout sender. To stop only the payouts, see [above](#stop-payouts-in-an-emergency).
+- **The API answers with errors:** `bunx wrangler rollback --durable-objects-code-update-mode immediate` in `apps/api` returns to the version before. Without the option, the watcher and the payout sender can keep running the broken code for up to 5 minutes. The rollback does not undo migrations, so first check that the older version works with the new tables. If it does not, fix the problem and deploy again. Cloudflare also refuses to go back to a version from before a Durable Object was added, such as the payout sender. If payouts were stopped, run `bunx wrangler secret list` after the rollback: if it shows `PAYOUT_SECRET`, payouts are on again. To stop only the payouts, see [above](#stop-payouts-in-an-emergency).
 - **The time of the watcher is old:** run `bunx wrangler tail capipay-api` in `apps/api` and look for `watcher tick failed`. The watcher keeps its place and reads what it missed once the cause is fixed.
 - **The database refuses connections:** see [Limits](#limits).
 
