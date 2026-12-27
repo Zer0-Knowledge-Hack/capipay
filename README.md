@@ -17,7 +17,7 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 
 | Works on testnet today | Not yet |
 |---|---|
-| Payment links and checkout sessions, through the API | The hosted page where a buyer pays ([#41](https://github.com/Zer0-Knowledge-Hack/capipay/issues/41)) |
+| Payment links and checkout sessions, through the API | The hosted page where a buyer pays: it is built, but not published yet ([#81](https://github.com/Zer0-Knowledge-Hack/capipay/issues/81)) |
 | Payment detection, by memo or by a single `M…` address | Webhooks: the code registers endpoints and stores the events, but does not send them ([#43](https://github.com/Zer0-Knowledge-Hack/capipay/issues/43)) |
 | Automatic payouts to the merchant, recorded in a double-entry ledger | Refunds, a merchant dashboard and identity checks |
 | Partial, late and excess payments are recognized | Other networks, and mainnet |
@@ -184,7 +184,7 @@ Planned:
 
 | Layer | Choice |
 |---|---|
-| Hosted checkout | React + Vite on Cloudflare Workers, in progress ([#41](https://github.com/Zer0-Knowledge-Hack/capipay/issues/41)) |
+| Hosted checkout | React + Vite on Cloudflare Workers, built and not published yet ([#81](https://github.com/Zer0-Knowledge-Hack/capipay/issues/81)) |
 | Merchant app | React + Vite (PWA) |
 | Webhook delivery | Cloudflare Queues with retries, in progress ([#43](https://github.com/Zer0-Knowledge-Hack/capipay/issues/43)) |
 
