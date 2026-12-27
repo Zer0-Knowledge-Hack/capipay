@@ -1,7 +1,7 @@
 import type { Hono, MiddlewareHandler } from "hono";
 import type { Sql } from "postgres";
 import { createApp, requireApiKey, type AppEnv } from "./app";
-import type { Config } from "./env";
+import type { Bindings, Config } from "./env";
 import { createGoogleIdentity, googleKeys, type GoogleKeys } from "./google";
 import { createPaymentLinkRepository } from "./link-repository";
 import { mountLinkRoutes } from "./link-routes";
@@ -16,8 +16,22 @@ import { mountSessionRoutes } from "./session-routes";
 import { mountRoutes } from "./routes";
 import { createTeamRepository } from "./team-repository";
 import { mountTeamRoutes } from "./team-routes";
+import { createWebhookDeliveryRepository } from "./webhook-delivery-repository";
+import { createWebhookQueue } from "./webhook-queue";
 import { createWebhookRepository } from "./webhook-repository";
 import { mountWebhookRoutes } from "./webhook-routes";
+import { createWebhookSender } from "./webhook-sender";
+
+/** What the dispatcher needs to queue due webhooks. */
+export function dispatcherDeps(env: Bindings, sql: Sql) {
+  if (!env.WEBHOOK_QUEUE) throw new Error("The WEBHOOK_QUEUE binding is required to send webhooks");
+  return { deliveries: createWebhookDeliveryRepository(sql), queue: createWebhookQueue(env.WEBHOOK_QUEUE) };
+}
+
+/** What the queue consumer needs to send them. */
+export function consumerDeps(sql: Sql) {
+  return { deliveries: createWebhookDeliveryRepository(sql), sender: createWebhookSender() };
+}
 
 /** Wires the adapters into the app. The only place that knows every concrete dependency. */
 export function buildApp(config: Config, sql: Sql, keys: GoogleKeys = googleKeys): Hono<AppEnv> {
