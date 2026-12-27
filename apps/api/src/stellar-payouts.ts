@@ -18,7 +18,17 @@ const EXPIRY_MARGIN_MS = 10 * 60 * 1000;
 
 const accountBody = z.object({
   sequence: z.string(),
-  balances: z.array(z.object({ balance: z.string(), asset_code: z.string().optional(), asset_issuer: z.string().optional() })),
+  balances: z.array(
+    z.object({
+      balance: z.string(),
+      asset_code: z.string().optional(),
+      asset_issuer: z.string().optional(),
+      // Only trustlines carry these.
+      limit: z.string().optional(),
+      buying_liabilities: z.string().optional(),
+      is_authorized: z.boolean().optional(),
+    }),
+  ),
 });
 /** CapiPay's own account, with what its spendable XLM depends on. */
 const ownAccountBody = accountBody.extend({
@@ -53,10 +63,14 @@ function keypairOf(secret: string, account: string): Keypair {
   return keypair;
 }
 
-/** What an account holds of an asset. Null without a trustline. */
-function balanceOf(account: z.infer<typeof accountBody>, asset: Asset): bigint | null {
-  const line = account.balances.find((b) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer());
-  return line ? parseUsdc(line.balance) : null;
+/** The account's trustline to an asset, if it has one. */
+function trustlineOf(account: z.infer<typeof accountBody>, asset: Asset) {
+  return account.balances.find((b) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer());
+}
+
+/** How much more of an asset a trustline can receive: its limit, less what it holds and what its offers may buy. */
+function roomIn(line: z.infer<typeof accountBody>["balances"][number]): bigint {
+  return parseUsdc(line.limit ?? "0") - parseUsdc(line.balance) - parseUsdc(line.buying_liabilities ?? "0");
 }
 
 /** The XLM an account can spend on fees, in stroops: the network refuses a fee that would touch the reserve or its offers. */
@@ -122,12 +136,15 @@ export function createStellarPayouts(options: StellarPayoutOptions): PayoutChann
         if (isAboutAddress) throw new Error("The payout destination does not exist on the network");
         throw error;
       });
-      if (balanceOf(receiver, asset) === null) throw new Error(`The payout destination has no trustline to ${asset.getCode()}`);
+      const trustline = trustlineOf(receiver, asset);
+      if (!trustline) throw new Error(`The payout destination has no trustline to ${asset.getCode()}`);
+      if (trustline.is_authorized !== true) throw new Error(`The payout destination is not authorized to hold ${asset.getCode()}`);
+      if (roomIn(trustline) < amount) throw new Error(`The payout destination's ${asset.getCode()} trustline limit is too low for this payout`);
       const own = await horizon.get(`/accounts/${account}`, ownAccountBody);
       if (previous !== null && isBehind(own, account, previous, now())) {
         throw new PaymentSourceError("Horizon is behind the last payout: signing waits until it catches up", null);
       }
-      if ((balanceOf(own, asset) ?? 0n) < amount) throw new Error(`CapiPay does not hold enough ${asset.getCode()} to send this payout`);
+      if (parseUsdc(trustlineOf(own, asset)?.balance ?? "0") < amount) throw new Error(`CapiPay does not hold enough ${asset.getCode()} to send this payout`);
       // Without the fee the network refuses the transaction, and one that is signed holds the queue until it expires.
       // No payout can be sent until the account gets XLM, so the whole queue waits, not just this payout.
       if (spendableXlm(own) < BigInt(MAX_FEE_STROOPS)) {

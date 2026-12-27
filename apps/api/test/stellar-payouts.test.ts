@@ -42,7 +42,7 @@ describe("prepare", () => {
   const [, issuer] = ACCEPTED_TOKENS[0]!.asset.split(":");
   const holding = (balance: string, asset_issuer = issuer, xlm = "5.0000000", selling_liabilities = "0.0000000") => [
     { asset_type: "native", balance: xlm, selling_liabilities },
-    { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer, balance },
+    { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer, balance, limit: "922337203685.4775807", buying_liabilities: "0.0000000", is_authorized: true },
   ];
   const own = `/accounts/${source.publicKey()}`;
   const merchant = `/accounts/${ADDRESS}`;
@@ -94,6 +94,28 @@ describe("prepare", () => {
     const error = await setup({ ...account, ...routes }).channel.prepare(order, null).catch((e: unknown) => e);
     expect(String(error)).toMatch(message);
     expect(error).not.toBeInstanceOf(PaymentSourceError);
+  });
+
+  /** A merchant whose USDC trustline differs from an empty, unlimited one. */
+  const merchantWith = (line: { balance?: string; limit?: string; buying_liabilities?: string; is_authorized?: boolean }) => {
+    const [xlm, usdc] = holding("0.0000000");
+    return { [merchant]: { sequence: "1", balances: [xlm, { ...usdc, ...line }] } };
+  };
+
+  test.each([
+    ["the payout is one unit over the trustline limit", { limit: "17.8199999" }, /limit is too low/],
+    ["the balance leaves too little room", { balance: "80.0000001", limit: "97.8200000" }, /limit is too low/],
+    ["buying liabilities leave too little room", { balance: "80.0000000", limit: "100.0000000", buying_liabilities: "2.1800001" }, /limit is too low/],
+    ["the trustline is not authorized", { is_authorized: false }, /not authorized/],
+  ])("does not sign when %s: only this payout waits", async (_case, line, message) => {
+    const error = await setup({ ...account, ...merchantWith(line) }).channel.prepare(order, null).catch((e: unknown) => e);
+    expect(String(error)).toMatch(message);
+    expect(error).not.toBeInstanceOf(PaymentSourceError);
+  });
+
+  test("signs a payout that fits the trustline exactly, counting balance and buying liabilities", async () => {
+    const { channel } = setup({ ...account, ...merchantWith({ balance: "80.0000000", limit: "100.0000000", buying_liabilities: "2.1800000" }) });
+    expect((await channel.prepare(order, null)).transactionHash).toHaveLength(64);
   });
 
   test.each([

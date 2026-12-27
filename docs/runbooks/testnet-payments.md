@@ -50,5 +50,7 @@ A wallet shows a warning that it cannot scan the transaction (Varial, formerly F
 | Late payment | Pay an expired session's memo | `late_payment`, then `paid` if the total covers it |
 | Unknown memo | `--memo 1` | Payment stored as unallocated, `unknown_reference` |
 | Dust | `--amount 0.05` without a memo | Unallocated, `dust` |
+| Payout over the merchant's trustline limit | Set the payout wallet's USDC trustline limit below the net amount (a wallet or Stellar Lab, `change_trust`), pay, then raise the limit | No transaction is signed and `last_error` says the limit is too low; the payout is sent after the limit is raised |
+| Payout to an unauthorized trustline | Not reproducible with Circle's testnet USDC, which only its issuer can revoke; covered by `test/stellar-payouts.test.ts` | No transaction is signed and `last_error` says the destination is not authorized |
 
 After each case, save the transaction hash and `GET /v1/checkout_sessions/:id/events` (the timeline) as evidence in the T4 PR. Unallocated payments: `select network, operation_id, unallocated_reason from payments where session_id is null`.
