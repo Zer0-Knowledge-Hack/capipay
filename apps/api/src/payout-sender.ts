@@ -17,14 +17,10 @@ export interface SenderOverrides {
   now?: () => number;
 }
 
-/** One step against the real adapters. The only place that reads the payout key. */
+/** One step against the real adapters. The only place that uses the payout key. */
 async function liveStep(env: Bindings): Promise<PayoutStep> {
   const secret = env.PAYOUT_SECRET;
-  if (!secret) {
-    // The cron only starts this loop with a key, so the key was removed: payouts wait until it is back.
-    console.error("PAYOUT_SECRET is not set: payouts are waiting");
-    return "idle";
-  }
+  if (!secret) throw new Error("PAYOUT_SECRET is required to send payouts");
   const config = parseEnv(env);
   const channel = createStellarPayouts({ horizonUrl: config.horizonUrl, account: config.receivingAccount, secret });
   const sql = postgres(config.databaseUrl, { max: 1, fetch_types: false, onnotice: () => {} });
@@ -42,7 +38,7 @@ export class PayoutSender {
 
   constructor(
     private readonly state: AlarmStorage,
-    env: Bindings,
+    private readonly env: Bindings,
     overrides: SenderOverrides = {},
   ) {
     this.step = overrides.step ?? (() => liveStep(env));
@@ -57,6 +53,11 @@ export class PayoutSender {
   }
 
   async alarm(): Promise<void> {
+    if (!this.env.PAYOUT_SECRET) {
+      // The key was removed. Without a new alarm the loop ends here, and the cron starts it again once the key is back.
+      console.error("PAYOUT_SECRET is not set: payouts are waiting");
+      return;
+    }
     const { storage } = this.state;
     let delayMs = MAX_BACKOFF_MS;
     try {

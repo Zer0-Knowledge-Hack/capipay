@@ -7,7 +7,7 @@ import type { Bindings } from "../src/env";
 import worker from "../src/index";
 import { hasDatabase, useTestDatabase } from "./db";
 
-function setup(step: () => Promise<PayoutStep>, env = { PAYOUT_SECRET: "set" }) {
+function setup(step: () => Promise<PayoutStep>, env: Bindings = { PAYOUT_SECRET: "set" }) {
   const data = new Map<string, unknown>();
   let alarm: number | null = null;
   const storage = {
@@ -78,19 +78,31 @@ test("ensure starts a stopped loop and leaves a scheduled one alone", async () =
   expect((await s.sender.fetch(new Request("https://sender/other"))).status).toBe(404);
 });
 
-test("without the key the loop idles instead of failing", async () => {
-  let alarm = 0;
-  const storage = { get: async () => undefined, put: async () => {}, getAlarm: async () => null, setAlarm: async (at: number) => void (alarm = at) };
+test("without the key the loop says so once and stops, and ensure starts it again when the key is back", async () => {
+  const env: { PAYOUT_SECRET?: string } = {};
+  let steps = 0;
+  const s = setup(async () => {
+    steps++;
+    return "idle";
+  }, env);
   const lines: string[] = [];
   const original = console.error;
   console.error = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
   try {
-    await new PayoutSender({ storage }, {}, { now: () => 1000 }).alarm();
+    await s.sender.alarm();
   } finally {
     console.error = original;
   }
-  expect(alarm).toBe(16_000);
-  expect(lines.join()).toContain("PAYOUT_SECRET is not set");
+  expect(s.alarm()).toBeNull();
+  expect(steps).toBe(0);
+  expect(lines).toEqual(["PAYOUT_SECRET is not set: payouts are waiting"]);
+
+  env.PAYOUT_SECRET = "set";
+  await s.sender.fetch(new Request("https://sender/ensure"));
+  expect(s.alarm()).toBe(1000);
+  await s.sender.alarm();
+  expect(steps).toBe(1);
+  expect(s.alarm()).toBe(16_000);
 });
 
 test("the cron starts the sender only when the payout key is set", async () => {
