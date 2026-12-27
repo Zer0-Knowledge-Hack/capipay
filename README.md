@@ -24,14 +24,25 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 
 ## Try it
 
-The testnet API is public at `https://capipay-testnet.pages.dev`. Open a checkout session of our demo link, which costs 0.50 test USDC:
+The testnet API is public at `https://capipay-testnet.pages.dev`. You pay with a Stellar wallet set to **testnet**. Prepare it first, in this order, because a checkout session expires:
+
+1. Fund the account with test XLM. Friendbot creates it:
+
+   ```bash
+   curl "https://friendbot.stellar.org?addr=G..."   # your wallet's public address
+   ```
+
+2. Add a trustline to testnet USDC in the wallet. The asset code is `USDC` and the issuer is `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`.
+3. Get test USDC from [Circle's faucet](https://faucet.circle.com), with the Stellar testnet network selected.
+
+Then open a checkout session of our demo link, which costs 0.50 test USDC:
 
 ```bash
 curl -X POST https://capipay-testnet.pages.dev/v1/public/payment_links/plink_wastndwklmg3dohbnddees7hwa/sessions
 ```
 
 1. Take `instructions.muxed_destination` from the answer. It is one `M…` address that already contains the reference of your payment, so it needs no memo.
-2. Before `expires_at`, send exactly 0.50 **USDC** to it from a wallet set to **testnet**. The wallet needs a trustline to testnet USDC, which [Circle's faucet](https://faucet.circle.com) gives for free. Check the asset: some wallets preselect XLM.
+2. Before `expires_at`, send exactly 0.50 **USDC** to it from your wallet. Check the asset: some wallets preselect XLM.
 3. Ask for the session again, with its `id`. It is `paid` in about 10 seconds:
 
    ```bash
@@ -66,7 +77,7 @@ Real testnet transactions of the deployed API. Each buyer paid 0.50 USDC, and th
 | Path | What it is |
 |---|---|
 | [`packages/domain`](packages/domain) | Backend domain: money, memos, the session state machine and payment reconciliation. Pure TypeScript, no framework or SDK imports |
-| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, payout address, stores, Payment Links and Checkout Sessions so far |
+| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, stores, Payment Links and Checkout Sessions, payment detection on Stellar, a double-entry ledger, automatic payouts and webhook endpoints (events are stored, not sent yet) |
 | [`apps/checkout`](apps/checkout) | Hosted checkout: the page a payment link opens, with the QR code and the live status |
 | [`apps/landing`](apps/landing) | Marketing landing (static MVP, not functional) in English, Spanish and Brazilian Portuguese |
 | [`docs/product-definition.md`](docs/product-definition.md) | Product definition: flows, exception rules, pricing, architecture, sprint plan |
@@ -102,9 +113,11 @@ TEST_DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay bun run tes
 
 ## Run the API locally
 
-Requires [Bun](https://bun.sh) and Docker. From the repository root, in Bash (Git Bash on Windows):
+Requires [Bun](https://bun.sh) 1.4.2, [Node.js](https://nodejs.org) 22.19 or later (Wrangler runs on it) and Docker. From an empty folder, in Bash (Git Bash on Windows):
 
 ```bash
+git clone https://github.com/Zer0-Knowledge-Hack/capipay.git
+cd capipay
 bun install
 docker compose -f apps/api/compose.yaml up -d --wait
 cd apps/api
@@ -156,15 +169,24 @@ bun run preview   # the built Worker with its security headers, instead of the d
 
 Every env var is documented in [`apps/api/.dev.vars.example`](apps/api/.dev.vars.example); the rate limiting bindings are in [`apps/api/wrangler.jsonc`](apps/api/wrangler.jsonc).
 
-## Planned stack
+## Stack
+
+In use today:
 
 | Layer | Choice |
 |---|---|
-| Frontend | React + Vite (PWA), served on Cloudflare |
-| Backend | TypeScript on Cloudflare Workers, modular monolith (hexagonal) |
+| Landing | React + Vite, on Cloudflare Pages |
+| Backend | TypeScript and Hono on Cloudflare Workers, modular monolith (hexagonal) |
 | Database | PostgreSQL on Neon via Hyperdrive |
-| Payment watcher | A Durable Object polling Stellar RPC / Horizon |
-| Webhooks | Cloudflare Queues with retries |
+| Payment watcher and payout sender | One Durable Object each, using Horizon |
+
+Planned:
+
+| Layer | Choice |
+|---|---|
+| Hosted checkout | React + Vite on Cloudflare Workers, in progress ([#41](https://github.com/Zer0-Knowledge-Hack/capipay/issues/41)) |
+| Merchant app | React + Vite (PWA) |
+| Webhook delivery | Cloudflare Queues with retries, in progress ([#43](https://github.com/Zer0-Knowledge-Hack/capipay/issues/43)) |
 
 See [section 10 of the product definition](docs/product-definition.md#10-architecture-and-infrastructure) for the reasoning and cost model.
 
