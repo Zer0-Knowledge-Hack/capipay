@@ -288,13 +288,27 @@ describe.skipIf(!hasDatabase)("webhook delivery", () => {
     await waiting();
     const [id] = await dispatch();
     await deliver(id!);
-    expect(await resendDelivery(db.sql(), id!)).toBe(true);
+    expect(await resendDelivery(db.sql(), id!)).toBe("due");
     expect((await rows())[0]).toMatchObject({ status: "pending", attempts: 0 });
     expect(await dispatch()).toEqual([id!]);
     expect(await deliver(id!)).toBe("delivered");
     expect(received.map((r) => r.headers.get("webhook-id"))).toEqual([id!, id!]);
     expect(await attempts()).toHaveLength(2);
-    expect(await resendDelivery(db.sql(), "msg_none")).toBe(false);
+    expect(await resendDelivery(db.sql(), "msg_none")).toBe("not_found");
+  });
+
+  test("a delivery is not sent again while an attempt is in flight, so that attempt is recorded", async () => {
+    await waiting();
+    const [id] = await dispatch();
+    let resent: string | undefined;
+    answer = async () => {
+      resent = await resendDelivery(db.sql(), id!);
+      return new Response(null);
+    };
+    expect(await deliver(id!)).toBe("delivered");
+    expect(resent).toBe("in_flight");
+    expect((await rows())[0]).toMatchObject({ status: "delivered", attempts: 1 });
+    expect(await attempts()).toHaveLength(1);
   });
 
   test("an endpoint deleted while its webhook is in flight records nothing", async () => {
