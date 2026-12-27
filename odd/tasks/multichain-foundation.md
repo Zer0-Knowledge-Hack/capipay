@@ -10,9 +10,9 @@ Founder decisions of 2026-12-24 (translated; see [product definition, sections 3
 
 Status, as in the [product definition](../../docs/product-definition.md):
 
-- **Decided:** CapiPay is multichain, EVM and non-EVM; Stellar is completed first; USDC and USDT come before native coins.
-- **Proposed:** the network-neutral core that S1 to S5 and S7 describe, and S6, because the settlement network (the merchant is paid on the network the buyer used) is not confirmed.
-- **Pending:** the minimum amount or fee rule of each network other than Stellar.
+- **Decided:** CapiPay is multichain, EVM and non-EVM; Stellar is completed first; USDC and USDT come before native coins; the network-neutral core that S1 to S5 and S7 describe.
+- **Proposed:** S6, because the settlement network (the merchant is paid on the network the buyer used) is not confirmed.
+- **Pending:** for each network other than Stellar, the minimum amount or fee rule, and when a payment counts as final.
 
 - **S1. Network and asset identity.** A network is a [CAIP-2](https://chainagnostic.org/CAIPs/caip-2) ID (`stellar:testnet`, `eip155:8453`), the same convention KALEA uses. An accepted token is `{ network, symbol, decimals, asset }`, where `asset` is the on-chain identity: a symbol alone never identifies a token.
 - **S2. One internal amount.** Amounts stay `bigint` with 7 decimals. Incoming token units with more decimals round down; a requested amount in a token with fewer decimals rounds up, so paying it exactly always covers the session.
