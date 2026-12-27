@@ -72,7 +72,7 @@ bunx wrangler tail capipay-api                 # terminal 1
 bunx wrangler secret delete PAYOUT_SECRET      # terminal 2
 ```
 
-This deploys at once. Payments are still detected, and new payouts wait as `pending`.
+Wrangler asks you to confirm: answer yes. This deploys at once. Payments are still detected, and new payouts wait as `pending`.
 
 1. **Check that it stopped.** The log shows `PAYOUT_SECRET is not set: payouts are waiting` once, usually within a minute. Until then, the old version may still be sending. If you missed the line, check that `bunx wrangler secret list` no longer shows `PAYOUT_SECRET`, and keep the log open for a few minutes. A quiet database proves nothing: a running sender can wait up to an hour before it tries a payout again.
 2. **Look at what was sent** with the first query of [testnet-payments.md](testnet-payments.md#5-check-the-payout). A payment already sent to Stellar cannot be stopped or taken back. A `submitted` payout may have arrived, although CapiPay has not recorded it: look for its transaction hash on Stellar.

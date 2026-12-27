@@ -99,6 +99,23 @@ After it: domain 165 pass, API 242 pass, 0 fail; typecheck passes. Still open: a
 
 **No XLM for the fee, 2026-12-25.** It affects every payout, but each one was given its own growing delay, up to one hour, that went on after the account got XLM. Now the whole queue waits, at most one minute between checks, and no payout uses an attempt. The cause is in the log, not in `last_error`. Tests first (3 red).
 
-**Sender without its key, 2026-12-26.** A sender that was running when `PAYOUT_SECRET` was removed logged the same error every 15 s. Now it logs it once and stops, and the cron starts it again when the key is back. Test first (1 red). `docs/runbooks/testnet-deployment.md` says how to stop and start payouts; the steps are tried for the first time when the sender is deployed.
+**Sender without its key, 2026-12-26.** A sender that was running when `PAYOUT_SECRET` was removed logged the same error every 15 s. Now it logs it once and stops, and the cron starts it again when the key is back. Test first (1 red). `docs/runbooks/testnet-deployment.md` says how to stop and start payouts; the steps were tried on the deployed Worker the same day (below).
 
 **Proposed rules, 2026-12-26.** The founder decided both in #40: the fee rounds down, as in the code, and a late payment settles a session only up to 24 hours after it expires (#66).
+
+### Deployed testnet run, 2026-12-26
+
+The sender of #77, deployed from `main` (`67bbd79`), with Neon and the receiving account `GDB2WKAOAP4CZPWTOCBRIRKWBMGFQJ4NC42UGNGHTPHUIJ67TBBNKZNH` (#80). Every session was paid its exact amount, 0.50 USDC, and the merchant received 0.495. Every payout used one attempt.
+
+| Case | Payout transaction |
+|---|---|
+| Waiting since before the sender was deployed | `e6b430b5c77f3d04527f58e7505daab0e5634ac9a5b072b6abe489ce98aab380` |
+| Same | `47a871258cfad98fc9e7fdf8c905461d62b3cfc1d45632473189a1b25a03bbe5` |
+| Same | `6a1bd342b062e8092ba177b33acdc7687321ae34126612402dc98c35d8abf74a` |
+| Same | `2f1f94369e2206be5825307d55d715d7aeeb5f8591db97e991e4aaa4d98abef8` |
+| Same, paid to the `M…` address without a memo (`bbc1eb27d11a76e680353f4b88bff0e03fe0e28c242c68e10ea32a9949ab17ed`) | `2954294340347c87f22b3bc06bad9746004ed00f401e77e1331a7b168d52c035` |
+| Paid while the sender was stopped (`b3ca204fa617832bdb75cfabed892af4f24f1296af8a994fc23e57660a4fc36f`) | `c74e143f3fb7fc29f5cc67f70401dfcb4987c83828853b4a54fe954416522f7e` |
+
+**Stop and start.** After `PAYOUT_SECRET` was deleted, the log showed the message once, 26 s later. A session paid after that was `paid` in 11 s, and its payout stayed `pending` without an attempt for the 90 s we watched. With the secret back, it was confirmed in 28 s.
+
+**Balance.** Horizon shows exactly these six outgoing payments. The account holds 1.23 USDC and the ledger 0.73. The other 0.50 arrived before the watcher ran for the first time, so it was never recorded (`d73b409795…`).
