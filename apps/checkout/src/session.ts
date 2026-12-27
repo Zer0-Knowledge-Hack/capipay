@@ -6,6 +6,7 @@ export interface Instructions {
   destination: string;
   amount: string;
   asset_code: string;
+  asset_issuer: string;
   memo: string;
   sep7_uri: string;
 }

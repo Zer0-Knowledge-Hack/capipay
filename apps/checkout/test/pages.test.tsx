@@ -10,13 +10,23 @@ import { INSTRUCTIONS, NOW, session } from "./fixtures";
 const render = (s: PublicSession, { now = NOW, offline = false, lang = "en" as (typeof LANGS)[number], restart = undefined as string | undefined } = {}) =>
   renderToStaticMarkup(<SessionPage t={DICTS[lang]} session={s} now={now} offline={offline} restartHref={restart} />);
 
-const PAY_DETAILS = [INSTRUCTIONS.destination, INSTRUCTIONS.memo, "web+stellar", "<svg class=\"qr\""];
+const PAY_DETAILS = [INSTRUCTIONS.destination, INSTRUCTIONS.asset_issuer, INSTRUCTIONS.memo, "web+stellar", "<svg class=\"qr\""];
 
 describe("a session that can be paid", () => {
   for (const lang of LANGS) {
     test(`shows amount, address, memo, network, QR code and time left (${lang})`, () => {
       const html = render(session(), { lang });
       for (const detail of ["4.50 USDC", ...PAY_DETAILS, "Stellar", "testnet", "10:00", DICTS[lang].memoRequired]) expect(html).toContain(detail);
+    });
+  }
+
+  // Any account can issue an asset called USDC: a buyer paying by hand needs the issuer to pick the right one.
+  for (const lang of LANGS) {
+    test(`the asset issuer has a label and a copy button (${lang})`, () => {
+      const t = DICTS[lang];
+      const html = render(session(), { lang });
+      expect(html).toContain(`<dt>${t.assetIssuer}</dt>`);
+      expect(html).toContain(`aria-label="${t.copyLabel(t.assetIssuer)}"`);
     });
   }
 

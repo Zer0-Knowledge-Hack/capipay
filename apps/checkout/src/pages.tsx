@@ -49,7 +49,7 @@ function CopyRow({ t, label, value, copyValue = value, note }: { t: Dict; label:
 }
 
 function PayDetails({ t, instructions }: { t: Dict; instructions: Instructions }) {
-  const { amount, asset_code: asset, destination, memo, network, sep7_uri: uri } = instructions;
+  const { amount, asset_code: asset, asset_issuer: issuer, destination, memo, network, sep7_uri: uri } = instructions;
   return (
     <>
       <section className="card scan">
@@ -62,6 +62,7 @@ function PayDetails({ t, instructions }: { t: Dict; instructions: Instructions }
         <p className="warning">{t.networkOnly(asset)}</p>
         <dl>
           <CopyRow t={t} label={t.amountToSend} value={`${amount} ${asset}`} copyValue={amount} />
+          <CopyRow t={t} label={t.assetIssuer} value={issuer} />
           <CopyRow t={t} label={t.address} value={destination} />
           <CopyRow t={t} label={t.memo} value={memo} note={t.memoRequired} />
           <div className="row">

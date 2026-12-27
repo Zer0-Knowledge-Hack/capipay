@@ -10,6 +10,7 @@ export const ptBR: Dict = {
   qrLabel: "QR code com os dados do pagamento",
   openWallet: "Abrir na minha wallet",
   manual: "Ou envie você mesmo",
+  assetIssuer: "Emissor do ativo",
   address: "Endereço",
   memo: "Memo",
   memoRequired: "O memo é obrigatório. Sem ele, não conseguimos identificar seu pagamento.",

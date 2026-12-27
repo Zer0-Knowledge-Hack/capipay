@@ -10,6 +10,7 @@ export const es: Dict = {
   qrLabel: "Código QR con los datos del pago",
   openWallet: "Abrir en mi wallet",
   manual: "O envíalo tú mismo",
+  assetIssuer: "Emisor del activo",
   address: "Dirección",
   memo: "Memo",
   memoRequired: "El memo es obligatorio. Sin él, no podemos identificar tu pago.",
