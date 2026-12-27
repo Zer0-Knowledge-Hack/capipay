@@ -8,6 +8,7 @@
     "dev": "wrangler dev",
     "migrate": "bun run scripts/migrate.ts",
     "settle-session": "bun run scripts/settle-session.ts",
+    "resend-webhook": "bun run scripts/resend-webhook.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "testnet": "bun run scripts/testnet.ts"

@@ -32,6 +32,14 @@ Migration `0008` has its own order when the database already takes payments: see
 
 ## 2. Deploy the API
 
+Webhooks need their queue, created once before the first deployment that uses it. Deliveries recorded before are pending and are sent after that deployment. See [webhooks](webhooks.md).
+
+```bash
+bunx wrangler queues create capipay-webhooks
+```
+
+Then:
+
 ```bash
 bunx wrangler deploy --durable-objects-code-update-mode immediate
 ```
@@ -139,7 +147,7 @@ The sender starts within a minute or two and sends **every** pending payout. If 
 
 ## If a check fails
 
-- **The API answers with errors:** `bunx wrangler rollback --durable-objects-code-update-mode immediate` in `apps/api` returns to the version before. Without the option, the watcher and the payout sender can keep running the broken code for up to 5 minutes. The rollback does not undo migrations, so first check that the older version works with the new tables. If it does not, fix the problem and deploy again. Cloudflare also refuses to go back to a version from before a Durable Object was added, such as the payout sender. If payouts were stopped, run `bunx wrangler secret list` after the rollback: if it shows `PAYOUT_SECRET`, payouts are on again. To stop only the payouts, see [above](#stop-payouts-in-an-emergency).
+- **The API answers with errors:** `bunx wrangler rollback --durable-objects-code-update-mode immediate` in `apps/api` returns to the version before. Without the option, the watcher and the payout sender can keep running the broken code for up to 5 minutes. The rollback does not undo migrations, so first check that the older version works with the new tables. If it does not, fix the problem and deploy again. Cloudflare also refuses to go back to a version from before a Durable Object was added, such as the payout sender or the webhook dispatcher. If payouts were stopped, run `bunx wrangler secret list` after the rollback: if it shows `PAYOUT_SECRET`, payouts are on again. To stop only the payouts, see [above](#stop-payouts-in-an-emergency).
 - **The time of the watcher is old:** run `bunx wrangler tail capipay-api` in `apps/api` and look for `watcher tick failed`. The watcher keeps its place and reads what it missed once the cause is fixed.
 - **The database refuses connections:** see [Limits](#limits).
 
@@ -157,7 +165,7 @@ The sender starts within a minute or two and sends **every** pending payout. If 
 
    With caching on, a buyer who already paid could keep seeing an unpaid session for a minute.
 4. Create the receiving account ([testnet-payments.md](testnet-payments.md#1-create-the-receiving-account)) and put its public key in `wrangler.jsonc`.
-5. Do step 2, then create the Pages project once: `bunx wrangler pages project create capipay-testnet --production-branch main --force`. Without `--force`, Wrangler tries to create a Worker instead. Then do steps 3 and 4.
+5. Do step 2 (it creates the webhook queue), then create the Pages project once: `bunx wrangler pages project create capipay-testnet --production-branch main --force`. Without `--force`, Wrangler tries to create a Worker instead. Then do steps 3 and 4.
 6. Create the Pages project of the checkout once: `bunx wrangler pages project create capipay-checkout --production-branch main --force`. Then [deploy the checkout](#deploy-the-checkout), with its public address.
 
 ## Limits
