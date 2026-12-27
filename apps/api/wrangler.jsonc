@@ -44,12 +44,12 @@
     { "tag": "v3", "new_sqlite_classes": ["WebhookDispatcher"] }
   ],
   "triggers": { "crons": ["* * * * *"] },
-  // Webhooks. The queue must exist before the first deploy. A batch of 5 keeps one invocation within the six
-  // connections a Worker may have open at once (5 endpoints and the database). Retries are scheduled in the
+  // Webhooks. The queue must exist before the first deploy. One message per batch, so a slow endpoint never holds
+  // the deliveries queued behind it: the queue adds consumers instead. Retries are scheduled in the
   // database, so the consumer acknowledges every message.
   "queues": {
     "producers": [{ "binding": "WEBHOOK_QUEUE", "queue": "capipay-webhooks" }],
-    "consumers": [{ "queue": "capipay-webhooks", "max_batch_size": 5, "max_batch_timeout": 1 }]
+    "consumers": [{ "queue": "capipay-webhooks", "max_batch_size": 1, "max_batch_timeout": 1 }]
   },
   // The Neon testnet database. Query caching must stay off: a cached read would show an old payment status.
   // `wrangler dev` uses localConnectionString instead: the Postgres of compose.yaml.
