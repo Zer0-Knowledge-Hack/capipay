@@ -9,6 +9,7 @@ export const INSTRUCTIONS = {
   destination: "GBJ4Q4WYM7PBHQACDF3AR7WFP75PNW63UGICMAUVWZULV6ACG6ZOHOYN",
   amount: "4.50",
   asset_code: "USDC",
+  asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
   memo: "7234567890123456789",
   sep7_uri: "web+stellar:pay?destination=GBJ4&amount=4.50&memo=7234567890123456789&memo_type=MEMO_ID",
 };

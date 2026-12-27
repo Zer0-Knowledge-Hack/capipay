@@ -8,6 +8,7 @@ export const en = {
   qrLabel: "QR code with the payment details",
   openWallet: "Open in my wallet",
   manual: "Or send it yourself",
+  assetIssuer: "Asset issuer",
   address: "Address",
   memo: "Memo",
   memoRequired: "The memo is required. Without it, we cannot match your payment.",
