@@ -39,8 +39,11 @@ footer { padding: 16px; text-align: center; font-size: 15px; color: var(--ink-mu
 .scan { display: grid; gap: 16px; justify-items: center; }
 .qr { width: min(100%, 280px); padding: 8px; color: var(--ink); background: var(--surface-raised); }
 .warning { margin: 12px 0 4px; padding: 12px; border-radius: 12px; background: var(--warning); color: var(--capi-tinta); font-size: 15px; font-weight: 700; }
+.send { margin-top: 12px; font: 700 26px/1.2 var(--font-titles); overflow-wrap: anywhere; }
 .row { padding: 12px 0; }
 .row + .row { border-top: 1px solid var(--border); }
+details { border-top: 1px solid var(--border); }
+summary { padding: 12px 0; font-weight: 700; cursor: pointer; }
 dt { font-size: 15px; font-weight: 700; color: var(--ink-muted); }
 dd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
 dd .note { grid-column: 1 / -1; color: var(--ink); font-weight: 700; }

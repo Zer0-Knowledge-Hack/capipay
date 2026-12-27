@@ -35,6 +35,7 @@ describe("api", () => {
       { ...session(), expires_at: "soon" },
       { ...session(), instructions: { ...INSTRUCTIONS, memo: undefined } },
       { ...session(), instructions: { ...INSTRUCTIONS, asset_issuer: undefined } },
+      { ...session(), instructions: { ...INSTRUCTIONS, muxed_destination: undefined } },
       { ...session(), instructions: { ...INSTRUCTIONS, sep7_uri: "https://example.com" } },
     ];
     for (const body of bad) await expect(answering(200, body).api.getSession(SESSION_ID)).rejects.toMatchObject({ reason: "unavailable" });

@@ -9,6 +9,11 @@ export const en = {
   openWallet: "Open in my wallet",
   manual: "Or send it yourself",
   assetIssuer: "Asset issuer",
+  sendExactly: (amount: string) => `Send ${amount}`,
+  chooseAsset: (asset: string) => `Your wallet may have another asset selected, such as XLM. Choose ${asset}.`,
+  addressWithMemo: "Address (includes the memo)",
+  withMemo: "Use an address and a memo",
+  withMemoWhen: "Only if you pay from an exchange, or if your wallet does not accept the address above.",
   address: "Address",
   memo: "Memo",
   memoRequired: "The memo is required. Without it, we cannot match your payment.",
@@ -27,7 +32,7 @@ export const en = {
     partial: {
       label: "Partly paid",
       title: "Partly paid",
-      text: (paid: string, amount: string) => `We received ${paid} of ${amount}. Send the rest with the same memo.`,
+      text: (paid: string, amount: string) => `We received ${paid} of ${amount}. Send the rest with the details below.`,
     },
     checking: {
       label: "Time is up",

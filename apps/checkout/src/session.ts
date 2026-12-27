@@ -3,7 +3,10 @@ import { isOpen, type SessionStatus } from "@capipay/domain";
 /** How to pay what is still due, as the public API sends it. */
 export interface Instructions {
   network: string;
+  /** Needs the memo with it. */
   destination: string;
+  /** The same account with the memo inside, for a payment by hand. */
+  muxed_destination: string;
   amount: string;
   asset_code: string;
   asset_issuer: string;
