@@ -17,14 +17,15 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 
 | Works on testnet today | Not yet |
 |---|---|
-| Payment links and checkout sessions, through the API | The hosted page where a buyer pays: it is built, but not published yet ([#81](https://github.com/Zer0-Knowledge-Hack/capipay/issues/81)) |
-| Payment detection, by memo or by a single `M…` address | Webhooks: the code registers endpoints and stores the events, but does not send them ([#43](https://github.com/Zer0-Knowledge-Hack/capipay/issues/43)) |
-| Automatic payouts to the merchant, recorded in a double-entry ledger | Refunds, a merchant dashboard and identity checks |
-| Partial, late and excess payments are recognized | Other networks, and mainnet |
+| The [hosted page](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa) where a buyer pays, in English, Spanish and Brazilian Portuguese | Webhooks: the code registers endpoints and stores the events, but does not send them ([#43](https://github.com/Zer0-Knowledge-Hack/capipay/issues/43)) |
+| Payment links and checkout sessions, through the API | Refunds, a merchant dashboard and identity checks |
+| Payment detection, by memo or by a single `M…` address | Other networks, and mainnet |
+| Automatic payouts to the merchant, recorded in a double-entry ledger | |
+| Partial, late and excess payments are recognized | |
 
 ## Try it
 
-The testnet API is public at `https://capipay-testnet.pages.dev`. You pay with a Stellar wallet set to **testnet**. Prepare it first, in this order, because a checkout session expires:
+**Demo link: [capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa)**. It costs 0.50 test USDC, and you pay it with a Stellar wallet set to **testnet**. Prepare it first, in this order, because a checkout session expires:
 
 1. Fund the account with test XLM. Friendbot creates it:
 
@@ -35,20 +36,20 @@ The testnet API is public at `https://capipay-testnet.pages.dev`. You pay with a
 2. Add a trustline to testnet USDC in the wallet. The asset code is `USDC` and the issuer is `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`.
 3. Get test USDC from [Circle's faucet](https://faucet.circle.com), with the Stellar testnet network selected.
 
-Then open a checkout session of our demo link, which costs 0.50 test USDC:
+Then pay:
+
+1. Open the [demo link](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa). Each visit opens a new checkout session, which expires in one hour.
+2. Copy the address that starts with `M`. It already contains the reference of your payment, so it needs no memo.
+3. Send exactly 0.50 **USDC** to it from your wallet. Check the asset: some wallets preselect XLM.
+4. Keep the page open. It changes to paid by itself in about 15 seconds.
+
+To do the same through the public API, open a session. Its `instructions.muxed_destination` is the address to pay:
 
 ```bash
 curl -X POST https://capipay-testnet.pages.dev/v1/public/payment_links/plink_wastndwklmg3dohbnddees7hwa/sessions
+SESSION_ID=cs_...   # the id of the answer above
+curl https://capipay-testnet.pages.dev/v1/public/checkout_sessions/$SESSION_ID   # its status
 ```
-
-1. Take `instructions.muxed_destination` from the answer. It is one `M…` address that already contains the reference of your payment, so it needs no memo.
-2. Before `expires_at`, send exactly 0.50 **USDC** to it from your wallet. Check the asset: some wallets preselect XLM.
-3. Ask for the session again, with its `id`. It is `paid` in about 10 seconds:
-
-   ```bash
-   SESSION_ID=cs_...   # the id of the answer above
-   curl https://capipay-testnet.pages.dev/v1/public/checkout_sessions/$SESSION_ID
-   ```
 
 ## Proof on Stellar
 
@@ -176,6 +177,7 @@ In use today:
 | Layer | Choice |
 |---|---|
 | Landing | React + Vite, on Cloudflare Pages |
+| Hosted checkout | React + Vite on Cloudflare Workers |
 | Backend | TypeScript and Hono on Cloudflare Workers, modular monolith (hexagonal) |
 | Database | PostgreSQL on Neon via Hyperdrive |
 | Payment watcher and payout sender | One Durable Object each, using Horizon |
@@ -184,7 +186,6 @@ Planned:
 
 | Layer | Choice |
 |---|---|
-| Hosted checkout | React + Vite on Cloudflare Workers, built and not published yet ([#81](https://github.com/Zer0-Knowledge-Hack/capipay/issues/81)) |
 | Merchant app | React + Vite (PWA) |
 | Webhook delivery | Cloudflare Queues with retries, in progress ([#43](https://github.com/Zer0-Knowledge-Hack/capipay/issues/43)) |
 
