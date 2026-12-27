@@ -66,6 +66,40 @@ export function sessionEventPayload(change: SessionStatusChange): string {
   });
 }
 
+// Delivery limits. Proposed defaults, not a product decision yet: change them here.
+
+/** How long an endpoint has to answer one attempt. */
+export const WEBHOOK_TIMEOUT_MS = 10_000;
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/** The wait after each failed attempt. About 45 hours from the first attempt to the last. */
+export const WEBHOOK_RETRY_DELAYS_MS: readonly number[] = [
+  MINUTE,
+  5 * MINUTE,
+  30 * MINUTE,
+  2 * HOUR,
+  6 * HOUR,
+  12 * HOUR,
+  24 * HOUR,
+];
+
+/** The first attempt plus one after each delay. */
+export const MAX_WEBHOOK_ATTEMPTS = WEBHOOK_RETRY_DELAYS_MS.length + 1;
+
+export type WebhookAttemptResult = { status: "delivered" } | { status: "failed" } | { status: "pending"; delayMs: number };
+
+/**
+ * What one attempt leaves the delivery in. `responseStatus` is null when no answer arrived, and `attempts`
+ * counts this one. Only a 2xx delivers it.
+ */
+export function webhookAttemptResult(responseStatus: number | null, attempts: number): WebhookAttemptResult {
+  if (responseStatus !== null && responseStatus >= 200 && responseStatus < 300) return { status: "delivered" };
+  const delayMs = WEBHOOK_RETRY_DELAYS_MS[attempts - 1];
+  return delayMs === undefined ? { status: "failed" } : { status: "pending", delayMs };
+}
+
 const LOCAL_SUFFIXES = ["localhost", "local", "internal", "home.arpa"];
 
 /** IPv4 blocks that are not on the public internet, as [first address, prefix length]. */
