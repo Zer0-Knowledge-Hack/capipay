@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { feeOn, parseUsdc, payoutPostings, receiptPostings, settle, type Posting } from "../src";
+import { feeOn, parseUsdc, payoutPostings, receiptPostings, settle, SMALL_EXCESS_LIMIT, type Posting } from "../src";
 
 const STELLAR = { network: "stellar:testnet", asset: "USDC:GA" } as const;
 const BASE = { network: "eip155:84532", asset: "0xabc" } as const;
@@ -90,4 +90,10 @@ describe("settle", () => {
   test("refuses to settle more than the session holds", () => {
     expect(() => settle({ ...input, held: [{ ...STELLAR, amount: parseUsdc("17.99") }] })).toThrow(/holds/);
   });
+});
+
+// The minimum payment and the small excess are different rules that happen to share a value.
+test("the small excess limit is its own 0.10 USDC, not the minimum payment", async () => {
+  expect(SMALL_EXCESS_LIMIT).toBe(parseUsdc("0.10"));
+  expect(await Bun.file(new URL("../src/ledger.ts", import.meta.url)).text()).not.toContain("MIN_PAYMENT_AMOUNT");
 });
