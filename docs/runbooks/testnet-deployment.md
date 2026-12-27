@@ -65,16 +65,17 @@ bunx wrangler pages deploy --branch main
 
 ## Stop payouts in an emergency
 
-Use this when payouts go out wrong: a wrong amount, a wrong address, or twice. From `apps/api`:
+Use this when payouts go out wrong: a wrong amount, a wrong address, or twice. From `apps/api`, open the log in one terminal and delete the secret in another:
 
 ```bash
-bunx wrangler secret delete PAYOUT_SECRET
+bunx wrangler tail capipay-api                 # terminal 1
+bunx wrangler secret delete PAYOUT_SECRET      # terminal 2
 ```
 
 This deploys at once. Payments are still detected, and new payouts wait as `pending`.
 
-1. **Check that it stopped.** Run `bunx wrangler tail capipay-api` until it shows `PAYOUT_SECRET is not set: payouts are waiting`. It can take a minute to appear, and then repeats every 15 seconds. Until you see it, the old version may still be sending.
-2. **Look at what was sent** with the first query of [testnet-payments.md](testnet-payments.md#5-check-the-payout). A payment already sent to Stellar cannot be stopped or taken back. A `submitted` payout may have arrived, although CapiPay has not recorded it: look for its transaction hash on Stellar.
+1. **Check that it stopped.** The log shows `PAYOUT_SECRET is not set: payouts are waiting` once, usually within a minute. Until then, the old version may still be sending. If you missed the line, run the first query of [testnet-payments.md](testnet-payments.md#5-check-the-payout) twice, two minutes apart: `attempts` must not grow.
+2. **Look at what was sent** with that same query. A payment already sent to Stellar cannot be stopped or taken back. A `submitted` payout may have arrived, although CapiPay has not recorded it: look for its transaction hash on Stellar.
 3. **Do not change payouts by hand in the database**, and do not pay a `submitted` one from another wallet: the merchant could be paid twice.
 
 To start again, once the cause is fixed and deployed:

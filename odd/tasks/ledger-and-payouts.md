@@ -98,3 +98,7 @@ After it: domain 165 pass, API 242 pass, 0 fail; typecheck passes. Still open: a
 **Sessions that could not be settled, 2026-12-25.** Until now they only left a log line. The same database transaction that records the payment now writes them to `settlement_failures` (migration `0009`) with the reason, and the runbook has a query for them. Tests first (2 red). Nothing sends an alert yet: someone has to run the query.
 
 **No XLM for the fee, 2026-12-25.** It affects every payout, but each one was given its own growing delay, up to one hour, that went on after the account got XLM. Now the whole queue waits, at most one minute between checks, and no payout uses an attempt. The cause is in the log, not in `last_error`. Tests first (3 red).
+
+**Sender without its key, 2026-12-26.** A sender that was running when `PAYOUT_SECRET` was removed logged the same error every 15 s. Now it logs it once and stops, and the cron starts it again when the key is back. Test first (1 red). `docs/runbooks/testnet-deployment.md` says how to stop and start payouts; the steps are tried for the first time when the sender is deployed.
+
+**Proposed rules, 2026-12-26.** The founder decided both in #40: the fee rounds down, as in the code, and a late payment settles a session only up to 24 hours after it expires (#66).
