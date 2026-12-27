@@ -37,8 +37,10 @@ bunx wrangler deploy
 The secrets already set are kept. The first time, or to change the admin token (at least 32 characters):
 
 ```bash
-bunx wrangler deploy --secrets-file ~/.capipay/testnet-api.env   # ADMIN_TOKEN=...
+bunx wrangler deploy --secrets-file ~/.capipay/testnet-api.env   # ADMIN_TOKEN=... and PAYOUT_SECRET=...
 ```
+
+`PAYOUT_SECRET` is the secret of the receiving account in `wrangler.jsonc`. With it, the Worker sends every pending payout, including the ones recorded before. Without it, payments are still detected and payouts wait.
 
 ## 3. Deploy the public address
 
@@ -61,9 +63,34 @@ bunx wrangler pages deploy --branch main
    After the first deployment it can take up to 15 minutes, because Cloudflare needs that long to start a new cron.
 3. Pay a session as in [testnet-payments.md](testnet-payments.md#4-pay-and-check). It is `paid` in about 10 seconds.
 
+## Stop payouts in an emergency
+
+Use this when payouts go out wrong: a wrong amount, a wrong address, or twice. From `apps/api`, open the log in one terminal and delete the secret in another:
+
+```bash
+bunx wrangler tail capipay-api                 # terminal 1
+bunx wrangler secret delete PAYOUT_SECRET      # terminal 2
+```
+
+This deploys at once. Payments are still detected, and new payouts wait as `pending`.
+
+1. **Check that it stopped.** The log shows `PAYOUT_SECRET is not set: payouts are waiting` once, usually within a minute. Until then, the old version may still be sending. If you missed the line, check that `bunx wrangler secret list` no longer shows `PAYOUT_SECRET`, and keep the log open for a few minutes. A quiet database proves nothing: a running sender can wait up to an hour before it tries a payout again.
+2. **Look at what was sent** with the first query of [testnet-payments.md](testnet-payments.md#5-check-the-payout). A payment already sent to Stellar cannot be stopped or taken back. A `submitted` payout may have arrived, although CapiPay has not recorded it: look for its transaction hash on Stellar.
+3. **Do not change payouts by hand in the database**, and do not pay a `submitted` one from another wallet: the merchant could be paid twice.
+
+To start again, once the cause is fixed and deployed:
+
+```bash
+bunx wrangler secret put PAYOUT_SECRET
+```
+
+The sender starts within a minute or two and sends **every** pending payout. If one of them must not be sent, do not start it: there is no tool to hold a single payout yet (#78). It first checks on Stellar what happened to a `submitted` one, so it does not pay it again.
+
+**If the secret leaked, this is not enough.** Whoever has it can still move the money of the receiving account.
+
 ## If a check fails
 
-- **The API answers with errors:** `bunx wrangler rollback` in `apps/api` returns to the version before. It does not undo migrations, so first check that the older version works with the new tables. If it does not, fix the problem and deploy again.
+- **The API answers with errors:** `bunx wrangler rollback` in `apps/api` returns to the version before. It does not undo migrations, so first check that the older version works with the new tables. If it does not, fix the problem and deploy again. Cloudflare also refuses to go back to a version from before a Durable Object was added, such as the payout sender. To stop only the payouts, see [above](#stop-payouts-in-an-emergency).
 - **The time of the watcher is old:** run `bunx wrangler tail capipay-api` in `apps/api` and look for `watcher tick failed`. The watcher keeps its place and reads what it missed once the cause is fixed.
 - **The database refuses connections:** see [Limits](#limits).
 
@@ -86,4 +113,4 @@ bunx wrangler pages deploy --branch main
 ## Limits
 
 - **The database never sleeps**, because the watcher writes to it every 5 seconds. The free plan of Neon includes 100 CU-hours a month, about 16 days at 0.25 CU. When they run out, the database stops until the next month. Check the usage in the Neon console every week. To bring it back sooner, change to the Launch plan: about USD 19 a month at this size. The watcher then reads the payments it missed.
-- **Merchants are not paid yet.** Payouts are recorded as pending until the payout sender (#31) is deployed with its secret.
+- **Merchants are paid only when `PAYOUT_SECRET` is set** (step 2). Until then their payouts are recorded as pending. To check them: [testnet-payments.md](testnet-payments.md#5-check-the-payout).

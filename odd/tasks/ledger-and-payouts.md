@@ -57,7 +57,7 @@ Out of scope: volume tiers, refunds and claims, webhooks, payout endpoints, netw
 - After the follow-up: domain 165 pass, API 229 pass, 0 fail; typecheck passes.
 - Native review of `0a0df85`: approved, with 7 non-blocking findings. Follow-up, tests first (3 red): a destination Horizon answers 400 to only defers its own payout, and a transaction past its deadline or a removed key is logged. The runbook has a query for paid sessions without a payout.
 - After it: domain 165 pass, API 231 pass, 0 fail; typecheck passes.
-- Still open: retries have no attempt limit (at most one per hour), and a session logged for manual review has no tool to settle it yet.
+- Still open: retries have no attempt limit (at most one per hour), and a session marked for manual review has no tool to settle it yet.
 - Native review of `07f5662`: approved, with 4 suggestions left open (repeated log lines, and one message for both a 400 and a 404).
 
 ### Testnet run, 2026-12-24
@@ -79,3 +79,26 @@ Not covered on testnet: an expired or failed transaction, and a late payment.
 ### Delivery, 2026-12-25
 
 #27 to #30 are merged. The work was built on `feat/31-ledger-and-payouts`, and the commits named in this log are there. The five pull requests split its final state by unit, so the fixes made after the native reviews are already in the unit they belong to. Apart from this spec, the last one ends with the same files as that branch.
+
+Native review of the fifth pull request: approved, with 4 non-blocking findings. Follow-up, tests first (1 red): the cron starts the watcher and the payout sender separately, so a watcher that is down no longer keeps a stopped sender from restarting. The sender's real step is now tested with a wrong key, a malformed one and the right one. After it: domain 165 pass, API 234 pass, 0 fail; typecheck passes. Still open: without the key, a loop that is already running logs an error every 15 s.
+
+Native review of the whole chain: approved, with 13 non-blocking findings. Follow-up, tests first (6 red):
+
+- The XLM that CapiPay can spend is checked before signing. Without the fee, the payout waits with its real error instead of holding the queue for about 12 minutes.
+- A Horizon request fails after 30 s, for the watcher too. A 429 or 503 to a submission backs off for as long as Horizon asks.
+- The runbook says how to apply migration `0008` to a database that already takes payments.
+- A test covers the payout of a late payment.
+
+After it: domain 165 pass, API 242 pass, 0 fail; typecheck passes. Still open: a signed transaction that the network refuses for another reason holds the queue until it can be called expired. This is on purpose: a new one before that could pay twice. Also open: a stored mark for sessions that need a manual review, the destination's trustline limit, and `truncate` on the ledger tables.
+
+**Excess under 0.10 USDC, 2026-12-25.** The founder confirmed that it goes to the merchant. S3 has the rule. Tests first (2 red). Before mainnet, the terms the buyer sees must say it. The overpaid case of the testnet run above was over the limit, so it does not change.
+
+**Old sequence numbers, 2026-12-25.** A Horizon server that has not seen the last payout yet gives an old sequence number, and a payout signed with it is refused. The engine now gives the channel the last transaction that reached a ledger, and the channel does not sign while Horizon is behind it: the loop backs off and the payout keeps its attempts. Only a recent transaction of the same account is compared, so a testnet reset or a new account cannot stop the queue. Tests first (2 red).
+
+**Sessions that could not be settled, 2026-12-25.** Until now they only left a log line. The same database transaction that records the payment now writes them to `settlement_failures` (migration `0009`) with the reason, and the runbook has a query for them. Tests first (2 red). Nothing sends an alert yet: someone has to run the query.
+
+**No XLM for the fee, 2026-12-25.** It affects every payout, but each one was given its own growing delay, up to one hour, that went on after the account got XLM. Now the whole queue waits, at most one minute between checks, and no payout uses an attempt. The cause is in the log, not in `last_error`. Tests first (3 red).
+
+**Sender without its key, 2026-12-26.** A sender that was running when `PAYOUT_SECRET` was removed logged the same error every 15 s. Now it logs it once and stops, and the cron starts it again when the key is back. Test first (1 red). `docs/runbooks/testnet-deployment.md` says how to stop and start payouts; the steps are tried for the first time when the sender is deployed.
+
+**Proposed rules, 2026-12-26.** The founder decided both in #40: the fee rounds down, as in the code, and a late payment settles a session only up to 24 hours after it expires (#66).
