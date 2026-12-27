@@ -23,6 +23,14 @@ export function pickLang(search: string, saved: string | null, browser: readonly
   return "en";
 }
 
+/** The query with its `lang` replaced, if it has one: it wins over the saved choice. */
+export function searchWithLang(search: string, lang: Lang): string {
+  const params = new URLSearchParams(search);
+  if (!params.has("lang")) return search;
+  params.set("lang", lang);
+  return `?${params}`;
+}
+
 export function initialLang(): Lang {
   let saved: string | null = null;
   try {

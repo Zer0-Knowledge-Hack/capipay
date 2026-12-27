@@ -1,17 +1,13 @@
 import { useEffect, useReducer, useState } from "react";
 import markCrema from "../../../docs/brand/logo/capipay-mark-crema.svg";
 import { createApi, type FailureReason } from "./api";
-import { DICTS, initialLang, LANG_NAMES, LANGS, saveLang, type Lang } from "./i18n";
+import { DICTS, initialLang, LANG_NAMES, LANGS, saveLang, searchWithLang, type Lang } from "./i18n";
 import { LakePattern } from "./ornaments";
 import { FailurePage, SessionPage } from "./pages";
 import { watchSession, type Timers } from "./polling";
 import { linkPath, parseRoute, sessionPath } from "./route";
 import { viewOf, type PublicSession } from "./session";
-
-type State =
-  | { kind: "loading" }
-  | { kind: "failed"; reason: FailureReason; page: "link" | "session" }
-  | { kind: "session"; session: PublicSession; offline: boolean };
+import { afterFailure, type State } from "./state";
 
 const api = createApi();
 const timers: Timers = {
@@ -37,8 +33,7 @@ function useCheckout(attempt: number): State {
       const watcher = watchSession({
         load: () => api.getSession(sessionId),
         onSession: (next) => setState({ kind: "session", session: (session = next), offline: false }),
-        onFailure: ({ reason }) =>
-          setState(session ? { kind: "session", session, offline: true } : { kind: "failed", reason, page: "session" }),
+        onFailure: ({ reason }) => setState(afterFailure(session, reason)),
         timers,
       });
       const onVisible = () => document.visibilityState === "visible" && watcher.wake();
@@ -110,6 +105,7 @@ export function App() {
             const next = event.target.value as Lang;
             setLang(next);
             saveLang(next);
+            history.replaceState(history.state, "", location.pathname + searchWithLang(location.search, next));
           }}
         >
           {LANGS.map((code) => <option key={code} value={code}>{LANG_NAMES[code]}</option>)}
@@ -119,7 +115,7 @@ export function App() {
         {state.kind === "loading" && <section className="card summary" role="status"><p>{t.loading}</p></section>}
         {state.kind === "failed" && <FailurePage t={t} reason={state.reason} kind={state.page} onRetry={() => setAttempt(attempt + 1)} />}
         {state.kind === "session" && (
-          <SessionPage t={t} session={state.session} now={now} offline={state.offline} restartHref={linkId && linkPath(linkId)} />
+          <SessionPage t={t} session={state.session} now={now} offline={state.offline} restartHref={linkId && linkPath(linkId, location.search)} />
         )}
       </main>
       <footer>{t.verifiedBy} <strong>CapiPay</strong></footer>

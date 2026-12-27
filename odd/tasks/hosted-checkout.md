@@ -25,23 +25,25 @@ Out of scope: connecting a wallet in the browser, choosing a network (#50), the 
 
 | ID | Task | Specs | Status |
 | --- | --- | --- | --- |
-| T1 | Session states, paths and API client | S1, S3, S4, S6 | In review |
-| T2 | Polling and the three languages | S5, S7 | In review |
-| T3 | Pages for each state, with the QR code | S3, S4 | In review |
+| T1 | Session states, paths and API client | S1, S3, S4, S6 | Done |
+| T2 | Polling and the three languages | S5, S7 | Done |
+| T3 | Pages for each state, with the QR code | S3, S4 | Done |
 | T4 | The app, its styles and the Worker that serves it | S1, S2 | In review |
-| T5 | One link paid on testnet from a wallet that reads the QR code | all | Pending |
+| T5 | One link paid on testnet from a real phone, by copy and paste | all | Done |
 
 One pull request per task, T1 to T4, in this order.
 
 ## Log
 
-- Red steps: every test file failed to load before its module existed. Later, 3 failures: the amount that stands out on a partly paid session, a heading for each state, and the clock tolerance. Then 2 for the countdown, which started one second too high, 8 for the asset issuer and 9 for paying by hand with the `M…` address.
+- Red steps: every test file failed to load before its module existed. Later, 3 failures: the amount that stands out on a partly paid session, a heading for each state, and the clock tolerance. Then 2 for the countdown, which started one second too high, 8 for the asset issuer and 9 for paying by hand with the `M…` address. Last, `?lang=` lost on a new start and a session that stops existing: 1 failure, and two files that did not load.
 - `@cloudflare/vite-plugin` stays on 1.72.3: version 2 does not read `wrangler.jsonc` and needs another CLI, and 1.72.4 needs a newer Wrangler than `apps/api` pins.
 - The plugin only runs for builds. In development it does not find the API started by this Wrangler, because each one keeps its own registry of local Workers.
 - The built app was driven in headless Chromium against a local API and Postgres, with payments recorded through the payment repository, not on the network: opening a link, reading the QR code back, reload, partial payment, connection lost, paid, expired, late payment, inactive and unknown links, rate limit, keyboard and a 320 px screen.
 - Paying by hand was changed after a test with a real wallet (Varial): it cannot read the QR code, preselected XLM, and makes the memo easy to forget. The new page was opened in headless Chromium against the testnet API: the `M…` address is the account and memo of the session.
+- Paid from a real phone with Varial on testnet, with only the `M…` address: `0604b3168775825b99df6038e20c3f3051c027522b233a4bae58afdf13f53dfd`. The page changed to paid by itself.
 
 ## Follow-ups
 
+- A payment made by reading the QR code is not confirmed yet: no wallet is known to read it on testnet (#91).
 - The public API does not return the name of the product or the store, so the page shows only the amount.
 - It does not return when the session started either, so the countdown has no draining line as in the brand board.

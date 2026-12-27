@@ -9,5 +9,5 @@ export function parseRoute(pathname: string): Route {
   return { kind: "unknown" };
 }
 
-export const linkPath = (id: string) => `/pay/${id}`;
+export const linkPath = (id: string, search: string) => `/pay/${id}${search}`;
 export const sessionPath = (id: string) => `/session/${id}`;

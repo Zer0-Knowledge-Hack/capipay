@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
-import { parseRoute, sessionPath } from "../src/route";
+import { linkPath, parseRoute, sessionPath } from "../src/route";
 import { LINK_ID, SESSION_ID } from "./fixtures";
+
+test("starting again keeps the query of the link, such as its language", () => {
+  expect(linkPath(LINK_ID, "?lang=es")).toBe(`/pay/${LINK_ID}?lang=es`);
+  expect(linkPath(LINK_ID, "")).toBe(`/pay/${LINK_ID}`);
+});
 
 test("the path names a payment link or a session", () => {
   expect(parseRoute(`/pay/${LINK_ID}`)).toEqual({ kind: "link", id: LINK_ID });
