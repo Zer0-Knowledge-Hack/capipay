@@ -3,7 +3,10 @@ import { isOpen, type SessionStatus } from "@capipay/domain";
 /** How to pay what is still due, as the public API sends it. */
 export interface Instructions {
   network: string;
+  /** Needs the memo with it. */
   destination: string;
+  /** The same account with the memo inside, for a payment by hand. */
+  muxed_destination: string;
   amount: string;
   asset_code: string;
   asset_issuer: string;
@@ -36,9 +39,9 @@ export function viewOf(session: PublicSession, now: number): View {
   return status as "paid" | "expired" | "refunded";
 }
 
-/** Time left as `m:ss`, or `h:mm:ss` from one hour on. */
+/** Time left as `m:ss`, or `h:mm:ss` from one hour on. Rounded down, so it never promises more than there is. */
 export function formatRemaining(ms: number): string {
-  const total = Math.max(0, Math.ceil(ms / 1000));
+  const total = Math.max(0, Math.floor(ms / 1000));
   const two = (n: number) => String(n).padStart(2, "0");
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor(total / 60) % 60;

@@ -49,7 +49,7 @@ function CopyRow({ t, label, value, copyValue = value, note }: { t: Dict; label:
 }
 
 function PayDetails({ t, instructions }: { t: Dict; instructions: Instructions }) {
-  const { amount, asset_code: asset, asset_issuer: issuer, destination, memo, network, sep7_uri: uri } = instructions;
+  const { amount, asset_code: asset, asset_issuer: issuer, destination, muxed_destination: muxed, memo, network, sep7_uri: uri } = instructions;
   return (
     <>
       <section className="card scan">
@@ -59,17 +59,26 @@ function PayDetails({ t, instructions }: { t: Dict; instructions: Instructions }
       </section>
       <section className="card">
         <h2>{t.manual}</h2>
-        <p className="warning">{t.networkOnly(asset)}</p>
+        <p className="send">{t.sendExactly(`${amount} ${asset}`)}</p>
+        <p className="warning">{t.chooseAsset(asset)} {t.networkOnly(asset)}</p>
         <dl>
+          <CopyRow t={t} label={t.addressWithMemo} value={muxed} />
           <CopyRow t={t} label={t.amountToSend} value={`${amount} ${asset}`} copyValue={amount} />
           <CopyRow t={t} label={t.assetIssuer} value={issuer} />
-          <CopyRow t={t} label={t.address} value={destination} />
-          <CopyRow t={t} label={t.memo} value={memo} note={t.memoRequired} />
           <div className="row">
             <dt>{t.network}</dt>
             <dd><span className="data">Stellar ({network})</span></dd>
           </div>
         </dl>
+        {/* Closed at first: this address without its memo is a payment we cannot match. */}
+        <details>
+          <summary>{t.withMemo}</summary>
+          <p>{t.withMemoWhen}</p>
+          <dl>
+            <CopyRow t={t} label={t.address} value={destination} />
+            <CopyRow t={t} label={t.memo} value={memo} note={t.memoRequired} />
+          </dl>
+        </details>
       </section>
     </>
   );

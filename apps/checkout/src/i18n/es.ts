@@ -11,6 +11,11 @@ export const es: Dict = {
   openWallet: "Abrir en mi wallet",
   manual: "O envíalo tú mismo",
   assetIssuer: "Emisor del activo",
+  sendExactly: (amount) => `Envía ${amount}`,
+  chooseAsset: (asset) => `Tu wallet puede tener seleccionado otro activo, como XLM. Elige ${asset}.`,
+  addressWithMemo: "Dirección (incluye el memo)",
+  withMemo: "Usar una dirección y un memo",
+  withMemoWhen: "Solo si pagas desde un exchange o si tu wallet no acepta la dirección de arriba.",
   address: "Dirección",
   memo: "Memo",
   memoRequired: "El memo es obligatorio. Sin él, no podemos identificar tu pago.",
@@ -29,7 +34,7 @@ export const es: Dict = {
     partial: {
       label: "Pago parcial",
       title: "Pago parcial",
-      text: (paid, amount) => `Recibimos ${paid} de ${amount}. Envía el resto con el mismo memo.`,
+      text: (paid, amount) => `Recibimos ${paid} de ${amount}. Envía el resto con los datos de abajo.`,
     },
     checking: {
       label: "Se acabó el tiempo",

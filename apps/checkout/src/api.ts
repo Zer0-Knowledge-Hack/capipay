@@ -31,7 +31,7 @@ function parseSession(body: unknown): PublicSession | null {
   if (!(SESSION_STATUSES as readonly string[]).includes(body.status!) || Number.isNaN(Date.parse(body.expires_at!))) return null;
   const { instructions } = body as { instructions?: unknown };
   if (instructions !== null) {
-    if (!hasStrings(instructions, ["network", "destination", "amount", "asset_code", "asset_issuer", "memo", "sep7_uri"])) return null;
+    if (!hasStrings(instructions, ["network", "destination", "muxed_destination", "amount", "asset_code", "asset_issuer", "memo", "sep7_uri"])) return null;
     if (!instructions.sep7_uri!.startsWith("web+stellar:pay?")) return null;
   }
   return body as unknown as PublicSession;

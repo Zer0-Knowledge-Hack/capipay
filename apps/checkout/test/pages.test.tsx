@@ -10,7 +10,7 @@ import { INSTRUCTIONS, NOW, session } from "./fixtures";
 const render = (s: PublicSession, { now = NOW, offline = false, lang = "en" as (typeof LANGS)[number], restart = undefined as string | undefined } = {}) =>
   renderToStaticMarkup(<SessionPage t={DICTS[lang]} session={s} now={now} offline={offline} restartHref={restart} />);
 
-const PAY_DETAILS = [INSTRUCTIONS.destination, INSTRUCTIONS.asset_issuer, INSTRUCTIONS.memo, "web+stellar", "<svg class=\"qr\""];
+const PAY_DETAILS = [INSTRUCTIONS.muxed_destination, INSTRUCTIONS.destination, INSTRUCTIONS.asset_issuer, INSTRUCTIONS.memo, "web+stellar", "<svg class=\"qr\""];
 
 describe("a session that can be paid", () => {
   for (const lang of LANGS) {
@@ -29,6 +29,24 @@ describe("a session that can be paid", () => {
       expect(html).toContain(`aria-label="${t.copyLabel(t.assetIssuer)}"`);
     });
   }
+
+  // In a wallet that preselects XLM, or without the memo, the payment is lost to its session (#70).
+  for (const lang of LANGS) {
+    test(`copy and paste says what to send and needs no memo (${lang})`, () => {
+      const t = DICTS[lang];
+      const [byHand, withMemo] = render(session(), { lang }).split(`<h2>${t.manual}</h2>`)[1]!.split("<details");
+      expect(byHand).toContain(`<p class="send">${t.sendExactly("4.50 USDC")}</p>`);
+      expect(byHand).toContain(t.chooseAsset("USDC"));
+      expect(byHand).toContain(INSTRUCTIONS.muxed_destination);
+      for (const detail of [INSTRUCTIONS.destination, INSTRUCTIONS.memo]) expect(byHand).not.toContain(detail);
+      for (const detail of [t.withMemo, INSTRUCTIONS.destination, INSTRUCTIONS.memo, t.memoRequired]) expect(withMemo).toContain(detail);
+      expect(withMemo).not.toContain(INSTRUCTIONS.muxed_destination);
+    });
+  }
+
+  test("a partly paid one never says to use the memo again: the buyer may have paid without one", () => {
+    for (const lang of LANGS) expect(DICTS[lang].views.partial.text("1.25", "4.50 USDC")).not.toMatch(/memo/i);
+  });
 
   test("the QR code holds the SEP-7 URI", () => {
     const { data } = encode(INSTRUCTIONS.sep7_uri, { ecc: "L", border: 0 });
