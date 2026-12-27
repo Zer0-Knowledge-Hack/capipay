@@ -169,6 +169,17 @@ describe.skipIf(!hasDatabase)("ledger", () => {
     await expect(write).rejects.toThrow(/balance/);
   });
 
+  test("the database refuses a transaction without entries", async () => {
+    const write = Promise.resolve(db.sql()`insert into ledger_transactions (kind, network, asset) values ('receipt', 'x', 'y')`);
+    await expect(write).rejects.toThrow(/has no entries/);
+  });
+
+  test("the database refuses to truncate the ledger", async () => {
+    await (await session()).pay(usdc(1000));
+    await expect(Promise.resolve(db.sql()`truncate ledger_entries`)).rejects.toThrow(/append-only/);
+    await expect(Promise.resolve(db.sql()`truncate ledger_transactions cascade`)).rejects.toThrow(/append-only/);
+  });
+
   test("the database refuses to change or delete the ledger", async () => {
     await (await session()).pay(usdc(1000));
     await expect(Promise.resolve(db.sql()`update ledger_entries set amount = 1`)).rejects.toThrow(/append-only/);
