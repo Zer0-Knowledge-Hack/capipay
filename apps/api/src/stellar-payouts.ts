@@ -131,9 +131,9 @@ export function createStellarPayouts(options: StellarPayoutOptions): PayoutChann
       const asset = assetOf(assetId);
       // Known failures are found here: a transaction that fails on the network still costs its fee.
       const receiver = await horizon.get(`/accounts/${destination.address}`, accountBody).catch((error: unknown) => {
-        // A 400 means Horizon rejects this address. Either way only this payout is affected, not the queue.
-        const isAboutAddress = error instanceof HorizonError && (error.status === 404 || error.status === 400);
-        if (isAboutAddress) throw new Error("The payout destination does not exist on the network");
+        // Both are about this address alone: only this payout is affected, not the queue.
+        if (error instanceof HorizonError && error.status === 404) throw new Error("The payout destination does not exist on the network");
+        if (error instanceof HorizonError && error.status === 400) throw new Error("The payout destination address is rejected by Horizon");
         throw error;
       });
       const trustline = trustlineOf(receiver, asset);

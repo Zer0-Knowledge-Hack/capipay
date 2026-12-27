@@ -1,4 +1,4 @@
-import { MIN_PAYMENT_AMOUNT } from "./money";
+import { parseUsdc } from "./money";
 import type { NetworkId } from "./network";
 
 /**
@@ -39,6 +39,9 @@ export interface Settlement {
 /** 1% per successful payment (docs/product-definition.md, section 6), in basis points. */
 const FEE_BPS = 100n;
 
+/** An excess under this goes to the merchant instead of staying refundable (docs/product-definition.md, section 5). */
+export const SMALL_EXCESS_LIMIT = parseUsdc("0.10");
+
 /** Rounds down: the fraction too small to split stays with the merchant. */
 export function feeOn(gross: bigint): bigint {
   return (gross * FEE_BPS) / 10_000n;
@@ -67,7 +70,7 @@ export function payoutPostings(accountId: string, net: bigint): Posting[] {
 export function settle(input: { sessionId: string; accountId: string; amount: bigint; held: Balance[] }): Settlement[] {
   const settlements: Settlement[] = [];
   const excess = input.held.reduce((sum, { amount }) => sum + amount, 0n) - input.amount;
-  const givesExcess = excess < MIN_PAYMENT_AMOUNT;
+  const givesExcess = excess < SMALL_EXCESS_LIMIT;
   let remaining = input.amount;
   for (const { network, asset, amount } of input.held) {
     const due = amount < remaining ? amount : remaining;
