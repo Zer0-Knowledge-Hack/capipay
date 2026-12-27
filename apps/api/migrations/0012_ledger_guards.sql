@@ -18,3 +18,7 @@ end $$;
 -- Checked at commit, once every entry of the transaction is written.
 create constraint trigger ledger_transactions_has_entries after insert on ledger_transactions
   deferrable initially deferred for each row execute function ledger_check_has_entries();
+
+-- The last transaction that reached a ledger, read before every payout is signed.
+create index payout_attempts_landed_idx on payout_attempts (network, created_at desc)
+  where outcome in ('confirmed', 'failed');

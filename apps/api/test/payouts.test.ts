@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { memoReference, PaymentSourceError, type PayoutChannel, type PayoutOrder, type PayoutOutcome, type PreparedPayout } from "@capipay/domain";
+import type { Sql } from "postgres";
 import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "../src/networks";
 import { processPage } from "../src/payment-processing";
 import { createPaymentRepository } from "../src/payment-repository";
@@ -161,6 +162,23 @@ describe.skipIf(!hasDatabase)("payout engine", () => {
     }
     const [first, second] = f.sent;
     expect(f.previous).toEqual([null, first!, second!, second!]);
+  });
+
+  test("the last landed transaction is found through an index", async () => {
+    await db.sql().begin(async (tx) => {
+      // The table is too small for the planner to prefer an index on its own.
+      await tx`set local enable_seqscan = off`;
+      let plan = "";
+      // Explains the query the repository really sends.
+      const explain = async (strings: TemplateStringsArray, ...values: string[]) => {
+        const query = strings.reduce((text, part, i) => `${text}$${i}${part}`);
+        plan = (await tx.unsafe(`explain ${query}`, values)).map((row) => row["QUERY PLAN"]).join("\n");
+        return [];
+      };
+      await createPayoutRepository(explain as unknown as Sql).lastLanded(STELLAR_TESTNET);
+      expect(plan).toContain("payout_attempts_landed_idx");
+      expect(plan).not.toContain("Sort");
+    });
   });
 
   test("one open attempt blocks every other payout on the network", async () => {
