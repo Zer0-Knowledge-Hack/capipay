@@ -16,10 +16,10 @@ Month 1 of the [roadmap](../../docs/product-definition.md#11-roadmap-3-months). 
 - **S6. Failures wait and retry.** No destination, no trustline or too little balance keeps the payout pending with its error and a growing delay, up to one hour. Nothing is lost or skipped.
 - **S7. The key is isolated.** Only the payout sender reads `PAYOUT_SECRET`. Without it, payments are still detected and payouts wait. It is never logged.
 
-### Proposed rules used here (founder to confirm)
+### Rules decided in #40
 
 - The fee rounds down to the 7-decimal unit, in the merchant's favor.
-- A late payment that completes a session is settled like any other (section 5, "accepted by default").
+- Up to 24 hours after a session expires, a payment that completes it is settled like any other. After that, the money is held for the buyer and never sent to the merchant (#66, section 5 of the [product definition](../../docs/product-definition.md)).
 
 Out of scope: volume tiers, refunds and claims, webhooks, payout endpoints, network fees in the ledger, several payouts in one transaction, verified payout addresses and cooldown, mainnet keys.
 
