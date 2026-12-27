@@ -80,3 +80,26 @@ export interface PayoutChannel {
   /** What the network says. Anything but certainty is `unknown`, because `failed` and `expired` allow paying again. */
   outcome(prepared: PreparedPayout): Promise<PayoutOutcome>;
 }
+
+/** Hands deliveries to the workers that send them. A delivery may arrive more than once. */
+export interface WebhookQueue {
+  enqueue(deliveryIds: string[]): Promise<void>;
+}
+
+/** One signed webhook to post. */
+export interface WebhookRequest {
+  /** The same on every attempt, so the receiver can ignore repeats. */
+  messageId: string;
+  url: string;
+  secret: string;
+  payload: string;
+}
+
+/** `responseStatus` is null exactly when `error` says why there was no answer. */
+export type WebhookResponse =
+  | { responseStatus: number; error: null }
+  | { responseStatus: null; error: "timeout" | "connection_failed" | "invalid_url" };
+
+export interface WebhookSender {
+  send(request: WebhookRequest): Promise<WebhookResponse>;
+}
