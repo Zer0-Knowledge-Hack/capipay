@@ -195,9 +195,38 @@ describe.skipIf(!hasDatabase)("payout engine", () => {
     await paid();
     await paid();
     const f = fakeChannel();
-    const results = await Promise.all([step(f.channel), step(f.channel)]);
-    expect(results.filter((r) => r === "sent")).toHaveLength(1);
+    // Neither signature returns until both senders are signing: both saw an idle queue, whatever query ran first.
+    const bothSigning = Promise.withResolvers<void>();
+    let signing = 0;
+    const channel: PayoutChannel = {
+      ...f.channel,
+      async prepare(order, last) {
+        const prepared = await f.channel.prepare(order, last);
+        if (++signing === 2) bothSigning.resolve();
+        await bothSigning.promise;
+        return prepared;
+      },
+    };
+    const results = await Promise.all([step(channel), step(channel)]);
+    expect(results.sort()).toEqual(["sent", "waiting"]);
+    expect(f.signed).toHaveLength(2);
     expect(f.sent).toHaveLength(1);
+    expect(await db.sql()`select 1 from payout_attempts where outcome is null`).toHaveLength(1);
+  });
+
+  test("two different payouts cannot be open on a network at once", async () => {
+    const ids = [(await (await paid()).read()).id, (await (await paid()).read()).id];
+    const repo = createPayoutRepository(db.sql());
+    const results = await Promise.all(
+      ids.map((id) =>
+        repo.startAttempt(
+          STELLAR_TESTNET,
+          { id, asset: ACCEPTED_TOKENS[0]!.asset, amount: 99_000_000n, destination: { address: ADDRESS, memo: null } },
+          { transactionHash: `open-${id}`, envelope: `open-${id}`, validUntil: new Date() },
+        ),
+      ),
+    );
+    expect(results.sort()).toEqual([false, true]);
   });
 
   test("a stale result cannot confirm the same attempt twice", async () => {
