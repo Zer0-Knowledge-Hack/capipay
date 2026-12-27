@@ -63,9 +63,33 @@ bunx wrangler pages deploy --branch main
    After the first deployment it can take up to 15 minutes, because Cloudflare needs that long to start a new cron.
 3. Pay a session as in [testnet-payments.md](testnet-payments.md#4-pay-and-check). It is `paid` in about 10 seconds.
 
+## Stop payouts in an emergency
+
+Use this when payouts go out wrong: a wrong amount, a wrong address, or twice. From `apps/api`:
+
+```bash
+bunx wrangler secret delete PAYOUT_SECRET
+```
+
+This deploys at once. Payments are still detected, and new payouts wait as `pending`.
+
+1. **Check that it stopped.** Run `bunx wrangler tail capipay-api` until it shows `PAYOUT_SECRET is not set: payouts are waiting`. It can take a minute to appear, and then repeats every 15 seconds. Until you see it, the old version may still be sending.
+2. **Look at what was sent** with the first query of [testnet-payments.md](testnet-payments.md#5-check-the-payout). A payment already sent to Stellar cannot be stopped or taken back. A `submitted` payout may have arrived, although CapiPay has not recorded it: look for its transaction hash on Stellar.
+3. **Do not change payouts by hand in the database**, and do not pay a `submitted` one from another wallet: the merchant could be paid twice.
+
+To start again, once the cause is fixed and deployed:
+
+```bash
+bunx wrangler secret put PAYOUT_SECRET
+```
+
+The sender starts within a minute or two and sends **every** pending payout. If one of them must not be sent, do not start it: there is no tool to hold a single payout yet (#78). It first checks on Stellar what happened to a `submitted` one, so it does not pay it again.
+
+**If the secret leaked, this is not enough.** Whoever has it can still move the money of the receiving account.
+
 ## If a check fails
 
-- **The API answers with errors:** `bunx wrangler rollback` in `apps/api` returns to the version before. It does not undo migrations, so first check that the older version works with the new tables. If it does not, fix the problem and deploy again.
+- **The API answers with errors:** `bunx wrangler rollback` in `apps/api` returns to the version before. It does not undo migrations, so first check that the older version works with the new tables. If it does not, fix the problem and deploy again. Cloudflare also refuses to go back to a version from before a Durable Object was added, such as the payout sender. To stop only the payouts, see [above](#stop-payouts-in-an-emergency).
 - **The time of the watcher is old:** run `bunx wrangler tail capipay-api` in `apps/api` and look for `watcher tick failed`. The watcher keeps its place and reads what it missed once the cause is fixed.
 - **The database refuses connections:** see [Limits](#limits).
 
