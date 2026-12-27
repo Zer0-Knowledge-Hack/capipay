@@ -9,6 +9,7 @@ export const ptBR: Dict = {
   scan: "Escaneie com uma wallet Stellar",
   qrLabel: "QR code com os dados do pagamento",
   openWallet: "Abrir na minha wallet",
+  openWalletHelp: "Nada abriu? No computador, copie o endereço abaixo e envie o pagamento pela sua wallet.",
   manual: "Ou envie você mesmo",
   assetIssuer: "Emissor do ativo",
   sendExactly: (amount) => `Envie ${amount}`,

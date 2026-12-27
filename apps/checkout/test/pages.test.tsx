@@ -44,6 +44,19 @@ describe("a session that can be paid", () => {
     });
   }
 
+  // Without an app for `web+stellar:`, the button opens nothing and the browser tells the page nothing (#98).
+  for (const lang of LANGS) {
+    test(`the wallet button comes with what to do if it opens nothing (${lang})`, () => {
+      const t = DICTS[lang];
+      expect(render(session(), { lang })).toContain(`>${t.openWallet}</a><p class="note computer-only">${t.openWalletHelp}</p>`);
+    });
+  }
+
+  test("that help is hidden unless the main pointer is a mouse, so phones do not show it", async () => {
+    const css = await Bun.file(new URL("../src/app.css", import.meta.url)).text();
+    expect(css).toMatch(/^\.computer-only \{ display: none; \}\s+@media \(hover: hover\) and \(pointer: fine\) \{ \.computer-only \{ display: block; \} \}/m);
+  });
+
   test("a partly paid one never says to use the memo again: the buyer may have paid without one", () => {
     for (const lang of LANGS) expect(DICTS[lang].views.partial.text("1.25", "4.50 USDC")).not.toMatch(/memo/i);
   });

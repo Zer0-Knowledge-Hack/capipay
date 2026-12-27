@@ -7,6 +7,7 @@ export const en = {
   scan: "Scan it with a Stellar wallet",
   qrLabel: "QR code with the payment details",
   openWallet: "Open in my wallet",
+  openWalletHelp: "Nothing opened? On a computer, copy the address below and send the payment from your wallet.",
   manual: "Or send it yourself",
   assetIssuer: "Asset issuer",
   sendExactly: (amount: string) => `Send ${amount}`,
