@@ -2,6 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "capipay-checkout",
   "main": "worker/index.ts",
+  // The public address is the Pages project in gateway/, which reaches this Worker through a service binding.
+  // How to deploy both: docs/runbooks/testnet-deployment.md
+  "workers_dev": false,
+  "preview_urls": false,
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
   // The page is static. Any path that is not a file is the app itself, which reads the URL.

@@ -1,0 +1,7 @@
+{
+  // Cloudflare Pages project that gives the testnet checkout a free public address: https://capipay-checkout.pages.dev
+  "name": "capipay-checkout",
+  "pages_build_output_dir": "public",
+  "compatibility_date": "2026-12-01",
+  "services": [{ "binding": "CHECKOUT", "service": "capipay-checkout" }]
+}

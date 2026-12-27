@@ -1,11 +1,13 @@
-# Runbook: deploy the API to testnet
+# Runbook: deploy the API and the checkout to testnet
 
-How a maintainer deploys `apps/api` for the testnet demo. Testnet only: no real money.
+How a maintainer deploys `apps/api` and `apps/checkout` for the testnet demo. Testnet only: no real money.
 
 | Piece | Name | Notes |
 | --- | --- | --- |
-| Public address | `https://capipay-testnet.pages.dev` | Cloudflare Pages project `capipay-testnet`, in `apps/api/gateway` |
+| Public address of the API | `https://capipay-testnet.pages.dev` | Cloudflare Pages project `capipay-testnet`, in `apps/api/gateway` |
 | API | Worker `capipay-api` | Its `workers.dev` address is off. Only the Pages project reaches it |
+| Public address of the checkout | `https://capipay-checkout.pages.dev` | Cloudflare Pages project `capipay-checkout`, in `apps/checkout/gateway` |
+| Checkout | Worker `capipay-checkout` | Its `workers.dev` address is off. It reaches only `/v1/public/*` of the API |
 | Database | Neon project `capipay-testnet` | São Paulo, Postgres 17, fixed at 0.25 CU |
 | Connection | Hyperdrive `capipay-testnet` | Query caching off |
 
@@ -64,6 +66,38 @@ bunx wrangler pages deploy --branch main
 
    After the first deployment it can take up to 15 minutes, because Cloudflare needs that long to start a new cron.
 3. Pay a session as in [testnet-payments.md](testnet-payments.md#4-pay-and-check). It is `paid` in about 10 seconds.
+
+## Deploy the checkout
+
+The page where a buyer pays. It needs the API deployed first. From `apps/checkout`:
+
+```bash
+bun run build
+bunx wrangler deploy
+```
+
+Only when `apps/checkout/gateway` changes, deploy its public address too:
+
+```bash
+rm -f .wrangler/deploy/config.json
+cd gateway
+bunx wrangler pages deploy --branch main
+```
+
+The build writes that file, and Wrangler refuses to deploy the Pages project while it exists. The next build writes it again.
+
+Check it:
+
+1. The [demo link](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa) (0.50 test USDC) opens on a phone and on a computer, and shows the QR code. Each visit opens a checkout session.
+2. The private API is not reachable. This prints `404`:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' https://capipay-checkout.pages.dev/v1/payment_links
+   ```
+
+3. Pay the session from the page with a testnet wallet. The page changes to paid without reloading.
+
+To go back to the version before, run `bunx wrangler rollback` in `apps/checkout`. It changes only the page: the API, the payments and the payouts are not touched.
 
 ## Stop payouts in an emergency
 
@@ -124,6 +158,7 @@ The sender starts within a minute or two and sends **every** pending payout. If 
    With caching on, a buyer who already paid could keep seeing an unpaid session for a minute.
 4. Create the receiving account ([testnet-payments.md](testnet-payments.md#1-create-the-receiving-account)) and put its public key in `wrangler.jsonc`.
 5. Do step 2, then create the Pages project once: `bunx wrangler pages project create capipay-testnet --production-branch main --force`. Without `--force`, Wrangler tries to create a Worker instead. Then do steps 3 and 4.
+6. Create the Pages project of the checkout once: `bunx wrangler pages project create capipay-checkout --production-branch main --force`. Then [deploy the checkout](#deploy-the-checkout), with its public address.
 
 ## Limits
 
