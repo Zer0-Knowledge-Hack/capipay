@@ -1,5 +1,6 @@
 import type { SessionReference, SessionStatus } from "@capipay/domain";
 import type { Sql } from "postgres";
+import { recordSessionEvent } from "./session-events";
 
 export interface CheckoutSession {
   id: string;
@@ -126,7 +127,7 @@ export function createSessionRepository(sql: Sql): SessionRepository {
           for (const r of s.references) {
             await tx`insert into session_references (session_id, network, type, value) values (${s.id}, ${r.network}, ${r.type}, ${r.value})`;
           }
-          await tx`insert into session_events (session_id, from_status, to_status, created_at) values (${s.id}, null, 'created', ${s.createdAt})`;
+          await recordSessionEvent(tx, s.id, null, "created", s.createdAt);
           return toSession({ ...row!, payment_references: s.references });
         });
       } catch (error) {
@@ -153,7 +154,7 @@ export function createSessionRepository(sql: Sql): SessionRepository {
           returning ${columns}
         `;
         if (!row) return null;
-        await tx`insert into session_events (session_id, from_status, to_status) values (${id}, ${from}, ${to})`;
+        await recordSessionEvent(tx, id, from, to);
         return toSession(row);
       });
     },

@@ -5,7 +5,8 @@ export type DomainErrorCode =
   | "invalid_memo"
   | "invalid_session_ttl"
   | "invalid_transition"
-  | "invalid_webhook_url";
+  | "invalid_webhook_url"
+  | "webhook_endpoint_limit";
 
 /** A rule of the domain was broken. Adapters map `code` to their own errors (e.g. HTTP 422). */
 export class DomainError extends Error {
