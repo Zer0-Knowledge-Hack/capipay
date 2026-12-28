@@ -57,6 +57,42 @@ describe("a session that can be paid", () => {
     expect(css).toMatch(/^\.computer-only \{ display: none; \}\s+@media \(hover: hover\) and \(pointer: fine\) \{ \.computer-only \{ display: block; \} \}/m);
   });
 
+  for (const lang of LANGS) {
+    test(`a test payment says so before the amount and the payment details (${lang})`, () => {
+      const t = DICTS[lang];
+      const html = render(session(), { lang });
+      expect(html).toContain(t.testPayment);
+      for (const detail of ['class="amount"', INSTRUCTIONS.muxed_destination, 'class="qr"']) expect(html.indexOf(t.testPayment)).toBeLessThan(html.indexOf(detail));
+      expect(render(session({ instructions: { ...INSTRUCTIONS, network: "mainnet" } }), { lang })).not.toContain(t.testPayment);
+    });
+
+    test(`copy and paste is three steps in order: address, asset, amount (${lang})`, () => {
+      const t = DICTS[lang];
+      const steps = render(session(), { lang }).split('<ol class="steps">')[1]!.split("</ol>")[0]!.split("<li>").slice(1);
+      expect(steps).toHaveLength(3);
+      expect(steps[0]).toContain(t.stepAddress);
+      expect(steps[0]).toContain(INSTRUCTIONS.muxed_destination);
+      expect(steps[1]).toContain(t.chooseAsset("USDC"));
+      expect(steps[2]).toContain(t.stepAmount);
+      expect(steps[2]).toContain(`aria-label="${t.copyLabel(t.amountToSend)}"`);
+    });
+
+    test(`the asset issuer is in its own closed section, which says when to use it (${lang})`, () => {
+      const t = DICTS[lang];
+      const [before, section] = render(session(), { lang }).split(`<details><summary>${t.checkAsset("USDC")}</summary>`);
+      expect(before).not.toContain(INSTRUCTIONS.asset_issuer);
+      expect(section).toContain(t.checkAssetWhen("USDC"));
+      expect(section).toContain(INSTRUCTIONS.asset_issuer);
+    });
+  }
+
+  test("text sizes are in rem, so they follow the text size the buyer chose in the browser", async () => {
+    const css = await Bun.file(new URL("../src/app.css", import.meta.url)).text();
+    const sizes = [...css.matchAll(/font(?:-size)?: ([^;]+);/g)].map((m) => m[1]!);
+    expect(sizes.length).toBeGreaterThan(10);
+    expect(sizes.filter((size) => size.includes("px"))).toEqual([]);
+  });
+
   test("a partly paid one never says to use the memo again: the buyer may have paid without one", () => {
     for (const lang of LANGS) expect(DICTS[lang].views.partial.text("1.25", "4.50 USDC")).not.toMatch(/memo/i);
   });
