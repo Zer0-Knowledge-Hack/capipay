@@ -162,6 +162,15 @@ describe.skipIf(!hasDatabase)("webhook delivery", () => {
     expect([...(await attempts())]).toEqual([{ response_status: null, error: "invalid_url" }]);
   });
 
+  test("an endpoint on CapiPay's own host is not called", async () => {
+    await waiting();
+    await db.sql()`update webhook_endpoints set url = 'https://preview.capipay-testnet.pages.dev./hook'`;
+    const [id] = await dispatch();
+    expect(await deliver(id!)).toBe("pending");
+    expect(received).toEqual([]);
+    expect([...(await attempts())]).toEqual([{ response_status: null, error: "invalid_url" }]);
+  });
+
   test("a message that arrives twice at once is sent once", async () => {
     await waiting();
     const [id] = await dispatch();

@@ -2,10 +2,29 @@ import { describe, expect, test } from "bun:test";
 import { memoReference, reconcile, signWebhook, type IncomingPayment } from "@capipay/domain";
 import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "../src/networks";
 import { createPaymentRepository } from "../src/payment-repository";
+import { OWN_HOSTS } from "../src/webhook-url";
 import { useApi, type Json } from "./api";
 import { hasDatabase } from "./db";
 
 const URL_A = "https://example.com/hooks";
+
+/** The deployed API and checkout, and preview addresses of both. */
+const OWN_URLS = [
+  "https://capipay-testnet.pages.dev/hooks",
+  "https://CapiPay-Testnet.Pages.dev./hooks",
+  "https://1a2b3c4d.capipay-testnet.pages.dev/",
+  "https://capipay-checkout.pages.dev/",
+  "https://my-branch.capipay-checkout.pages.dev./",
+];
+
+// A Pages project added or renamed under apps/*/gateway has to be refused too.
+test("every public address in the gateway configurations is one of CapiPay's own hosts", async () => {
+  for (const app of ["api", "checkout"]) {
+    const config = await Bun.file(new URL(`../../${app}/gateway/wrangler.jsonc`, import.meta.url)).text();
+    const [, name] = /"name":\s*"([^"]+)"/.exec(config)!;
+    expect(OWN_HOSTS).toContain(`${name}.pages.dev`);
+  }
+});
 
 describe.skipIf(!hasDatabase)("webhooks", () => {
   const { db, call, newMerchant } = useApi();
@@ -95,6 +114,16 @@ describe.skipIf(!hasDatabase)("webhooks", () => {
       expect(res.body.error.code).toBe("invalid_webhook_url");
     }
     expect((await call("POST", "/v1/webhook_endpoints", undefined, { url: URL_A })).status).toBe(401);
+    expect((await call("GET", "/v1/webhook_endpoints", api_key)).body).toEqual({ data: [] });
+  });
+
+  test("rejects a URL on CapiPay's own public hosts", async () => {
+    const { api_key } = await newMerchant();
+    for (const url of OWN_URLS) {
+      const res = await call("POST", "/v1/webhook_endpoints", api_key, { url });
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe("invalid_webhook_url");
+    }
     expect((await call("GET", "/v1/webhook_endpoints", api_key)).body).toEqual({ data: [] });
   });
 

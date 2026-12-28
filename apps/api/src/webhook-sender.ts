@@ -1,4 +1,5 @@
-import { parseWebhookUrl, signWebhook, WEBHOOK_TIMEOUT_MS, type WebhookSender } from "@capipay/domain";
+import { signWebhook, WEBHOOK_TIMEOUT_MS, type WebhookSender } from "@capipay/domain";
+import { parseMerchantWebhookUrl } from "./webhook-url";
 
 export interface WebhookSenderOptions {
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
@@ -14,7 +15,7 @@ export function createWebhookSender({ fetch: post = (url, init) => fetch(url, in
     async send({ messageId, url, secret, payload }) {
       let target: string;
       try {
-        target = parseWebhookUrl(url);
+        target = parseMerchantWebhookUrl(url);
       } catch {
         return { responseStatus: null, error: "invalid_url" };
       }
