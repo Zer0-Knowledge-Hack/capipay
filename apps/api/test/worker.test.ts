@@ -19,6 +19,7 @@ test("answers a JSON 500 when the database URL is missing", async () => {
     const res = await worker.fetch(new Request("http://api.test/health"), {}, ctx);
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: { code: "internal_error", message: "Something went wrong" } });
+    expect([res.headers.get("cache-control"), res.headers.get("x-content-type-options")]).toEqual(["no-store", "nosniff"]);
   } finally {
     console.error = original;
   }

@@ -1,5 +1,6 @@
 import type { ExecutionContext } from "hono";
 import postgres from "postgres";
+import { ANSWER_HEADERS } from "./app";
 import { buildApp } from "./composition";
 import { parseEnv, type AlarmNamespace, type Bindings } from "./env";
 
@@ -7,7 +8,7 @@ export { PayoutSender } from "./payout-sender";
 export { PaymentWatcher } from "./watcher";
 
 const internalError = () =>
-  Response.json({ error: { code: "internal_error", message: "Something went wrong" } }, { status: 500 });
+  Response.json({ error: { code: "internal_error", message: "Something went wrong" } }, { status: 500, headers: ANSWER_HEADERS });
 
 /** Starts the alarm loop of a Durable Object if it is not running. */
 async function ensureLoop(namespace: AlarmNamespace | undefined, binding: string, name: "watcher" | "sender"): Promise<void> {
