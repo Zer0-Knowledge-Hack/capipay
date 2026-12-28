@@ -50,5 +50,5 @@
       "localConnectionString": "postgres://capipay:capipay@127.0.0.1:54329/capipay"
     }
   ]
-  // Secrets (never in this file): wrangler secret put ADMIN_TOKEN, wrangler secret put PAYOUT_SECRET
+  // Secrets (never in this file): wrangler secret put ADMIN_TOKEN, wrangler secret put PAYOUT_SECRET, wrangler secret put PIN_SECRET
 }

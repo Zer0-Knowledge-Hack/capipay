@@ -62,6 +62,6 @@ describe("Google's keys", () => {
     await keys();
     await keys();
     expect(calls).toBe(2);
-    expect(createGoogleKeys(async () => new Response("", { status: 500 }))()).rejects.toThrow(/500/);
+    await expect(createGoogleKeys(async () => new Response("", { status: 500 }))()).rejects.toThrow(/500/);
   });
 });

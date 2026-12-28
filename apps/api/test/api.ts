@@ -20,6 +20,7 @@ interface ApiOptions {
   member?: number;
   googleClientId?: string | null;
   googleKeys?: GoogleKeys;
+  pinSecret?: string | null;
 }
 
 /** The whole app, wired as in production, over a fresh test schema. */
@@ -42,6 +43,7 @@ export function useApi(limits: ApiOptions = {}) {
     signInLimiter: fakeLimiter(limits.signIn),
     memberLimiter: fakeLimiter(limits.member),
     googleClientId: limits.googleClientId === undefined ? CLIENT_ID : limits.googleClientId,
+    pinSecret: limits.pinSecret === undefined ? "p".repeat(32) : limits.pinSecret,
     horizonUrl: "https://horizon.test",
   };
   const app = () => buildApp(config, db.sql(), limits.googleKeys);

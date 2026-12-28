@@ -6,12 +6,16 @@ import { createGoogleIdentity, googleKeys, type GoogleKeys } from "./google";
 import { createPaymentLinkRepository } from "./link-repository";
 import { mountLinkRoutes } from "./link-routes";
 import { createMemberRepository } from "./member-repository";
-import { hasSessionCookie, mountMemberRoutes, requireMember } from "./member-routes";
+import { mountMemberRoutes } from "./member-routes";
+import { beforeSignIn as signInGate, hasSessionCookie, requireMember, requireOwner } from "./member-session";
+import { createPinHasher } from "./pin";
 import { mountPublicRoutes } from "./public-routes";
 import { createRepository } from "./repository";
 import { createSessionRepository } from "./session-repository";
 import { mountSessionRoutes } from "./session-routes";
 import { mountRoutes } from "./routes";
+import { createTeamRepository } from "./team-repository";
+import { mountTeamRoutes } from "./team-routes";
 import { createWebhookRepository } from "./webhook-repository";
 import { mountWebhookRoutes } from "./webhook-routes";
 
@@ -19,21 +23,31 @@ import { mountWebhookRoutes } from "./webhook-routes";
 export function buildApp(config: Config, sql: Sql, keys: GoogleKeys = googleKeys): Hono<AppEnv> {
   const accounts = createRepository(sql);
   const members = createMemberRepository(sql);
+  const beforeSignIn = signInGate(config.signInLimiter);
   const signedIn = requireMember(members, config.memberLimiter);
+  const owner = requireOwner(signedIn);
   const apiKey = requireApiKey({
     apiKeyLimiter: config.apiKeyLimiter,
     findAccountIdByKeyHash: (hash) => accounts.findAccountIdByKeyHash(hash),
   });
-  // An API key, or a signed-in member. A request with an authorization header is never treated as a member's.
+  // An API key, or a signed-in owner. A request with an authorization header is never treated as a person's.
   const merchant: MiddlewareHandler<AppEnv> = (c, next) =>
-    c.req.header("authorization") === undefined && hasSessionCookie(c) ? signedIn(c, next) : apiKey(c, next);
+    c.req.header("authorization") === undefined && hasSessionCookie(c) ? owner(c, next) : apiKey(c, next);
   const clientId = config.googleClientId;
   return createApp((app) => {
     mountMemberRoutes(app, {
+      beforeSignIn,
       signedIn,
       members,
       google: clientId === null ? null : { clientId, verify: createGoogleIdentity(clientId, keys) },
-      signInLimiter: config.signInLimiter,
+    });
+    mountTeamRoutes(app, {
+      beforeSignIn,
+      signedIn,
+      owner,
+      members,
+      team: createTeamRepository(sql),
+      hashPin: config.pinSecret === null ? null : createPinHasher(config.pinSecret),
     });
     mountRoutes(app, { merchant, adminToken: config.adminToken, repository: accounts });
     const links = createPaymentLinkRepository(sql);

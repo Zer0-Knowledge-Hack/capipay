@@ -38,9 +38,10 @@ describe.skipIf(!hasDatabase)("signing in with Google", () => {
     expect([me.status, me.body]).toEqual([200, res.body]);
   });
 
-  test("the same person comes back to the same account, even with a new email", async () => {
+  test("the same person comes back to the same account, and a new email or name is updated", async () => {
     const first = await signIn({ sub: "back-1" }, { business_name: "Uno" });
-    const again = await signIn({ sub: "back-1", email: "other@example.com" }, { business_name: "Dos" });
+    const again = await signIn({ sub: "back-1", email: "other@example.com", name: "Ana Paz" }, { business_name: "Dos" });
+    expect(again.body.member).toMatchObject({ id: first.body.member.id, email: "other@example.com", name: "Ana Paz" });
     expect([again.status, again.body.account]).toEqual([200, first.body.account]);
     expect(again.cookie).not.toBe(first.cookie);
   });
@@ -65,6 +66,7 @@ describe.skipIf(!hasDatabase)("signing in with Google", () => {
       expect((await signIn({ sub: "x" }, { business_name: "X" }, { "sec-fetch-site": site })).status).toBe(403);
     }
     expect((await signIn({ sub: "x" }, { business_name: "X" }, {})).status).toBe(403);
+    expect((await api.call("POST", "/v1/auth/google/start", undefined, undefined, { "sec-fetch-site": "cross-site" })).status).toBe(403);
   });
 });
 
