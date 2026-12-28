@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { PaymentPage, PaymentSource } from "@capipay/domain";
 import { HorizonError } from "../src/horizon";
 import type { ProcessResult } from "../src/payment-processing";
-import { PaymentWatcher, runTick, type WatcherState } from "../src/watcher";
+import { createPageGate, PaymentWatcher, runTick, SWEEP_MS, type WatcherState } from "../src/watcher";
 
 const EMPTY: ProcessResult = { applied: 0, unallocated: 0, ignored: 0, duplicates: 0, expired: 0 };
 const pageOf = (n: number, nextCursor = "c2", rawCount?: number): PaymentPage => ({
@@ -122,6 +122,55 @@ describe("runTick", () => {
 
   test("a success after errors resets the backoff", async () => {
     expect(await runTick(deps(async () => pageOf(0)), { cursor: "c1", failures: 4 })).toMatchObject({ failures: 0, delayMs: 5000 });
+  });
+});
+
+describe("createPageGate", () => {
+  function gate() {
+    let now = 1_800_000_000_000;
+    const seen: number[] = [];
+    const pass = createPageGate(() => now);
+    return {
+      seen,
+      wait: (ms: number) => void (now += ms),
+      send: (payments: number) => pass(pageOf(payments), async (page) => void seen.push(page.payments.length)),
+    };
+  }
+
+  test("the first page reaches the database even when it is empty", async () => {
+    const g = gate();
+    await g.send(0);
+    expect(g.seen).toEqual([0]);
+  });
+
+  test("empty pages reach the database once every 30 s, not on every tick", async () => {
+    const g = gate();
+    for (let i = 0; i < 12; i++) {
+      await g.send(0);
+      g.wait(5000);
+    }
+    expect(SWEEP_MS).toBe(30_000);
+    expect(g.seen).toEqual([0, 0]);
+  });
+
+  test("a page with payments never waits", async () => {
+    const g = gate();
+    await g.send(0);
+    await g.send(1);
+    await g.send(2);
+    expect(g.seen).toEqual([0, 1, 2]);
+  });
+
+  test("a failure is thrown and does not count, so the next empty page tries again", async () => {
+    const pass = createPageGate(() => 0);
+    let calls = 0;
+    const failing = async () => {
+      calls++;
+      throw new Error("db down");
+    };
+    await expect(pass(pageOf(0), failing)).rejects.toThrow("db down");
+    await expect(pass(pageOf(0), failing)).rejects.toThrow("db down");
+    expect(calls).toBe(2);
   });
 });
 

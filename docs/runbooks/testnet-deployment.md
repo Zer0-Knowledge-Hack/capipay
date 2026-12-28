@@ -162,5 +162,6 @@ The sender starts within a minute or two and sends **every** pending payout. If 
 
 ## Limits
 
-- **The database never sleeps**, because the watcher writes to it every 5 seconds. The free plan of Neon includes 100 CU-hours a month, about 16 days at 0.25 CU. When they run out, the database stops until the next month. Check the usage in the Neon console every week. To bring it back sooner, change to the Launch plan: about USD 19 a month at this size. The watcher then reads the payments it missed.
+- **The database never sleeps**, because the watcher writes to it every 30 seconds. The free plan of Neon includes 100 CU-hours a month, about 16 days at 0.25 CU. When they run out, the database stops until the next month. Check the usage in the Neon console every week. To bring it back sooner, change to the Launch plan: about USD 19 a month at this size. The watcher then reads the payments it missed.
+- **100,000 database queries a day**, the free limit of Hyperdrive. When they run out, the API cannot open sessions and payments are not detected until 00:00 UTC; the watcher then reads what it missed. With no payments, the watcher and the payout sender use about 23,000 a day. Cloudflare sends an email at 75%, 90% and 100%.
 - **Merchants are paid only when `PAYOUT_SECRET` is set** (step 2). Until then their payouts are recorded as pending. To check them: [testnet-payments.md](testnet-payments.md#5-check-the-payout).
