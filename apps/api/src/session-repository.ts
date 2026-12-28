@@ -1,6 +1,17 @@
 import type { SessionReference, SessionStatus } from "@capipay/domain";
-import type { Sql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
+import { heldStock } from "./catalog-repository";
 import { recordSessionEvent } from "./session-events";
+
+/** One line of a cart as it was sold. `unit_price` is in 7-decimal units. */
+export interface SessionItem {
+  product_id: string;
+  variant_id: string;
+  name: string;
+  variant_name: string;
+  unit_price: string;
+  quantity: number;
+}
 
 export interface CheckoutSession {
   id: string;
@@ -10,6 +21,8 @@ export interface CheckoutSession {
   /** The person who made the charge. Null for a payment link or an API key. */
   createdBy: string | null;
   amount: bigint;
+  /** Null for a sale of an amount alone. */
+  items: SessionItem[] | null;
   /** One per network the session can be paid on. */
   references: SessionReference[];
   status: SessionStatus;
@@ -28,6 +41,8 @@ export interface NewCheckoutSession {
   paymentLinkId: string | null;
   createdBy: string | null;
   amount: bigint;
+  /** With items, `storeId` is required: the stock is the one of that store. */
+  items?: SessionItem[] | null;
   /** One per network the session can be paid on. */
   references: SessionReference[];
   expiresAt: Date;
@@ -50,8 +65,19 @@ export class SessionConflict extends Error {
   }
 }
 
+/** The store does not have enough left of an item, counting the carts that can still be paid. */
+export class OutOfStock extends Error {
+  constructor() {
+    super("out of stock");
+    this.name = "OutOfStock";
+  }
+}
+
 export interface SessionRepository {
-  /** Inserts the session in `created` with its first event. Throws SessionConflict on a taken payment reference or key. */
+  /**
+   * Inserts the session in `created` with its first event. Throws SessionConflict on a taken payment reference or key,
+   * and OutOfStock when the store has fewer items left.
+   */
   createSession(session: NewCheckoutSession): Promise<CheckoutSession>;
   getSession(accountId: string, id: string): Promise<CheckoutSession | null>;
   /** Any account's session: for the public checkout, which must never expose who owns it. */
@@ -74,6 +100,7 @@ interface SessionRow {
   payment_link_id: string | null;
   created_by: string | null;
   amount: string;
+  items: SessionItem[] | null;
   payment_references: SessionReference[] | null;
   status: SessionStatus;
   paid_total: string;
@@ -90,6 +117,7 @@ export const toSession = (row: SessionRow): CheckoutSession => ({
   paymentLinkId: row.payment_link_id,
   createdBy: row.created_by,
   amount: BigInt(row.amount),
+  items: row.items,
   references: row.payment_references ?? [],
   status: row.status,
   paidTotal: BigInt(row.paid_total),
@@ -115,16 +143,35 @@ export function createSessionRepository(sql: Sql): SessionRepository {
       from session_references r where r.session_id = s.id
     ) as payment_references
   `;
+  /** Locks the stock of the cart, so two carts never take the same last item, and checks that there is enough. */
+  async function assertStock(tx: TransactionSql, storeId: string, items: string): Promise<void> {
+    const cart = tx`json_to_recordset(${items}::text::json) as i (variant_id text, quantity integer)`;
+    await tx`
+      select 1 from store_variants where store_id = ${storeId} and variant_id in (select variant_id from ${cart})
+      order by variant_id for update
+    `;
+    // Another statement, so it sees what the carts before this one left.
+    const missing = await tx`
+      select 1 from ${cart}
+      join store_variants sv on sv.store_id = ${storeId} and sv.variant_id = i.variant_id
+      left join (${heldStock(sql, storeId)}) h on h.variant_id = i.variant_id
+      where sv.stock - coalesce(h.quantity, 0) < i.quantity limit 1
+    `;
+    if (missing.length > 0) throw new OutOfStock();
+  }
+
   return {
     async createSession(s) {
+      const items = s.items ? JSON.stringify(s.items) : null;
       try {
         return await sql.begin(async (tx) => {
+          if (items !== null) await assertStock(tx, s.storeId!, items);
           const [row] = await tx<SessionRow[]>`
             insert into checkout_sessions (
-              id, account_id, store_id, payment_link_id, created_by, amount, status, expires_at,
+              id, account_id, store_id, payment_link_id, created_by, amount, items, status, expires_at,
               idempotency_key, idempotency_fingerprint, created_at, updated_at
             ) values (
-              ${s.id}, ${s.accountId}, ${s.storeId}, ${s.paymentLinkId}, ${s.createdBy}, ${s.amount.toString()},
+              ${s.id}, ${s.accountId}, ${s.storeId}, ${s.paymentLinkId}, ${s.createdBy}, ${s.amount.toString()}, ${items}::text::jsonb,
               'created', ${s.expiresAt}, ${s.idempotency?.key ?? null}, ${s.idempotency?.fingerprint ?? null},
               ${s.createdAt}, ${s.createdAt}
             ) returning *

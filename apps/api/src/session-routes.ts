@@ -3,10 +3,12 @@ import type { Context, Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { ApiError, canSeeStore, chooseStore, readJson, type AppEnv } from "./app";
 import { sha256Hex } from "./auth";
+import { cartBody, priceCart } from "./carts";
+import type { CatalogRepository } from "./catalog-repository";
 import type { PaymentLinkRepository } from "./link-repository";
 import { assertCanReceive } from "./link-routes";
 import type { Repository } from "./repository";
-import { SessionConflict, type CheckoutSession, type SessionRepository } from "./session-repository";
+import { SessionConflict, type CheckoutSession, type SessionItem, type SessionRepository } from "./session-repository";
 import { eventJson, insertSession, sessionJson } from "./sessions";
 
 const IDEMPOTENCY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -18,14 +20,18 @@ export interface SessionRouteDeps {
   accounts: Repository;
   links: PaymentLinkRepository;
   sessions: SessionRepository;
+  catalog: CatalogRepository;
   now?: () => Date;
 }
 
-const createBody = z.object({
-  amount: z.string(),
-  store_id: z.string().nullable().optional(),
-  session_ttl_seconds: z.number().optional(),
-});
+const createBody = z
+  .object({
+    amount: z.string().optional(),
+    items: cartBody.optional(),
+    store_id: z.string().nullable().optional(),
+    session_ttl_seconds: z.number().optional(),
+  })
+  .refine((body) => (body.amount === undefined) !== (body.items === undefined), "Send an amount or items, and not both");
 
 /**
  * A retry that returns the session an earlier request with the same `Idempotency-Key` created is
@@ -41,7 +47,7 @@ function replayed(c: Context, session: CheckoutSession) {
 const notFound = () => new ApiError(404, "not_found", "Checkout session not found");
 
 export function mountSessionRoutes(app: Hono<AppEnv>, deps: SessionRouteDeps): void {
-  const { staff, accounts, links, sessions } = deps;
+  const { staff, accounts, links, sessions, catalog } = deps;
   const now = deps.now ?? (() => new Date());
 
   /** A live session already made with this key: the same request replays it, a different one is refused. */
@@ -65,26 +71,32 @@ export function mountSessionRoutes(app: Hono<AppEnv>, deps: SessionRouteDeps): v
       throw new ApiError(400, "invalid_request", "Idempotency-Key must be 1 to 255 printable ASCII characters");
     }
     const body = await readJson(c, createBody);
-    const amount = parsePaymentAmount(body.amount);
+    const typed = body.amount === undefined ? null : parsePaymentAmount(body.amount);
     const ttlSeconds = validateSessionTtl(body.session_ttl_seconds);
     const requested = body.store_id ?? null;
     const createdBy = c.get("member")?.id ?? null;
     // Who asks is part of the request: one person never gets back the sale of another.
-    const request = [amount.toString(), requested, ttlSeconds, ...(createdBy === null ? [] : [createdBy])];
+    const request = [typed === null ? body.items : typed.toString(), requested, ttlSeconds, ...(createdBy === null ? [] : [createdBy])];
     const fingerprint = await sha256Hex(JSON.stringify(request));
 
     if (key !== undefined) {
       const previous = await replay(accountId, key, fingerprint);
       if (previous) return replayed(c, previous);
     }
-    const storeId = await chooseStore(c, requested, (id) => links.storeBelongsTo(accountId, id));
+    let storeId = await chooseStore(c, requested, (id) => links.storeBelongsTo(accountId, id));
     await assertCanReceive(accounts, accountId);
+    let sale: { amount: bigint; items: SessionItem[] | null };
+    if (typed !== null) sale = { amount: typed, items: null };
+    else {
+      storeId ??= await catalog.defaultStore(accountId);
+      sale = await priceCart(catalog, { accountId, storeId, cart: body.items!, now: now() });
+    }
 
     try {
       const idempotency = key === undefined ? null : { key, fingerprint };
       const session = await insertSession(
         { sessions, now },
-        { accountId, storeId, paymentLinkId: null, createdBy, amount, ttlSeconds, idempotency },
+        { accountId, storeId, paymentLinkId: null, createdBy, ...sale, ttlSeconds, idempotency },
       );
       return c.json(sessionJson(session), 201);
     } catch (error) {

@@ -17,7 +17,7 @@
   // Public endpoints. Keys: client IP plus link for opening a link, client IP alone for opening any link,
   // the link alone for sessions created from it, client IP for the checkout view.
   // API_KEY_LIMITER covers every route that takes an API key, by client IP. SIGN_IN_LIMITER covers signing in,
-  // and MEMBER_LIMITER the requests of signed-in people, also by client IP.
+  // and MEMBER_LIMITER the requests of signed-in people, also by client IP. PHOTO_LIMITER covers the photos of the shops.
   // The view allows 60 a minute per IP: poll every 3 to 5 seconds (12 to 20 a minute), not every second.
   "ratelimits": [
     { "name": "OPEN_LINK_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
@@ -26,7 +26,8 @@
     { "name": "LINK_SESSION_LIMITER", "namespace_id": "1004", "simple": { "limit": 120, "period": 60 } },
     { "name": "API_KEY_LIMITER", "namespace_id": "1005", "simple": { "limit": 30, "period": 60 } },
     { "name": "SIGN_IN_LIMITER", "namespace_id": "1006", "simple": { "limit": 20, "period": 60 } },
-    { "name": "MEMBER_LIMITER", "namespace_id": "1007", "simple": { "limit": 120, "period": 60 } }
+    { "name": "MEMBER_LIMITER", "namespace_id": "1007", "simple": { "limit": 120, "period": 60 } },
+    { "name": "PHOTO_LIMITER", "namespace_id": "1008", "simple": { "limit": 300, "period": 60 } }
   ],
   // One payment watcher. Its alarm polls Horizon every ~5 s; the cron restarts the loop if it ever stops.
   // One payout sender, started by the cron only when PAYOUT_SECRET is set.

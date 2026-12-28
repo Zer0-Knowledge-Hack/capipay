@@ -1,7 +1,9 @@
 import { expiresAt, formatUsdc, generateMemoId, memoReference, type RandomBytes } from "@capipay/domain";
+import { ApiError } from "./app";
 import { newId, randomBytes } from "./auth";
 import { STELLAR_TESTNET, stellarMemo } from "./networks";
-import { SessionConflict, type CheckoutSession, type SessionEvent, type SessionRepository } from "./session-repository";
+import { itemsJson } from "./carts";
+import { OutOfStock, SessionConflict, type CheckoutSession, type SessionEvent, type SessionItem, type SessionRepository } from "./session-repository";
 
 /** A random 63-bit memo collides with odds near 2^-63; a few retries are plenty. */
 const REFERENCE_ATTEMPTS = 5;
@@ -18,6 +20,7 @@ export interface SessionInput {
   paymentLinkId: string | null;
   createdBy: string | null;
   amount: bigint;
+  items?: SessionItem[] | null;
   ttlSeconds: number;
   idempotency: { key: string; fingerprint: string } | null;
 }
@@ -35,12 +38,14 @@ export async function insertSession(deps: SessionServiceDeps, input: SessionInpu
         paymentLinkId: input.paymentLinkId,
         createdBy: input.createdBy,
         amount: input.amount,
+        items: input.items ?? null,
         references: [{ network: STELLAR_TESTNET, ...memoReference(generateMemoId(random)) }],
         expiresAt: expiresAt(createdAt, input.ttlSeconds),
         createdAt,
         idempotency: input.idempotency,
       });
     } catch (error) {
+      if (error instanceof OutOfStock) throw new ApiError(422, "out_of_stock", "There is not enough stock of one of the items");
       if (!(error instanceof SessionConflict && error.kind === "reference")) throw error;
     }
   }
@@ -57,6 +62,7 @@ export const sessionJson = (s: CheckoutSession) => ({
   paid_total: formatUsdc(s.paidTotal),
   overpaid_amount: formatUsdc(s.overpaidAmount),
   currency: "USDC",
+  items: itemsJson(s.items),
   memo: stellarMemo(s).toString(),
   expires_at: s.expiresAt.toISOString(),
   created_at: s.createdAt.toISOString(),

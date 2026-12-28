@@ -1,0 +1,211 @@
+import { discounted, formatUsdc, MAX_ITEM_QUANTITY, parsePaymentAmount, parseUsdc, validateSessionTtl } from "@capipay/domain";
+import type { Context, Hono, MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+import { ApiError, canSeeStore, clientIp, enforce, readJson, type AppEnv } from "./app";
+import { newId } from "./auth";
+import { cartBody, currentPrice, priceCart } from "./carts";
+import { MAX_PRODUCTS, type CatalogRepository, type Offer, type Product, type ProductInput, type ProductWrite } from "./catalog-repository";
+import type { RateLimiter } from "./env";
+import type { CheckoutSession, SessionRepository } from "./session-repository";
+import { insertSession } from "./sessions";
+
+export interface CatalogRouteDeps {
+  merchant: MiddlewareHandler<AppEnv>;
+  manager: MiddlewareHandler<AppEnv>;
+  staff: MiddlewareHandler<AppEnv>;
+  catalog: CatalogRepository;
+}
+
+const MAX_PHOTO_BYTES = 400_000;
+
+const productBody = z.object({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(1000).default(""),
+  category: z.string().trim().max(50).nullable().default(null),
+  discount_percent: z.number().default(0),
+  discount_ends_at: z.iso.datetime({ offset: true }).nullable().default(null),
+  variants: z.array(z.object({ id: z.string().optional(), name: z.string().trim().max(60), price: z.string() })).min(1).max(20),
+});
+
+const settingsBody = z.object({
+  price: z.string().nullable().default(null),
+  stock: z.number().int().min(0).max(1_000_000).nullable().default(null),
+  available: z.boolean().default(true),
+});
+
+function toInput(body: z.infer<typeof productBody>): ProductInput {
+  // Refuses a discount that is out of range.
+  discounted(0n, body.discount_percent);
+  return {
+    name: body.name,
+    description: body.description,
+    category: body.category || null,
+    discountPercent: body.discount_percent,
+    discountEndsAt: body.discount_ends_at === null ? null : new Date(body.discount_ends_at),
+    variants: body.variants.map((v) => ({ id: v.id ?? newId("var"), isNew: v.id === undefined, name: v.name, price: parsePaymentAmount(v.price) })),
+  };
+}
+
+const notFound = (what: string) => new ApiError(404, "not_found", `${what} not found`);
+
+function assertSaved(result: ProductWrite): void {
+  if (result === "not_found") throw notFound("Product");
+  if (result === "invalid_variant") throw new ApiError(422, "invalid_variant", "A variant does not belong to this product");
+  if (result === "too_many") throw new ApiError(422, "too_many_products", `An account has up to ${MAX_PRODUCTS} products`);
+}
+
+/** The type of an image, read from its first bytes: what the client says is not trusted. */
+function imageType(data: Uint8Array): string | null {
+  const starts = (at: number, bytes: number[]) => bytes.every((byte, i) => data[at + i] === byte);
+  if (starts(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
+  if (starts(0, [0xff, 0xd8, 0xff])) return "image/jpeg";
+  if (starts(0, [0x52, 0x49, 0x46, 0x46]) && starts(8, [0x57, 0x45, 0x42, 0x50])) return "image/webp";
+  return null;
+}
+
+export function mountCatalogRoutes(app: Hono<AppEnv>, { merchant, manager, staff, catalog }: CatalogRouteDeps): void {
+  const productJson = (c: Context<AppEnv>, p: Product) => ({
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    category: p.category,
+    discount_percent: p.discountPercent,
+    discount_ends_at: p.discountEndsAt?.toISOString() ?? null,
+    photo_id: p.photoId,
+    variants: p.variants.map((v) => ({ id: v.id, name: v.name, price: formatUsdc(v.price) })),
+    stores: p.stores
+      .filter((s) => canSeeStore(c, s.storeId))
+      .map((s) => ({ store_id: s.storeId, variant_id: s.variantId, price: s.price === null ? null : formatUsdc(s.price), stock: s.stock, available: s.available })),
+  });
+  const current = async (c: Context<AppEnv>, id: string) => {
+    const product = await catalog.getProduct(c.get("accountId"), id);
+    if (!product) throw notFound("Product");
+    return productJson(c, product);
+  };
+
+  app.get("/v1/products", staff, async (c) => c.json({ data: (await catalog.listProducts(c.get("accountId"))).map((p) => productJson(c, p)) }));
+
+  app.post("/v1/products", merchant, async (c) => {
+    const input = toInput(await readJson(c, productBody));
+    const id = newId("prod");
+    assertSaved(await catalog.createProduct(c.get("accountId"), id, input));
+    return c.json(await current(c, id), 201);
+  });
+
+  app.put("/v1/products/:id", merchant, async (c) => {
+    const id = c.req.param("id");
+    assertSaved(await catalog.updateProduct(c.get("accountId"), id, toInput(await readJson(c, productBody))));
+    return c.json(await current(c, id));
+  });
+
+  app.post("/v1/products/:id/archive", merchant, async (c) => {
+    if (!(await catalog.archiveProduct(c.get("accountId"), c.req.param("id")))) throw notFound("Product");
+    return c.json({ archived: true });
+  });
+
+  app.put("/v1/products/:id/photo", merchant, bodyLimit({ maxSize: MAX_PHOTO_BYTES }), async (c) => {
+    const data = new Uint8Array(await c.req.arrayBuffer());
+    const contentType = imageType(data);
+    if (contentType === null) throw new ApiError(422, "invalid_photo", "The photo must be a JPEG, PNG or WebP image");
+    const id = newId("photo");
+    if (!(await catalog.setPhoto(c.get("accountId"), c.req.param("id"), { id, contentType, data }))) throw notFound("Product");
+    return c.json({ photo_id: id });
+  });
+
+  app.put("/v1/stores/:store/variants/:variant", manager, async (c) => {
+    const body = await readJson(c, settingsBody);
+    const settings = {
+      storeId: c.req.param("store"),
+      variantId: c.req.param("variant"),
+      price: body.price === null ? null : parsePaymentAmount(body.price),
+      stock: body.stock,
+      available: body.available,
+    };
+    if (!canSeeStore(c, settings.storeId) || !(await catalog.setStoreVariant(c.get("accountId"), settings))) throw notFound("Store or variant");
+    return c.json({ store_id: settings.storeId, variant_id: settings.variantId, ...body });
+  });
+}
+
+export interface ShopRouteDeps {
+  catalog: CatalogRepository;
+  sessions: SessionRepository;
+  /** Opens a session for the buyer to pay, as a payment link does. */
+  open(session: CheckoutSession): Promise<object>;
+  viewLimiter: RateLimiter;
+  photoLimiter: RateLimiter;
+  /** The same three limits as opening a payment link. */
+  openIpLimiter: RateLimiter;
+  openLinkLimiter: RateLimiter;
+  linkSessionLimiter: RateLimiter;
+  now: () => Date;
+}
+
+/** What a buyer sees of a store, without an account. */
+export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
+  const { catalog, sessions, now } = deps;
+  const findShop = async (id: string) => {
+    const shop = await catalog.findShop(id);
+    if (!shop) throw notFound("Shop");
+    return shop;
+  };
+
+  function productsJson(offers: Offer[]) {
+    const products = new Map<string, { id: string; name: string; description: string; category: string | null; photo_id: string | null; discount_percent: number; variants: object[] }>();
+    for (const offer of offers) {
+      const { percent, price } = currentPrice(offer, now());
+      const { productId: id, name, description, category, photoId: photo_id } = offer;
+      const product = products.get(id) ?? { id, name, description, category, photo_id, discount_percent: percent, variants: [] };
+      products.set(id, product);
+      product.variants.push({
+        id: offer.variantId,
+        name: offer.variantName,
+        price: formatUsdc(price),
+        list_price: formatUsdc(offer.price),
+        max_quantity: Math.min(offer.left ?? MAX_ITEM_QUANTITY, MAX_ITEM_QUANTITY),
+      });
+    }
+    return [...products.values()];
+  }
+
+  app.get("/v1/public/shops/:id", async (c) => {
+    await enforce(deps.viewLimiter, clientIp(c));
+    const shop = await findShop(c.req.param("id"));
+    const offers = await catalog.listOffers(shop.accountId, shop.storeId);
+    return c.json({ store: { id: shop.storeId, name: shop.name, business: shop.business, country: shop.country }, products: productsJson(offers) });
+  });
+
+  app.post("/v1/public/shops/:id/sessions", async (c) => {
+    const ip = clientIp(c);
+    const id = c.req.param("id");
+    await enforce(deps.openIpLimiter, ip);
+    await enforce(deps.openLinkLimiter, `${ip}:${id}`);
+    const body = await readJson(c, z.object({ items: cartBody, expected_total: z.string().optional() }));
+    const shop = await findShop(id);
+    await enforce(deps.linkSessionLimiter, shop.storeId);
+    const { accountId, storeId } = shop;
+    const { amount, items } = await priceCart(catalog, { accountId, storeId, cart: body.items, now: now() });
+    if (body.expected_total !== undefined && parseUsdc(body.expected_total) !== amount) {
+      throw new ApiError(409, "price_changed", "The prices changed. Check the cart again");
+    }
+    const session = await insertSession(
+      { sessions, now },
+      { accountId, storeId, paymentLinkId: null, createdBy: null, amount, items, ttlSeconds: validateSessionTtl(undefined), idempotency: null },
+    );
+    return c.json(await deps.open(session), 201);
+  });
+
+  app.get("/v1/public/product_photos/:id", async (c) => {
+    await enforce(deps.photoLimiter, clientIp(c));
+    const photo = await catalog.findPhoto(c.req.param("id"));
+    if (!photo) throw notFound("Photo");
+    return new Response(photo.data as Uint8Array<ArrayBuffer>, {
+      headers: {
+        "content-type": photo.contentType,
+        "cache-control": "public, max-age=31536000, immutable",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'",
+      },
+    });
+  });
+}
