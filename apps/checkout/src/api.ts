@@ -1,4 +1,5 @@
 import { SESSION_STATUSES } from "@capipay/domain";
+import { agrees } from "./agreement";
 import type { PublicSession } from "./session";
 
 export type FailureReason = "not_found" | "link_inactive" | "rate_limited" | "unavailable";
@@ -32,9 +33,9 @@ function parseSession(body: unknown): PublicSession | null {
   const { instructions } = body as { instructions?: unknown };
   if (instructions !== null) {
     if (!hasStrings(instructions, ["network", "destination", "muxed_destination", "amount", "asset_code", "asset_issuer", "memo", "sep7_uri"])) return null;
-    if (!instructions.sep7_uri!.startsWith("web+stellar:pay?")) return null;
   }
-  return body as unknown as PublicSession;
+  const session = body as unknown as PublicSession;
+  return agrees(session) ? session : null;
 }
 
 export function createApi(
@@ -65,7 +66,11 @@ export function createApi(
 
   return {
     openLink: (linkId) => request("POST", `payment_links/${linkId}/sessions`),
-    getSession: (sessionId) => request("GET", `checkout_sessions/${sessionId}`),
+    getSession: async (sessionId) => {
+      const session = await request("GET", `checkout_sessions/${sessionId}`);
+      if (session.id !== sessionId) throw new ApiFailure("unavailable");
+      return session;
+    },
     now: () => clock() + (offset ?? 0),
   };
 }

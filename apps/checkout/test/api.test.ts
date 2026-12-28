@@ -41,6 +41,34 @@ describe("api", () => {
     for (const body of bad) await expect(answering(200, body).api.getSession(SESSION_ID)).rejects.toMatchObject({ reason: "unavailable" });
   });
 
+  const pays = (over: Partial<typeof INSTRUCTIONS>, rest = {}) => ({ ...session(rest), instructions: { ...INSTRUCTIONS, ...over } });
+  const uri = INSTRUCTIONS.sep7_uri;
+  const disagreeing: Array<[string, unknown]> = [
+    ["the QR code pays another account", pays({ sep7_uri: uri.replace(INSTRUCTIONS.destination, INSTRUCTIONS.asset_issuer) })],
+    ["the QR code asks for another amount", pays({ sep7_uri: uri.replace("amount=4.50", "amount=45") })],
+    ["the QR code has another memo", pays({ sep7_uri: uri.replace(INSTRUCTIONS.memo, "1") })],
+    ["the QR code asks for another asset", pays({ sep7_uri: uri.replace("asset_code=USDC", "asset_code=USDX") })],
+    ["the QR code is for another network", pays({ sep7_uri: uri.replace("Test%20SDF", "Public%20Global") })],
+    ["the QR code sends the payment somewhere else first", pays({ sep7_uri: `${uri}&callback=url%3Ahttps%3A%2F%2Fexample.com` })],
+    ["the address to copy has another memo", pays({ memo: "1", sep7_uri: uri.replace(INSTRUCTIONS.memo, "1") })],
+    ["the address to copy is another account", pays({ destination: INSTRUCTIONS.asset_issuer, sep7_uri: uri.replace(INSTRUCTIONS.destination, INSTRUCTIONS.asset_issuer) })],
+    ["the address to copy has a typo", pays({ muxed_destination: INSTRUCTIONS.muxed_destination.replace("GLEV", "GLEW") })],
+    ["the amount to send is not what is missing", pays({}, { paid_total: "1.00" })],
+    ["the network is not the test one", pays({ network: "mainnet" })],
+    ["the amount is not a number", pays({ amount: "abc" })],
+    ["it is another session", session({ id: `cs_${"c".repeat(26)}` })],
+  ];
+  for (const [what, body] of disagreeing) {
+    test(`no payment is shown if ${what}`, async () => {
+      await expect(answering(200, body).api.getSession(SESSION_ID)).rejects.toMatchObject({ reason: "unavailable" });
+    });
+  }
+
+  test("what is still missing of a short payment is accepted", async () => {
+    const body = session({ amount: "10.00", paid_total: "5.50", status: "partially_paid" });
+    expect(await answering(200, body).api.getSession(SESSION_ID)).toEqual(body);
+  });
+
   test("the server's clock is used, so a wrong clock on the phone does not hide the payment", async () => {
     const { api } = answering(200, session(), { date: new Date(NOW - 3_600_000).toUTCString() });
     expect(api.now()).toBe(NOW);
