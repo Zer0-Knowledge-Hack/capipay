@@ -10,8 +10,8 @@ try {
   console.log("CapiPay demo on Stellar testnet. No real money.\n");
   await runDemo(
     createDemoIo({
-      api: process.env.CAPIPAY_API ?? "https://capipay-testnet.pages.dev",
-      linkId: process.env.CAPIPAY_LINK ?? "plink_wastndwklmg3dohbnddees7hwa",
+      api: "https://capipay-testnet.pages.dev",
+      linkId: "plink_wastndwklmg3dohbnddees7hwa",
     }),
     { short: values.short ?? false },
   );
