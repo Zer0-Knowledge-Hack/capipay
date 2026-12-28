@@ -26,6 +26,13 @@ test("the end of a sentence that a chat added to the link does not break it", ()
   for (const end of [".", ",", ")", "!", "?", "/."]) expect(parseRoute(`/pay/${LINK_ID}${end}`)).toEqual({ kind: "link", id: LINK_ID });
 });
 
+test("a link that lost characters is still told apart when a chat added the end of a sentence", () => {
+  for (const cut of ["/pay/plink_", "/pay/plink_abcde", `/pay/${LINK_ID.slice(0, -1)}`]) {
+    for (const end of [".", ",", ";", ":", ")", "!", "?", "...", ").", "/."]) expect(parseRoute(cut + end)).toEqual({ kind: "incomplete" });
+  }
+  for (const path of ["/pay/plink_abc/x", "/pay/plink_abc./x", "/pay/plink_abc.x"]) expect(parseRoute(path)).toEqual({ kind: "unknown" });
+});
+
 test("finds the link in what the buyer pastes, whatever is around it", () => {
   for (const text of [LINK_ID, `https://capipay-checkout.pages.dev/pay/${LINK_ID}`, ` Pay here: https://x.dev/pay/${LINK_ID}?lang=es. Thanks `]) {
     expect(findLinkId(text)).toBe(LINK_ID);

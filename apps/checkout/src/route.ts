@@ -3,12 +3,14 @@ export type Route = { kind: "link"; id: string } | { kind: "session"; id: string
 /** What every link ID has after `plink_`: 16 random bytes in base32. */
 const LINK_ID = "plink_[a-z2-7]{26}";
 
+/** Chats often take the end of the sentence as part of the link. */
+const SENTENCE_END = "[.,;:!?)]*";
+
 /** `/pay/plink_...` is what a merchant shares. `/session/cs_...` is one attempt to pay it. */
 export function parseRoute(pathname: string): Route {
-  // Chats often take the end of the sentence as part of the link.
-  const link = new RegExp(`^/pay/(${LINK_ID})/?[.,;:!?)]*$`).exec(pathname);
+  const link = new RegExp(`^/pay/(${LINK_ID})/?${SENTENCE_END}$`).exec(pathname);
   if (link) return { kind: "link", id: link[1]! };
-  if (/^\/pay\/plink_\w*\/?$/.test(pathname)) return { kind: "incomplete" };
+  if (new RegExp(`^/pay/plink_\\w*/?${SENTENCE_END}$`).test(pathname)) return { kind: "incomplete" };
   const session = /^\/session\/(cs_[a-z2-7]+)\/?$/.exec(pathname);
   if (session) return { kind: "session", id: session[1]! };
   return { kind: "unknown" };
