@@ -9,6 +9,8 @@ const checkoutLimiter = fakeLimiter();
 const openIpLimiter = fakeLimiter();
 const linkSessionLimiter = fakeLimiter();
 const apiKeyLimiter = fakeLimiter();
+const signInLimiter = fakeLimiter();
+const memberLimiter = fakeLimiter();
 const base = {
   RECEIVING_ACCOUNT: RECEIVING,
   OPEN_LINK_LIMITER: openLinkLimiter,
@@ -16,6 +18,8 @@ const base = {
   OPEN_IP_LIMITER: openIpLimiter,
   LINK_SESSION_LIMITER: linkSessionLimiter,
   API_KEY_LIMITER: apiKeyLimiter,
+  SIGN_IN_LIMITER: signInLimiter,
+  MEMBER_LIMITER: memberLimiter,
 };
 
 describe("parseEnv", () => {
@@ -29,6 +33,9 @@ describe("parseEnv", () => {
       linkSessionLimiter,
       checkoutLimiter,
       apiKeyLimiter,
+      signInLimiter,
+      memberLimiter,
+      googleClientId: null,
       horizonUrl: "https://horizon-testnet.stellar.org",
     });
   });

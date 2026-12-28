@@ -1,15 +1,29 @@
 import { expect } from "bun:test";
 import { buildApp } from "../src/composition";
 import { useTestDatabase } from "./db";
+import type { GoogleKeys } from "../src/google";
 import { fakeLimiter, RECEIVING } from "./fakes";
+import { CLIENT_ID } from "./google-keys";
 
 export const ADMIN = "a".repeat(40);
 export const ADDRESS = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 
 export type Json = Record<string, any>;
 
+interface ApiOptions {
+  openLink?: number;
+  checkout?: number;
+  openIp?: number;
+  linkSession?: number;
+  apiKey?: number;
+  signIn?: number;
+  member?: number;
+  googleClientId?: string | null;
+  googleKeys?: GoogleKeys;
+}
+
 /** The whole app, wired as in production, over a fresh test schema. */
-export function useApi(limits: { openLink?: number; checkout?: number; openIp?: number; linkSession?: number; apiKey?: number } = {}) {
+export function useApi(limits: ApiOptions = {}) {
   const db = useTestDatabase();
   const openLinkLimiter = fakeLimiter(limits.openLink);
   const checkoutLimiter = fakeLimiter(limits.checkout);
@@ -25,9 +39,12 @@ export function useApi(limits: { openLink?: number; checkout?: number; openIp?: 
     linkSessionLimiter,
     checkoutLimiter,
     apiKeyLimiter,
+    signInLimiter: fakeLimiter(limits.signIn),
+    memberLimiter: fakeLimiter(limits.member),
+    googleClientId: limits.googleClientId === undefined ? CLIENT_ID : limits.googleClientId,
     horizonUrl: "https://horizon.test",
   };
-  const app = () => buildApp(config, db.sql());
+  const app = () => buildApp(config, db.sql(), limits.googleKeys);
 
   async function call(method: string, path: string, token?: string, body?: unknown, headers: Record<string, string> = {}) {
     const all: Record<string, string> = { "content-type": "application/json", ...headers };

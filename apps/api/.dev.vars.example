@@ -17,5 +17,9 @@ ADMIN_TOKEN=
 # Leave it empty to detect payments without sending payouts.
 PAYOUT_SECRET=
 
+# Client ID of the Google client for sign-in. It is public, and it needs no secret. Without it nobody can sign in,
+# and API keys keep working. Its authorized origins must include the address of the page.
+GOOGLE_CLIENT_ID=
+
 # Only for the integration tests (bun run test), not read by the Worker.
 # TEST_DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay

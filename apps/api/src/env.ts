@@ -17,6 +17,9 @@ export interface Bindings {
   OPEN_IP_LIMITER?: RateLimiter | undefined;
   LINK_SESSION_LIMITER?: RateLimiter | undefined;
   API_KEY_LIMITER?: RateLimiter | undefined;
+  SIGN_IN_LIMITER?: RateLimiter | undefined;
+  MEMBER_LIMITER?: RateLimiter | undefined;
+  GOOGLE_CLIENT_ID?: string | undefined;
   HORIZON_URL?: string | undefined;
   PAYMENT_WATCHER?: AlarmNamespace | undefined;
   PAYOUT_SENDER?: AlarmNamespace | undefined;
@@ -49,6 +52,12 @@ export interface Config {
   checkoutLimiter: RateLimiter;
   /** Requests with an API key, on every merchant route: 30 a minute per IP. */
   apiKeyLimiter: RateLimiter;
+  /** Starting and finishing a sign-in: 20 a minute per IP. */
+  signInLimiter: RateLimiter;
+  /** Requests of a signed-in member: 120 a minute per IP. One screen makes several, and a store shares one IP. */
+  memberLimiter: RateLimiter;
+  /** The public ID of the Google client. Null when it is not set: nobody can sign in, and API keys keep working. */
+  googleClientId: string | null;
   /** Horizon for the watcher. Testnet unless HORIZON_URL says otherwise. */
   horizonUrl: string;
 }
@@ -86,6 +95,9 @@ export function parseEnv(bindings: Bindings): Config {
     linkSessionLimiter: limiter(bindings.LINK_SESSION_LIMITER, "LINK_SESSION_LIMITER"),
     checkoutLimiter: limiter(bindings.CHECKOUT_LIMITER, "CHECKOUT_LIMITER"),
     apiKeyLimiter: limiter(bindings.API_KEY_LIMITER, "API_KEY_LIMITER"),
+    signInLimiter: limiter(bindings.SIGN_IN_LIMITER, "SIGN_IN_LIMITER"),
+    memberLimiter: limiter(bindings.MEMBER_LIMITER, "MEMBER_LIMITER"),
+    googleClientId: bindings.GOOGLE_CLIENT_ID || null,
     horizonUrl: parseHorizonUrl(bindings.HORIZON_URL ?? DEFAULT_HORIZON_URL),
   };
 }
