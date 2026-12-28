@@ -44,7 +44,7 @@ export function Header() {
             </button>
           ))}
         </div>
-        <a className="btn btn--primary site-header__cta" href="#waitlist">
+        <a className="btn btn--primary site-header__cta" href="#testnet">
           {t.header.cta}
         </a>
       </div>
