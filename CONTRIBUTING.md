@@ -9,7 +9,7 @@ Every change reaches `main` through a reviewed pull request, and the founder app
 1. **Open an issue** with the Task form, or pick an approved one. Assign yourself and leave a comment.
 2. **Branch from an up-to-date `main`**: `<type>/<issue-number>-<short-slug>`.
 3. **Write the test first**, then the code. Commit in small units with [Conventional Commits](https://www.conventionalcommits.org).
-4. **Run the checks locally**: `bun run typecheck` and `bun run test`.
+4. **Run the checks locally**: `bun run typecheck` and `bun run test`. To try the whole flow, `bun run demo` makes real payments on Stellar testnet against the deployed API.
 5. **Open a pull request** to `main` with the template filled in. CI must be green, and someone other than the author approves it. It is squash-merged.
 
 A pull request that skips step 1 may be closed without review, even if the code is good. The issue is where scope gets agreed.
