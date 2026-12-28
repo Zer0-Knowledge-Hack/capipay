@@ -3,7 +3,9 @@ import { encode } from "uqr";
 import type { FailureReason } from "./api";
 import type { Dict } from "./i18n";
 import { StateOrnament } from "./ornaments";
+import { findLinkId, linkPath } from "./route";
 import { formatRemaining, viewOf, type Instructions, type PublicSession } from "./session";
+import { watchWalletOpen } from "./wallet";
 
 function QrCode({ text, label }: { text: string; label: string }) {
   const { data, size } = encode(text, { ecc: "L", border: 0 });
@@ -15,25 +17,30 @@ function QrCode({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** One value to send, with a button that copies it. */
-function CopyRow({ t, label, value, copyValue = value, note }: { t: Dict; label: string; value: string; copyValue?: string; note?: string }) {
+/** Copies a value and says so for a moment. Without clipboard access it calls `onDenied` instead. */
+function useCopy(value: string, onDenied: () => void): [copied: boolean, copy: () => Promise<void>] {
   const [copied, setCopied] = useState(false);
-  const valueRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(timer);
   }, [copied]);
-
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(copyValue);
+      await navigator.clipboard.writeText(value);
       setCopied(true);
     } catch {
-      // No clipboard access: select the value so the buyer can copy it by hand.
-      if (valueRef.current) getSelection()?.selectAllChildren(valueRef.current);
+      onDenied();
     }
   };
+  return [copied, copy];
+}
+
+/** One value to send, with a button that copies it. */
+function CopyRow({ t, label, value, copyValue = value, note }: { t: Dict; label: string; value: string; copyValue?: string; note?: string }) {
+  const valueRef = useRef<HTMLSpanElement>(null);
+  // No clipboard access: select the value so the buyer can copy it by hand.
+  const [copied, copy] = useCopy(copyValue, () => valueRef.current && getSelection()?.selectAllChildren(valueRef.current));
   return (
     <div className="row">
       <dt>{label}</dt>
@@ -48,15 +55,40 @@ function CopyRow({ t, label, value, copyValue = value, note }: { t: Dict; label:
   );
 }
 
+/** Shown when the wallet button seems to have opened nothing: the way to pay that always works. */
+export function WalletNotOpened({ t, amount, address }: { t: Dict; amount: string; address: string }) {
+  // No clipboard access: the steps below show the address, to copy it by hand.
+  const [copied, copy] = useCopy(address, () => document.querySelector(".steps")?.scrollIntoView());
+  return (
+    <div className="warning not-opened">
+      <p>{t.walletNotOpened(amount)}</p>
+      <button type="button" className="copy" onClick={copy}>{copied ? t.copied : t.copyAddress}</button>
+    </div>
+  );
+}
+
 function PayDetails({ t, instructions }: { t: Dict; instructions: Instructions }) {
   const { amount, asset_code: asset, asset_issuer: issuer, destination, muxed_destination: muxed, memo, network, sep7_uri: uri } = instructions;
+  const [notOpened, setNotOpened] = useState(false);
+  const stopWatching = useRef(() => {});
+  useEffect(() => () => stopWatching.current(), []);
+  // The link opens the wallet by itself: this only watches what happens next.
+  const onOpenWallet = () => {
+    stopWatching.current();
+    setNotOpened(false);
+    const timers = { set: (run: () => void, ms: number) => window.setTimeout(run, ms), clear: (id: number) => window.clearTimeout(id) };
+    stopWatching.current = watchWalletOpen(window, timers, () => setNotOpened(true));
+  };
   return (
     <>
       <section className="card scan">
         <h2>{t.scan}</h2>
         <QrCode text={uri} label={t.qrLabel} />
-        <a className="button" href={uri}>{t.openWallet}</a>
-        <p className="note computer-only">{t.openWalletHelp}</p>
+        <a className="button" href={uri} onClick={onOpenWallet}>{t.openWallet}</a>
+        {!notOpened && <p className="note computer-only">{t.openWalletHelp}</p>}
+        <div className="wallet-status" role="status">
+          {notOpened && <WalletNotOpened t={t} amount={`${amount} ${asset}`} address={muxed} />}
+        </div>
       </section>
       <section className="card">
         <h2>{t.manual}</h2>
@@ -98,6 +130,9 @@ function PayDetails({ t, instructions }: { t: Dict; instructions: Instructions }
   );
 }
 
+/** Too little time to open a wallet and send a payment without a hurry. */
+const HURRY_MS = 120_000;
+
 export interface SessionPageProps {
   t: Dict;
   session: PublicSession;
@@ -133,6 +168,7 @@ export function SessionPage({ t, session, now, offline, restartHref }: SessionPa
             <span className="data" role="timer">{formatRemaining(Date.parse(session.expires_at) - now)}</span>
           </p>
         )}
+        {instructions && Date.parse(session.expires_at) - now < HURRY_MS && <p className="hurry" role="alert">{t.hurry}</p>}
         {instructions && <p className="note">{t.keepOpen}</p>}
         {offline && <p className="note offline" role="alert">{t.offline}</p>}
         {view === "expired" && nothingPaid && restartHref && <a className="button" href={restartHref}>{t.restart}</a>}
@@ -142,26 +178,93 @@ export function SessionPage({ t, session, now, offline, restartHref }: SessionPa
   );
 }
 
-export interface FailurePageProps {
-  t: Dict;
-  reason: FailureReason;
-  kind: "link" | "session";
-  onRetry(): void;
+/** Finds the link in what the buyer pastes and opens it. The button is there only when it can work. */
+function PasteLink({ t }: { t: Dict }) {
+  const [text, setText] = useState("");
+  const linkId = findLinkId(text);
+  return (
+    <form
+      className="paste"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (linkId) location.assign(linkPath(linkId, location.search));
+      }}
+    >
+      <label htmlFor="paste-link">{t.pasteLink}</label>
+      <input
+        id="paste-link"
+        type="text"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        aria-describedby="paste-result"
+      />
+      <p id="paste-result" className={linkId ? "note good" : "note"} role="status">
+        {text.trim() && (linkId ? t.pastedComplete : t.pastedIncomplete)}
+      </p>
+      {linkId && <button type="submit" className="button">{t.openPayment}</button>}
+    </form>
+  );
 }
 
-export function FailurePage({ t, reason, kind, onRetry }: FailurePageProps) {
-  const { linkNotFound, sessionNotFound, inactive, rateLimited, unavailable } = t.failures;
-  const copy = {
+/** The API counts attempts per minute. */
+const RATE_LIMIT_MS = 60_000;
+
+function RetryButton({ t, wait, onRetry }: { t: Dict; wait: number; onRetry(): void }) {
+  const [left, setLeft] = useState(wait);
+  useEffect(() => {
+    if (wait === 0) return;
+    const end = Date.now() + wait;
+    const timer = setInterval(() => {
+      const next = Math.max(0, end - Date.now());
+      setLeft(next);
+      if (next === 0) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [wait]);
+  return <button type="button" className="button" disabled={left > 0} onClick={onRetry}>{left > 0 ? t.retryIn(formatRemaining(left)) : t.retry}</button>;
+}
+
+export interface Failure {
+  reason: FailureReason;
+  kind: "link" | "session";
+  online?: boolean;
+}
+
+export function failureCopy(t: Dict, { reason, kind, online = true }: Failure): { title: string; text: string } {
+  const { linkIncomplete, linkNotFound, sessionNotFound, inactive, rateLimited, noInternet, unavailable } = t.failures;
+  return {
+    link_incomplete: linkIncomplete,
     not_found: kind === "link" ? linkNotFound : sessionNotFound,
     link_inactive: inactive,
     rate_limited: rateLimited,
-    unavailable,
+    unavailable: online ? unavailable : noInternet,
   }[reason];
+}
+
+export interface FailurePageProps extends Failure {
+  t: Dict;
+  onRetry(): void;
+}
+
+export function FailurePage({ t, reason, kind, online = true, onRetry }: FailurePageProps) {
+  const copy = failureCopy(t, { reason, kind, online });
+  // Not for a lost session: that buyer may have paid already.
+  const wrongLink = reason === "link_incomplete" || (reason === "not_found" && kind === "link");
   return (
-    <section className="card summary" role="alert">
-      <h1>{copy.title}</h1>
-      <p>{copy.text}</p>
-      {(reason === "rate_limited" || reason === "unavailable") && <button type="button" className="button" onClick={onRetry}>{t.retry}</button>}
+    <section className="card summary">
+      <StateOrnament view="expired" />
+      <div role="alert">
+        <h1>{copy.title}</h1>
+        <p>{copy.text}</p>
+      </div>
+      {wrongLink && <p className="warning notice">{t.sendNothingYet}</p>}
+      {wrongLink && <PasteLink t={t} />}
+      {(reason === "rate_limited" || reason === "unavailable") && (
+        <RetryButton key={reason} t={t} wait={reason === "rate_limited" ? RATE_LIMIT_MS : 0} onRetry={onRetry} />
+      )}
     </section>
   );
 }

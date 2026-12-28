@@ -1,7 +1,8 @@
 import { SESSION_STATUSES } from "@capipay/domain";
 import type { PublicSession } from "./session";
 
-export type FailureReason = "not_found" | "link_inactive" | "rate_limited" | "unavailable";
+/** `link_incomplete` comes from the address of the page. The others come from the API. */
+export type FailureReason = "link_incomplete" | "not_found" | "link_inactive" | "rate_limited" | "unavailable";
 
 export class ApiFailure extends Error {
   constructor(readonly reason: FailureReason) {

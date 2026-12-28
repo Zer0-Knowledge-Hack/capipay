@@ -1,13 +1,21 @@
-export type Route = { kind: "link"; id: string } | { kind: "session"; id: string } | { kind: "unknown" };
+export type Route = { kind: "link"; id: string } | { kind: "session"; id: string } | { kind: "incomplete" } | { kind: "unknown" };
+
+/** What every link ID has after `plink_`: 16 random bytes in base32. */
+const LINK_ID = "plink_[a-z2-7]{26}";
 
 /** `/pay/plink_...` is what a merchant shares. `/session/cs_...` is one attempt to pay it. */
 export function parseRoute(pathname: string): Route {
-  const link = /^\/pay\/(plink_[a-z2-7]+)\/?$/.exec(pathname);
+  // Chats often take the end of the sentence as part of the link.
+  const link = new RegExp(`^/pay/(${LINK_ID})/?[.,;:!?)]*$`).exec(pathname);
   if (link) return { kind: "link", id: link[1]! };
+  if (/^\/pay\/plink_\w*\/?$/.test(pathname)) return { kind: "incomplete" };
   const session = /^\/session\/(cs_[a-z2-7]+)\/?$/.exec(pathname);
   if (session) return { kind: "session", id: session[1]! };
   return { kind: "unknown" };
 }
+
+/** The link in a text that the buyer pastes: a whole message, an address or only the ID. */
+export const findLinkId = (text: string): string | null => new RegExp(`(?<!\\w)${LINK_ID}(?!\\w)`).exec(text)?.[0] ?? null;
 
 export const linkPath = (id: string, search: string) => `/pay/${id}${search}`;
 export const sessionPath = (id: string) => `/session/${id}`;

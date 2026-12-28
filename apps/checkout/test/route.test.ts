@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { linkPath, parseRoute, sessionPath } from "../src/route";
+import { findLinkId, linkPath, parseRoute, sessionPath } from "../src/route";
 import { LINK_ID, SESSION_ID } from "./fixtures";
 
 test("starting again keeps the query of the link, such as its language", () => {
@@ -14,4 +14,21 @@ test("the path names a payment link or a session", () => {
   for (const path of ["/", "/pay", "/pay/cs_1", `/session/${LINK_ID}`, `/pay/${LINK_ID}/x`, "/pay/plink_../../accounts"]) {
     expect(parseRoute(path)).toEqual({ kind: "unknown" });
   }
+});
+
+test("a link that lost characters is told apart from an address that is no link at all", () => {
+  for (const path of ["/pay/plink_", "/pay/plink_abc", `/pay/${LINK_ID.slice(0, -1)}`, `/pay/${LINK_ID}a`, "/pay/plink_ABC1"]) {
+    expect(parseRoute(path)).toEqual({ kind: "incomplete" });
+  }
+});
+
+test("the end of a sentence that a chat added to the link does not break it", () => {
+  for (const end of [".", ",", ")", "!", "?", "/."]) expect(parseRoute(`/pay/${LINK_ID}${end}`)).toEqual({ kind: "link", id: LINK_ID });
+});
+
+test("finds the link in what the buyer pastes, whatever is around it", () => {
+  for (const text of [LINK_ID, `https://capipay-checkout.pages.dev/pay/${LINK_ID}`, ` Pay here: https://x.dev/pay/${LINK_ID}?lang=es. Thanks `]) {
+    expect(findLinkId(text)).toBe(LINK_ID);
+  }
+  for (const text of ["", "hello", LINK_ID.slice(0, -1), `${LINK_ID}a`, SESSION_ID]) expect(findLinkId(text)).toBeNull();
 });

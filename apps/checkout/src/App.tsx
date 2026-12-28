@@ -1,9 +1,9 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import markCrema from "../../../docs/brand/logo/capipay-mark-crema.svg";
 import { createApi, type FailureReason } from "./api";
 import { DICTS, initialLang, LANG_NAMES, LANGS, saveLang, searchWithLang, type Lang } from "./i18n";
 import { LakePattern } from "./ornaments";
-import { FailurePage, SessionPage } from "./pages";
+import { failureCopy, FailurePage, SessionPage } from "./pages";
 import { watchSession, type Timers } from "./polling";
 import { linkPath, parseRoute, sessionPath } from "./route";
 import { viewOf, type PublicSession } from "./session";
@@ -47,6 +47,7 @@ function useCheckout(attempt: number): State {
 
     const route = parseRoute(location.pathname);
     if (route.kind === "unknown") setState({ kind: "failed", reason: "not_found", page: "link" });
+    else if (route.kind === "incomplete") setState({ kind: "failed", reason: "link_incomplete", page: "link" });
     else if (route.kind === "session") follow(route.id);
     else {
       api.openLink(route.id).then(
@@ -78,19 +79,38 @@ function useNow(): number {
   return api.now();
 }
 
+const onConnectionChange = (changed: () => void) => {
+  addEventListener("online", changed);
+  addEventListener("offline", changed);
+  return () => {
+    removeEventListener("online", changed);
+    removeEventListener("offline", changed);
+  };
+};
+
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
   const [attempt, setAttempt] = useState(0);
   const state = useCheckout(attempt);
   const now = useNow();
+  const online = useSyncExternalStore(onConnectionChange, () => navigator.onLine);
   const t = DICTS[lang];
   const view = state.kind === "session" ? viewOf(state.session, now) : null;
-  const title = view ? t.views[view].label : t.loading;
+  const failure = state.kind === "failed" ? failureCopy(t, { reason: state.reason, kind: state.page, online }) : null;
+  const title = view ? t.views[view].label : (failure?.title ?? t.loading);
 
   useEffect(() => {
     document.documentElement.lang = lang;
     document.title = `${title} · CapiPay`;
   }, [lang, title]);
+
+  // What could not be opened without internet is opened once it is back.
+  const waitsForInternet = useRef(false);
+  const unavailable = state.kind === "failed" && state.reason === "unavailable";
+  useEffect(() => {
+    if (unavailable && online && waitsForInternet.current) setAttempt((count) => count + 1);
+    waitsForInternet.current = unavailable && !online;
+  }, [unavailable, online]);
 
   const linkId = linkOfThisSession();
   return (
@@ -113,7 +133,7 @@ export function App() {
       </header>
       <main>
         {state.kind === "loading" && <section className="card summary" role="status"><p>{t.loading}</p></section>}
-        {state.kind === "failed" && <FailurePage t={t} reason={state.reason} kind={state.page} onRetry={() => setAttempt(attempt + 1)} />}
+        {state.kind === "failed" && <FailurePage t={t} reason={state.reason} kind={state.page} online={online} onRetry={() => setAttempt(attempt + 1)} />}
         {state.kind === "session" && (
           <SessionPage t={t} session={state.session} now={now} offline={state.offline} restartHref={linkId && linkPath(linkId, location.search)} />
         )}

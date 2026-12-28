@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { encode } from "uqr";
 import type { FailureReason } from "../src/api";
 import { DICTS, LANGS } from "../src/i18n";
-import { FailurePage, SessionPage } from "../src/pages";
+import { FailurePage, SessionPage, WalletNotOpened } from "../src/pages";
 import type { PublicSession } from "../src/session";
 import { INSTRUCTIONS, NOW, session } from "./fixtures";
 
@@ -49,6 +49,19 @@ describe("a session that can be paid", () => {
     test(`the wallet button comes with what to do if it opens nothing (${lang})`, () => {
       const t = DICTS[lang];
       expect(render(session(), { lang })).toContain(`>${t.openWallet}</a><p class="note computer-only">${t.openWalletHelp}</p>`);
+    });
+  }
+
+  for (const lang of LANGS) {
+    test(`if no wallet opens, says what to send and offers the address (${lang})`, () => {
+      const t = DICTS[lang];
+      const notice = renderToStaticMarkup(<WalletNotOpened t={t} amount="4.50 USDC" address={INSTRUCTIONS.muxed_destination} />);
+      expect(notice).toContain(t.walletNotOpened("4.50 USDC"));
+      expect(notice).toContain(`>${t.copyAddress}</button>`);
+      // Only after pressing the button, in a region that is already there, so screen readers announce it.
+      const html = render(session(), { lang });
+      expect(html).not.toContain(t.walletNotOpened("4.50 USDC"));
+      expect(html).toContain('<div class="wallet-status" role="status"></div>');
     });
   }
 
@@ -154,4 +167,49 @@ test("each failure has its own message, and only a passing one can be tried agai
   const pages = [show("not_found"), show("not_found", "session"), show("link_inactive"), show("rate_limited"), show("unavailable")];
   expect(new Set(pages).size).toBe(5);
   expect(pages.map((html) => html.includes("<button"))).toEqual([false, false, false, true, true]);
+});
+
+describe("a failure says what to do next", () => {
+  for (const lang of LANGS) {
+    const t = DICTS[lang];
+    const show = (reason: FailureReason, { kind = "link" as "link" | "session", online = true } = {}) =>
+      renderToStaticMarkup(<FailurePage t={t} reason={reason} kind={kind} online={online} onRetry={() => {}} />);
+
+    test(`a cut link and an unknown one are different, and both take the right one (${lang})`, () => {
+      expect(show("link_incomplete")).toContain(t.failures.linkIncomplete.title);
+      expect(show("not_found")).toContain(t.failures.linkNotFound.title);
+      for (const html of [show("link_incomplete"), show("not_found")]) {
+        expect(html).toContain(t.pasteLink);
+        expect(html).toContain("<input");
+        expect(html).toContain(t.sendNothingYet);
+      }
+    });
+
+    // Someone who lost a session may already have paid: "send nothing yet" or another link would mislead them.
+    test(`a lost session and a passing problem do not ask for a link (${lang})`, () => {
+      for (const html of [show("not_found", { kind: "session" }), show("rate_limited"), show("unavailable")]) {
+        expect(html).not.toContain("<input");
+        expect(html).not.toContain(t.sendNothingYet);
+      }
+    });
+
+    test(`after too many attempts the button waits and says how long (${lang})`, () => {
+      const html = show("rate_limited");
+      expect(html).toContain("disabled");
+      expect(html).toContain(t.retryIn("1:00"));
+      expect(show("unavailable")).not.toContain("disabled");
+    });
+
+    test(`without internet it says so instead of blaming the payment (${lang})`, () => {
+      expect(show("unavailable", { online: false })).toContain(t.failures.noInternet.title);
+      expect(show("unavailable")).not.toContain(t.failures.noInternet.title);
+    });
+
+    test(`the last two minutes come with a warning (${lang})`, () => {
+      const end = Date.parse(session().expires_at);
+      expect(render(session(), { lang, now: end - 119_000 })).toContain(t.hurry);
+      expect(render(session(), { lang, now: end - 121_000 })).not.toContain(t.hurry);
+      expect(render(session(), { lang, now: end })).not.toContain(t.hurry);
+    });
+  }
 });

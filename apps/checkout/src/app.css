@@ -64,6 +64,21 @@ dd .note { grid-column: 1 / -1; color: var(--ink); font-weight: 700; }
 }
 
 .notice { margin: 0; }
+.hurry { padding: 10px 12px; border-radius: 12px; background: var(--surface-raised); color: var(--danger); font-size: 0.9375rem; font-weight: 700; }
+.summary [role="alert"] { display: grid; gap: 6px; }
+.button:disabled { background: var(--border); color: var(--ink); cursor: default; }
+.paste { display: grid; gap: 8px; }
+.paste label { font-weight: 700; }
+.paste input {
+  width: 100%; min-height: 48px; padding: 0 16px; border: 1.5px solid var(--ink-muted); border-radius: 16px; background: var(--surface-raised);
+  color: var(--ink); font: 400 1.0625rem/1.35 var(--font-data);
+}
+.paste .good { color: var(--success); font-weight: 700; }
+.wallet-status { width: 100%; }
+/* Not hidden while empty: a screen reader announces only what changes in a region it already knows. */
+.wallet-status:empty { position: absolute; }
+.not-opened { display: grid; gap: 12px; margin: 0; }
+.not-opened .copy { width: 100%; min-height: 48px; border-color: var(--ink); background: var(--ink); color: var(--surface-raised); }
 
 /* Phones: the amount on the one mandarin surface, so the main button is ink. Steps and extra data are cards. */
 @media (max-width: 480px) {
