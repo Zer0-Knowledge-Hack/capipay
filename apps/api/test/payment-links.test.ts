@@ -13,7 +13,7 @@ describe.skipIf(!hasDatabase)("payment links API", () => {
       name: "Latte",
       amount: "4.50",
       currency: "USDC",
-      store_id: null,
+      store_id: expect.stringMatching(/^store_/),
       session_ttl_seconds: 600,
       active: true,
       deactivated_at: null,

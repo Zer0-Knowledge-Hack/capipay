@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { ApiError, clientIp, enforce, unauthorized, type AppEnv } from "./app";
 import { generateToken, isTokenFormat, newId, sha256Hex } from "./auth";
 import type { RateLimiter } from "./env";
-import type { Member, MemberRepository, SignInMethod } from "./member-repository";
+import type { Member, MemberRepository, Role, SignInMethod } from "./member-repository";
 
 const SESSION_COOKIE = "capipay_session";
 const DEVICE_COOKIE = "capipay_device";
@@ -53,11 +53,11 @@ export function requireMember(members: MemberRepository, limiter: RateLimiter): 
   };
 }
 
-/** The same, only for the owner. Every other role is refused until a route says otherwise. */
-export function requireOwner(signedIn: MiddlewareHandler<AppEnv>): MiddlewareHandler<AppEnv> {
+/** The same, only for some roles. */
+export function requireRole(signedIn: MiddlewareHandler<AppEnv>, roles: Role[]): MiddlewareHandler<AppEnv> {
   return (c, next) =>
     signedIn(c, async () => {
-      if (c.get("member")?.role !== "owner") throw new ApiError(403, "forbidden", "Your role cannot do this");
+      if (!roles.includes(c.get("member")!.role)) throw new ApiError(403, "forbidden", "Your role cannot do this");
       await next();
     });
 }

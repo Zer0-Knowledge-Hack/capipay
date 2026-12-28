@@ -64,6 +64,31 @@ export function requireAdmin(auth: { adminToken: string | null }): MiddlewareHan
   };
 }
 
+/** The stores that the person can use, or null for all of them: an owner or an API key. */
+export function storeScope(c: Context<AppEnv>): string[] | null {
+  const member = c.get("member");
+  return member === undefined || member.role === "owner" ? null : member.storeIds;
+}
+
+const invalidStore = () => new ApiError(422, "invalid_store", "The store does not exist on this account");
+
+/** The store of a new sale. Null: the default one of the account, which only somebody with every store can use. */
+export async function chooseStore(c: Context<AppEnv>, requested: string | null, exists: (id: string) => Promise<boolean>): Promise<string | null> {
+  const scope = storeScope(c);
+  if (scope === null) {
+    if (requested !== null && !(await exists(requested))) throw invalidStore();
+    return requested;
+  }
+  if (requested !== null) {
+    if (!scope.includes(requested)) throw invalidStore();
+    return requested;
+  }
+  if (scope.length !== 1) throw new ApiError(422, "store_required", "Say which of your stores this is for");
+  return scope[0]!;
+}
+
+export const canSeeStore = (c: Context<AppEnv>, storeId: string): boolean => storeScope(c)?.includes(storeId) ?? true;
+
 /** Parses the JSON body against a Zod schema; anything malformed is a 400. */
 export async function readJson<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
   let body: unknown;

@@ -3,7 +3,7 @@ import type { Sql } from "postgres";
 export interface PaymentLink {
   id: string;
   accountId: string;
-  storeId: string | null;
+  storeId: string;
   name: string;
   amount: bigint;
   sessionTtlSeconds: number;
@@ -15,6 +15,7 @@ export interface PaymentLink {
 export interface NewPaymentLink {
   id: string;
   accountId: string;
+  /** Null: the default store of the account. */
   storeId: string | null;
   name: string;
   amount: bigint;
@@ -36,7 +37,7 @@ export interface PaymentLinkRepository {
 interface PaymentLinkRow {
   id: string;
   account_id: string;
-  store_id: string | null;
+  store_id: string;
   name: string;
   amount: string;
   session_ttl_seconds: number;

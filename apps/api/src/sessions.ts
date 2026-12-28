@@ -1,7 +1,8 @@
 import { expiresAt, formatUsdc, generateMemoId, memoReference, type RandomBytes } from "@capipay/domain";
+import { ApiError } from "./app";
 import { newId, randomBytes } from "./auth";
 import { STELLAR_TESTNET, stellarMemo } from "./networks";
-import { SessionConflict, type CheckoutSession, type SessionEvent, type SessionRepository } from "./session-repository";
+import { MonthlyLimitReached, SessionConflict, type CheckoutSession, type SessionEvent, type SessionRepository } from "./session-repository";
 
 /** A random 63-bit memo collides with odds near 2^-63; a few retries are plenty. */
 const REFERENCE_ATTEMPTS = 5;
@@ -16,6 +17,7 @@ export interface SessionInput {
   accountId: string;
   storeId: string | null;
   paymentLinkId: string | null;
+  createdBy: string | null;
   amount: bigint;
   ttlSeconds: number;
   idempotency: { key: string; fingerprint: string } | null;
@@ -32,6 +34,7 @@ export async function insertSession(deps: SessionServiceDeps, input: SessionInpu
         accountId: input.accountId,
         storeId: input.storeId,
         paymentLinkId: input.paymentLinkId,
+        createdBy: input.createdBy,
         amount: input.amount,
         references: [{ network: STELLAR_TESTNET, ...memoReference(generateMemoId(random)) }],
         expiresAt: expiresAt(createdAt, input.ttlSeconds),
@@ -39,6 +42,9 @@ export async function insertSession(deps: SessionServiceDeps, input: SessionInpu
         idempotency: input.idempotency,
       });
     } catch (error) {
+      if (error instanceof MonthlyLimitReached) {
+        throw new ApiError(422, "monthly_limit_reached", "This business has reached what it can collect this month");
+      }
       if (!(error instanceof SessionConflict && error.kind === "reference")) throw error;
     }
   }
@@ -49,6 +55,7 @@ export const sessionJson = (s: CheckoutSession) => ({
   id: s.id,
   payment_link_id: s.paymentLinkId,
   store_id: s.storeId,
+  created_by: s.createdBy,
   status: s.status,
   amount: formatUsdc(s.amount),
   paid_total: formatUsdc(s.paidTotal),

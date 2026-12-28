@@ -91,6 +91,7 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: PublicRouteDeps): voi
         accountId: link.accountId,
         storeId: link.storeId,
         paymentLinkId: link.id,
+        createdBy: null,
         amount: link.amount,
         ttlSeconds: link.sessionTtlSeconds,
         idempotency: null,
