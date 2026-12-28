@@ -179,6 +179,21 @@ describe.skipIf(!hasDatabase)("webhook delivery", () => {
     expect(received).toHaveLength(1);
   });
 
+  test("an attempt that another one has replaced records nothing", async () => {
+    await waiting();
+    const [id] = await dispatch();
+    const repository = deliveries();
+    const late = (await repository.claim(id!))!;
+    // As if its lease had ended: the delivery is claimed and answered again.
+    await db.sql()`update webhook_deliveries set claimed_until = clock_timestamp()`;
+    const newer = (await repository.claim(id!))!;
+    expect(await repository.record(newer, { responseStatus: 500, error: null }, { status: "pending", delayMs: 60_000 }, 1)).toBe(true);
+
+    expect(await repository.record(late, { responseStatus: 204, error: null }, { status: "delivered" }, 1)).toBe(false);
+    expect((await rows())[0]).toMatchObject({ status: "pending", attempts: 1 });
+    expect([...(await attempts())]).toEqual([{ response_status: 500, error: null }]);
+  });
+
   test("a queued delivery is not queued again until its lease ends, and is after a lost message", async () => {
     await waiting();
     const [id] = await dispatch();
