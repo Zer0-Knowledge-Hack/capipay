@@ -3,13 +3,14 @@ import markCrema from "../../../docs/brand/logo/capipay-mark-crema.svg";
 import { LakePattern } from "../../checkout/src/ornaments";
 import { api, SIGNED_OUT, type Member, type Profile } from "./api";
 import { Join, SignIn } from "./entry";
-import { DICTS, initialLang, LANG_NAMES, LANGS, saveLang, type Lang } from "./i18n";
+import { DICTS, errorText, initialLang, LANG_NAMES, LANGS, saveLang, type Lang } from "./i18n";
 import { AccountPage, People, Stores } from "./manage";
-import { inviteToken, pageOf, pagesFor, type Page } from "./route";
+import { chargeOf, inviteToken, pageOf, pagesFor, type Page } from "./route";
+import { Products } from "./products";
 import { Charge, Links } from "./sell";
 import { Loaded, Text, useLoad, useText } from "./ui";
 
-type Session = { kind: "loading" } | { kind: "out" } | { kind: "offline" } | { kind: "in"; profile: Profile };
+type Session = { kind: "loading" } | { kind: "out" } | { kind: "failed"; code: string } | { kind: "in"; profile: Profile };
 
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
@@ -22,7 +23,7 @@ export function App() {
     setSession({ kind: "loading" });
     api.me().then(
       (profile) => setSession({ kind: "in", profile }),
-      ({ code }: { code: string }) => setSession({ kind: code === "unauthorized" ? "out" : "offline" }),
+      ({ code }: { code: string }) => setSession(code === "unauthorized" ? { kind: "out" } : { kind: "failed", code }),
     );
   };
   useEffect(load, []);
@@ -33,7 +34,11 @@ export function App() {
     return () => window.removeEventListener(SIGNED_OUT, onOut);
   }, []);
   useEffect(() => {
-    const onPop = () => setPath(location.pathname);
+    // Also when only the part after the # changes, which is how a second invitation opens in the same tab.
+    const onPop = () => {
+      setPath(location.pathname);
+      setToken(inviteToken(location));
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -56,14 +61,14 @@ export function App() {
   // An invitation wins over the current session: a store's device may belong to somebody else.
   if (token !== null) body = <Join token={token} onEnter={enter} />;
   else if (session.kind === "loading") body = <p className="note" role="status">{t.loading}</p>;
-  else if (session.kind === "offline") {
-    body = <section className="card"><p>{t.errors.offline}</p><button type="button" className="button" onClick={load}>{t.retry}</button></section>;
+  else if (session.kind === "failed") {
+    body = <section className="card"><p>{errorText(t, session.code)}</p><button type="button" className="button" onClick={load}>{t.retry}</button></section>;
   } else if (session.kind === "out") body = <SignIn onEnter={enter} />;
   else {
     const { profile } = session;
     body = (
       <Signed
-        profile={profile} page={pageOf(path, profile.member.role)} go={go} onLeave={() => (setSession({ kind: "out" }), go("/"))}
+        profile={profile} page={pageOf(path, profile.member.role)} sale={chargeOf(path)} go={go} onLeave={() => (setSession({ kind: "out" }), go("/"))}
         onMember={(member) => setSession({ kind: "in", profile: { ...profile, member } })}
       />
     );
@@ -88,12 +93,13 @@ export function App() {
 interface SignedProps {
   profile: Profile;
   page: Page;
+  sale: string | null;
   go: (path: string) => void;
   onLeave: () => void;
   onMember: (member: Member) => void;
 }
 
-function Signed({ profile, page, go, onLeave, onMember }: SignedProps) {
+function Signed({ profile, page, sale, go, onLeave, onMember }: SignedProps) {
   const { t } = useText();
   const { member, account } = profile;
   const [store, setStore] = useState<string | null>(null);
@@ -115,7 +121,8 @@ function Signed({ profile, page, go, onLeave, onMember }: SignedProps) {
       </nav>
       <main>
         {page === "home" && <Home profile={profile} go={go} />}
-        {page === "charge" && <Charge lastStore={store} onStore={setStore} />}
+        {page === "charge" && <Charge key={sale} sale={sale} go={go} lastStore={store} onStore={setStore} />}
+        {page === "products" && <Products role={member.role} />}
         {page === "links" && <Links />}
         {page === "stores" && <Stores />}
         {page === "team" && <People />}
@@ -128,18 +135,19 @@ function Signed({ profile, page, go, onLeave, onMember }: SignedProps) {
 function Home({ profile, go }: { profile: Profile; go: (path: string) => void }) {
   const { t } = useText();
   const data = useLoad(async () => {
-    const [account, stores, links, team] = await Promise.all([api.account(), api.stores(), api.links(), api.team()]);
-    return { account, stores, links, team };
+    const [account, stores, products, team] = await Promise.all([api.account(), api.stores(), api.products(), api.team()]);
+    return { account, stores, products, team };
   });
   return (
     <>
       <div><p className="label">{profile.account.name}</p><h1>{t.hello(profile.member.name)}</h1></div>
       <Loaded of={data}>
-        {({ account, stores, links, team }) => {
+        {({ account, stores, products, team }) => {
           const steps = [
             { text: t.guideWallet, path: "/account", done: account.payout_address !== null },
             { text: t.guideStore, path: "/stores", done: stores.every((s) => s.country !== null) },
-            { text: t.guideLink, path: "/links", done: links.length > 0 },
+            { text: t.guideProduct, path: "/products", done: products.length > 0 },
+            { text: t.guideShop, path: "/stores", done: stores.some((s) => s.shop_enabled) },
             { text: t.guidePin, path: "/account", done: profile.member.has_pin },
             { text: t.guideTeam, path: "/team", done: team.members.length + team.invitations.length > 1 },
           ];

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createApi } from "../src/api";
-import { checkWallet, USDC } from "../src/wallet";
+import { Keypair, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
+import { checkWallet, createWallet, USDC } from "../src/wallet";
 
 const answering = (status: number, body: unknown) => async () => Response.json(body, { status });
 
@@ -20,11 +21,14 @@ test("tells when the session is over, and a wrong PIN is not that", async () => 
   }
 });
 
-test("a memo of digits is sent as an ID and any other as text", async () => {
-  const sent: any[] = [];
-  const api = createApi(async (_, init) => (sent.push(JSON.parse(init.body as string)), Response.json({})));
-  for (const memo of ["123", "ab1", null]) await api.setPayout("G", memo);
-  expect(sent.map((b) => b.memo)).toEqual([{ type: "id", value: "123" }, { type: "text", value: "ab1" }, null]);
+test("a charge sends its key, and a photo goes as it is", async () => {
+  const sent: RequestInit[] = [];
+  const api = createApi(async (_, init) => (sent.push(init), Response.json({})));
+  await api.charge({ amount: "1.00" }, "store_1", "key-1");
+  expect(sent[0]!.headers).toEqual({ "idempotency-key": "key-1", "content-type": "application/json" });
+  const photo = new Blob(["x"], { type: "image/jpeg" });
+  await api.setPhoto("prod_1", photo);
+  expect(sent[1]!.body).toBe(photo);
 });
 
 test("a wallet is ready only when it accepts the USDC of CapiPay", async () => {
@@ -34,4 +38,20 @@ test("a wallet is ready only when it accepts the USDC of CapiPay", async () => {
   expect(await checkWallet("G", answering(404, {}))).toBe("not_found");
   expect(await checkWallet("G", answering(503, {}))).toBe("unknown");
   expect(await checkWallet("G", async () => { throw new Error("down"); })).toBe("unknown");
+});
+
+test("a new wallet is funded and accepts the USDC of CapiPay before it is used", async () => {
+  const calls: string[] = [];
+  let xdr = "";
+  const network = (refuse?: string) => async (url: string, init?: RequestInit) => {
+    calls.push(new URL(url).host + new URL(url).pathname.replace(/G[A-Z2-7]{55}/, "G"));
+    if (init?.body) xdr = (init.body as URLSearchParams).get("tx")!;
+    return Response.json({ sequence: "7" }, { status: refuse && url.includes(refuse) ? 400 : 200 });
+  };
+  const { address, secret } = await createWallet(network());
+  expect(Keypair.fromSecret(secret).publicKey()).toBe(address);
+  expect(calls).toEqual(["friendbot.stellar.org/", "horizon-testnet.stellar.org/accounts/G", "horizon-testnet.stellar.org/transactions"]);
+  const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as any;
+  expect([tx.source, tx.operations[0].type, tx.operations[0].line.code, tx.operations[0].line.issuer]).toEqual([address, "changeTrust", USDC.code, USDC.issuer]);
+  for (const step of ["friendbot", "/accounts/", "/transactions"]) await expect(createWallet(network(step))).rejects.toThrow();
 });

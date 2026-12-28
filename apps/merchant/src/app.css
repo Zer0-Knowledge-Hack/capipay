@@ -68,3 +68,15 @@ fieldset { padding: 0; border: 0; }
 .guide .done { color: var(--ink-muted); }
 .guide .done::before { content: "✓"; display: grid; place-items: center; border-color: var(--success); background: var(--success); color: var(--surface-raised); font: 700 14px/1 var(--font-text); }
 .guide button { flex: 1; min-height: 48px; padding: 0; border: 0; background: none; font-weight: 700; text-align: left; text-decoration: underline; }
+
+.item { display: flex; gap: 12px; }
+.item img { flex: none; border-radius: 12px; object-fit: cover; }
+.item > div { min-width: 0; }
+.pair { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.pair > .field { flex: 1 1 130px; }
+.pair--row + .pair--row { margin-top: 10px; }
+textarea { width: 100%; padding: 10px 14px; border: 1.5px solid var(--ink-muted); border-radius: 12px; background: var(--surface-raised); color: inherit; font: inherit; resize: vertical; }
+.field input[type="file"] { padding: 10px; }
+.tabs { display: flex; gap: 8px; }
+.tabs button { flex: 1; min-height: 44px; border: 1.5px solid var(--ink); border-radius: 22px; background: transparent; font-weight: 700; }
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--surface-raised); }
