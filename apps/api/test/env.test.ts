@@ -8,12 +8,14 @@ const openLinkLimiter = fakeLimiter();
 const checkoutLimiter = fakeLimiter();
 const openIpLimiter = fakeLimiter();
 const linkSessionLimiter = fakeLimiter();
+const apiKeyLimiter = fakeLimiter();
 const base = {
   RECEIVING_ACCOUNT: RECEIVING,
   OPEN_LINK_LIMITER: openLinkLimiter,
   CHECKOUT_LIMITER: checkoutLimiter,
   OPEN_IP_LIMITER: openIpLimiter,
   LINK_SESSION_LIMITER: linkSessionLimiter,
+  API_KEY_LIMITER: apiKeyLimiter,
 };
 
 describe("parseEnv", () => {
@@ -26,6 +28,7 @@ describe("parseEnv", () => {
       openIpLimiter,
       linkSessionLimiter,
       checkoutLimiter,
+      apiKeyLimiter,
       horizonUrl: "https://horizon-testnet.stellar.org",
     });
   });
@@ -59,6 +62,7 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...base, DATABASE_URL: DB, CHECKOUT_LIMITER: undefined })).toThrow(/CHECKOUT_LIMITER/);
     expect(() => parseEnv({ ...base, DATABASE_URL: DB, OPEN_IP_LIMITER: undefined })).toThrow(/OPEN_IP_LIMITER/);
     expect(() => parseEnv({ ...base, DATABASE_URL: DB, LINK_SESSION_LIMITER: undefined })).toThrow(/LINK_SESSION_LIMITER/);
+    expect(() => parseEnv({ ...base, DATABASE_URL: DB, API_KEY_LIMITER: undefined })).toThrow(/API_KEY_LIMITER/);
   });
 
   describe("admin token warning", () => {

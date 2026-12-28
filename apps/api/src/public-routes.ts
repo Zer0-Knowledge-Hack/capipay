@@ -5,8 +5,8 @@ import {
   isExpiredAt,
   TESTNET_NETWORK_PASSPHRASE,
 } from "@capipay/domain";
-import type { Context, Hono } from "hono";
-import { ApiError, type AppEnv } from "./app";
+import type { Hono } from "hono";
+import { ApiError, clientIp, enforce, type AppEnv } from "./app";
 import type { RateLimiter } from "./env";
 import type { PaymentLinkRepository } from "./link-repository";
 import { muxedAddress, stellarMemo, TESTNET_USDC } from "./networks";
@@ -26,19 +26,6 @@ export interface PublicRouteDeps {
   /** The checkout view: per client IP. */
   checkoutLimiter: RateLimiter;
   now?: () => Date;
-}
-
-/**
- * Cloudflare always sets `cf-connecting-ip` in production. A request without it (local dev, or a bypass of
- * the edge) falls into one shared "unknown" bucket: it fails closed, so those clients limit each other
- * instead of being unlimited.
- */
-const clientIp = (c: Context) => c.req.header("cf-connecting-ip") ?? "unknown";
-
-async function enforce(limiter: RateLimiter, key: string): Promise<void> {
-  if (!(await limiter.limit({ key })).success) {
-    throw new ApiError(429, "rate_limited", "Too many requests, try again in a minute");
-  }
 }
 
 export function mountPublicRoutes(app: Hono<AppEnv>, deps: PublicRouteDeps): void {

@@ -1,12 +1,14 @@
 import { parsePayoutDestination } from "@capipay/domain";
-import type { Hono } from "hono";
+import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { ApiError, readJson, requireAdmin, requireApiKey, type AppEnv } from "./app";
+import { ApiError, readJson, requireAdmin, type AppEnv } from "./app";
 import { generateApiKey, hashApiKey, newId } from "./auth";
 import { STELLAR_TESTNET } from "./networks";
 import type { Account, Repository, Store } from "./repository";
 
 export interface RouteDeps {
+  /** Checks the API key and sets the account. */
+  merchant: MiddlewareHandler<AppEnv>;
   adminToken: string | null;
   repository: Repository;
 }
@@ -35,12 +37,9 @@ const storeJson = (store: Store) => ({
   created_at: store.createdAt.toISOString(),
 });
 
-export function mountRoutes(app: Hono<AppEnv>, { adminToken, repository }: RouteDeps): void {
-  const auth = { adminToken, findAccountIdByKeyHash: (hash: string) => repository.findAccountIdByKeyHash(hash) };
-  const merchant = requireApiKey(auth);
-
+export function mountRoutes(app: Hono<AppEnv>, { merchant, adminToken, repository }: RouteDeps): void {
   // Testnet bootstrap: the admin creates a merchant account. The API key is returned only here.
-  app.post("/v1/accounts", requireAdmin(auth), async (c) => {
+  app.post("/v1/accounts", requireAdmin({ adminToken }), async (c) => {
     const body = await readJson(c, z.object({ name }));
     const apiKey = generateApiKey();
     const account = await repository.createAccount({

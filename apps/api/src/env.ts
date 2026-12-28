@@ -16,6 +16,7 @@ export interface Bindings {
   CHECKOUT_LIMITER?: RateLimiter | undefined;
   OPEN_IP_LIMITER?: RateLimiter | undefined;
   LINK_SESSION_LIMITER?: RateLimiter | undefined;
+  API_KEY_LIMITER?: RateLimiter | undefined;
   HORIZON_URL?: string | undefined;
   PAYMENT_WATCHER?: AlarmNamespace | undefined;
   PAYOUT_SENDER?: AlarmNamespace | undefined;
@@ -46,6 +47,8 @@ export interface Config {
    * leaves room for a few buyers behind one shared IP.
    */
   checkoutLimiter: RateLimiter;
+  /** Requests with an API key, on every merchant route: 30 a minute per IP. */
+  apiKeyLimiter: RateLimiter;
   /** Horizon for the watcher. Testnet unless HORIZON_URL says otherwise. */
   horizonUrl: string;
 }
@@ -82,6 +85,7 @@ export function parseEnv(bindings: Bindings): Config {
     openIpLimiter: limiter(bindings.OPEN_IP_LIMITER, "OPEN_IP_LIMITER"),
     linkSessionLimiter: limiter(bindings.LINK_SESSION_LIMITER, "LINK_SESSION_LIMITER"),
     checkoutLimiter: limiter(bindings.CHECKOUT_LIMITER, "CHECKOUT_LIMITER"),
+    apiKeyLimiter: limiter(bindings.API_KEY_LIMITER, "API_KEY_LIMITER"),
     horizonUrl: parseHorizonUrl(bindings.HORIZON_URL ?? DEFAULT_HORIZON_URL),
   };
 }
