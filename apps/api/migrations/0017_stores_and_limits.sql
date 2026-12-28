@@ -19,10 +19,8 @@ create trigger accounts_default_store after insert on accounts for each row exec
 insert into stores (id, account_id, name, is_default)
 select 'store_' || left(translate(replace(gen_random_uuid()::text, '-', ''), '0189', 'ghij'), 26), id, name, true from accounts;
 
-update payment_links l set store_id = s.id from stores s where l.store_id is null and s.account_id = l.account_id and s.is_default;
-update checkout_sessions c set store_id = s.id from stores s where c.store_id is null and s.account_id = c.account_id and s.is_default;
-
 -- In the database, so a sale made by a Worker that does not know about it yet gets its store too.
+-- Before the updates below, so no sale made meanwhile is left without one.
 create function use_default_store() returns trigger language plpgsql as $$
 begin
   if new.store_id is null then
@@ -33,6 +31,9 @@ end $$;
 
 create trigger payment_links_default_store before insert on payment_links for each row execute function use_default_store();
 create trigger checkout_sessions_default_store before insert on checkout_sessions for each row execute function use_default_store();
+
+update payment_links l set store_id = s.id from stores s where l.store_id is null and s.account_id = l.account_id and s.is_default;
+update checkout_sessions c set store_id = s.id from stores s where c.store_id is null and s.account_id = c.account_id and s.is_default;
 
 alter table payment_links alter column store_id set not null;
 alter table checkout_sessions

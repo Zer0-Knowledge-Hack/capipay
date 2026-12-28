@@ -51,7 +51,10 @@ export class SessionConflict extends Error {
   }
 }
 
-/** The sale would take the account over what it can collect this month. */
+/**
+ * The sale and what was already collected this month go over the limit. Sales still open are not counted: anybody can
+ * open one from a link without paying, and that would stop the merchant from selling. So the total can end a bit higher.
+ */
 export class MonthlyLimitReached extends Error {
   constructor() {
     super("monthly limit reached");
