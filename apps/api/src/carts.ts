@@ -1,10 +1,10 @@
-import { cartTotal, discounted, formatUsdc } from "@capipay/domain";
+import { cartTotal, discounted, formatUsdc, MAX_CART_LINES } from "@capipay/domain";
 import { z } from "zod";
 import { ApiError } from "./app";
 import type { CatalogRepository, Offer } from "./catalog-repository";
 import type { SessionItem } from "./session-repository";
 
-export const cartBody = z.array(z.object({ variant_id: z.string(), quantity: z.number() }));
+export const cartBody = z.array(z.object({ variant_id: z.string().max(64), quantity: z.number() })).max(MAX_CART_LINES);
 export type Cart = z.infer<typeof cartBody>;
 
 /** The discount that applies at this moment, and the price with it. */

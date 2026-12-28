@@ -100,8 +100,9 @@ export function mountSessionRoutes(app: Hono<AppEnv>, deps: SessionRouteDeps): v
       );
       return c.json(sessionJson(session), 201);
     } catch (error) {
-      // A concurrent request with the same key won the insert: answer with its session.
-      if (key !== undefined && error instanceof SessionConflict && error.kind === "idempotency_key") {
+      // A concurrent request with the same key won the insert, or took the last items: answer with its session.
+      const taken = (error instanceof SessionConflict && error.kind === "idempotency_key") || (error instanceof ApiError && error.code === "out_of_stock");
+      if (key !== undefined && taken) {
         const winner = await replay(accountId, key, fingerprint);
         if (winner) return replayed(c, winner);
       }

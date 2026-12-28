@@ -17,7 +17,7 @@ async function shop() {
   expect((await api.call("PATCH", `/v1/stores/${main}`, key, { shop_enabled: true })).body.shop_enabled).toBe(true);
   const latte = (await api.call("POST", "/v1/products", key, LATTE)).body;
   const [small, large] = latte.variants.map((v: any) => v.id) as [string, string];
-  const at = (variant: string, settings: object, store = main) => api.call("PUT", `/v1/stores/${store}/variants/${variant}`, key, settings);
+  const at = (variant: string, settings: object, store = main) => api.call("PATCH", `/v1/stores/${store}/variants/${variant}`, key, settings);
   const view = async (store = main) => (await api.call("GET", `/v1/public/shops/${store}`)).body;
   const buy = (items: object[], expected_total?: string, store = main) =>
     api.call("POST", `/v1/public/shops/${store}/sessions`, undefined, { items, ...(expected_total && { expected_total }) });
@@ -44,14 +44,20 @@ describe.skipIf(!hasDatabase)("products", () => {
     expect((await api.call("PUT", `/v1/products/${a.latte.id}`, b.key, LATTE)).status).toBe(404);
     expect((await api.call("POST", `/v1/products/${a.latte.id}/archive`, b.key)).status).toBe(404);
     expect(code(await api.call("PUT", `/v1/products/${b.latte.id}`, b.key, { ...LATTE, variants: [{ id: a.small, name: "x", price: "1.00" }] }))).toEqual([422, "invalid_variant"]);
-    expect((await api.call("PUT", `/v1/stores/${b.main}/variants/${a.small}`, b.key, { stock: 1 })).status).toBe(404);
-    expect((await api.call("PUT", `/v1/stores/${a.main}/variants/${b.small}`, b.key, { stock: 1 })).status).toBe(404);
+    expect((await api.call("PATCH", `/v1/stores/${b.main}/variants/${a.small}`, b.key, { stock: 1 })).status).toBe(404);
+    expect((await api.call("PATCH", `/v1/stores/${a.main}/variants/${b.small}`, b.key, { stock: 1 })).status).toBe(404);
     expect(code(await api.call("POST", "/v1/products", a.key, { ...LATTE, discount_percent: 91 }))).toEqual([422, "invalid_discount"]);
     for (const body of [{ ...LATTE, variants: [] }, { ...LATTE, name: " " }, { ...LATTE, variants: [{ name: "", price: 4 }] }]) {
       expect((await api.call("POST", "/v1/products", a.key, body)).status).toBe(400);
     }
     expect(code(await api.call("POST", "/v1/products", a.key, { ...LATTE, variants: [{ name: "", price: "0.05" }] }))).toEqual([422, "invalid_amount"]);
     expect((await a.at(a.small, { stock: -1 })).status).toBe(400);
+  });
+
+  test("cannot name the same variant twice", async () => {
+    const { key, latte, small } = await shop();
+    const twice = [{ id: small, name: "a", price: "1.00" }, { id: small, name: "b", price: "2.00" }];
+    expect(code(await api.call("PUT", `/v1/products/${latte.id}`, key, { ...LATTE, variants: twice }))).toEqual([422, "invalid_variant"]);
   });
 
   test("have a photo, which is really an image", async () => {
@@ -83,11 +89,11 @@ describe.skipIf(!hasDatabase)("products", () => {
       return page;
     };
     const [manager, cashier] = [await join("manager"), await join("cashier")];
-    await owner.call("PUT", `/v1/stores/${main}/variants/${variant}`, { price: "9.00" });
-    expect((await manager.call("PUT", `/v1/stores/${storeId}/variants/${variant}`, { price: "3.50", stock: 4 })).status).toBe(200);
-    expect((await manager.call("PUT", `/v1/stores/${main}/variants/${variant}`, { price: "1.00" })).status).toBe(404);
+    await owner.call("PATCH", `/v1/stores/${main}/variants/${variant}`, { price: "9.00" });
+    expect((await manager.call("PATCH", `/v1/stores/${storeId}/variants/${variant}`, { price: "3.50", stock: 4 })).status).toBe(200);
+    expect((await manager.call("PATCH", `/v1/stores/${main}/variants/${variant}`, { price: "1.00" })).status).toBe(404);
     expect((await manager.call("POST", "/v1/products", LATTE)).status).toBe(403);
-    expect((await cashier.call("PUT", `/v1/stores/${storeId}/variants/${variant}`, { stock: 9 })).status).toBe(403);
+    expect((await cashier.call("PATCH", `/v1/stores/${storeId}/variants/${variant}`, { stock: 9 })).status).toBe(403);
     const seen = (await cashier.call("GET", "/v1/products")).body.data[0];
     expect(seen.stores).toEqual([{ store_id: storeId, variant_id: variant, price: "3.50", stock: 4, available: true }]);
   });
@@ -110,6 +116,16 @@ describe.skipIf(!hasDatabase)("the shop", () => {
     await api.call("PATCH", `/v1/stores/${main}`, key, { shop_enabled: false });
     expect((await api.call("GET", `/v1/public/shops/${main}`)).status).toBe(404);
     expect((await api.call("POST", `/v1/public/shops/${main}/sessions`, undefined, { items: [{ variant_id: small, quantity: 1 }] })).status).toBe(404);
+  });
+
+  test("staff see what their store sells even when it is not open to the public", async () => {
+    const { key, main, small, view } = await shop();
+    const { products } = await view();
+    await api.call("PATCH", `/v1/stores/${main}`, key, { shop_enabled: false });
+    expect((await api.call("GET", `/v1/stores/${main}/offers`, key)).body).toEqual({ data: products });
+    expect(products[0].variants[0].id).toBe(small);
+    const other = await shop();
+    expect((await api.call("GET", `/v1/stores/${main}/offers`, other.key)).status).toBe(404);
   });
 
   test("needs a payout address to open", async () => {
@@ -174,6 +190,28 @@ describe.skipIf(!hasDatabase)("stock", () => {
     await status(one.id, "refunded");
     const kept = (await api.call("GET", "/v1/products", s.key)).body.data[0].stores[0].stock;
     expect(kept).toBe(3);
+  });
+
+  test("a change of price leaves the stock alone, and an old count never replaces a new one", async () => {
+    const s = await shop();
+    expect((await s.at(s.small, { stock: 5 })).body).toEqual({ store_id: s.main, variant_id: s.small, price: null, stock: 5, available: true });
+    const sale = (await s.buy([{ variant_id: s.small, quantity: 2 }])).body;
+    await status(sale.id, "paid");
+    expect((await s.at(s.small, { price: "3.00" })).body).toMatchObject({ price: "3.00", stock: 3, available: true });
+    expect(code(await s.at(s.small, { stock: 10, expected_stock: 5 }))).toEqual([409, "stock_changed"]);
+    expect((await s.at(s.small, { stock: 10, expected_stock: 3 })).body.stock).toBe(10);
+    expect((await s.at(s.small, { stock: null, available: false })).body).toMatchObject({ price: "3.00", stock: null, available: false });
+    expect(code(await s.at(s.large, { stock: 1, expected_stock: 4 }))).toEqual([409, "stock_changed"]);
+    expect((await s.at(s.large, { stock: 1, expected_stock: null })).status).toBe(200);
+  });
+
+  test("two requests with the same key for the last one are the same sale", async () => {
+    const s = await shop();
+    await s.at(s.small, { stock: 1 });
+    const body = { items: [{ variant_id: s.small, quantity: 1 }] };
+    const both = await Promise.all([1, 2, 3].map(() => api.call("POST", "/v1/checkout_sessions", s.key, body, { "idempotency-key": "last" })));
+    expect(both.map((r) => r.status)).toEqual([201, 201, 201]);
+    expect(new Set(both.map((r) => r.body.id)).size).toBe(1);
   });
 
   test("two buyers at the same time never get the last one both", async () => {

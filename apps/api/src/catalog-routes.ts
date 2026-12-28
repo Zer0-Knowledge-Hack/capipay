@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ApiError, canSeeStore, clientIp, enforce, readJson, type AppEnv } from "./app";
 import { newId } from "./auth";
 import { cartBody, currentPrice, priceCart } from "./carts";
-import { MAX_PRODUCTS, type CatalogRepository, type Offer, type Product, type ProductInput, type ProductWrite } from "./catalog-repository";
+import { MAX_PRODUCTS, type CatalogRepository, type Offer, type Product, type ProductInput, type ProductWrite, type StoreVariant } from "./catalog-repository";
 import type { RateLimiter } from "./env";
 import type { CheckoutSession, SessionRepository } from "./session-repository";
 import { insertSession } from "./sessions";
@@ -29,9 +29,11 @@ const productBody = z.object({
 });
 
 const settingsBody = z.object({
-  price: z.string().nullable().default(null),
-  stock: z.number().int().min(0).max(1_000_000).nullable().default(null),
-  available: z.boolean().default(true),
+  price: z.string().nullable().optional(),
+  stock: z.number().int().min(0).max(1_000_000).nullable().optional(),
+  /** The count that the person saw. A sale may have changed it since. */
+  expected_stock: z.number().int().nullable().optional(),
+  available: z.boolean().optional(),
 });
 
 function toInput(body: z.infer<typeof productBody>): ProductInput {
@@ -64,7 +66,39 @@ function imageType(data: Uint8Array): string | null {
   return null;
 }
 
+/** What a store sells now, as a buyer or a cashier sees it. */
+function offersJson(offers: Offer[], now: Date) {
+  const products = new Map<string, { id: string; name: string; description: string; category: string | null; photo_id: string | null; discount_percent: number; variants: object[] }>();
+  for (const offer of offers) {
+    const { percent, price } = currentPrice(offer, now);
+    const { productId: id, name, description, category, photoId: photo_id } = offer;
+    const product = products.get(id) ?? { id, name, description, category, photo_id, discount_percent: percent, variants: [] };
+    products.set(id, product);
+    product.variants.push({
+      id: offer.variantId,
+      name: offer.variantName,
+      price: formatUsdc(price),
+      list_price: formatUsdc(offer.price),
+      max_quantity: Math.min(offer.left ?? MAX_ITEM_QUANTITY, MAX_ITEM_QUANTITY),
+    });
+  }
+  return [...products.values()];
+}
+
+/** The cache of the Workers runtime, as far as it is used here. */
+interface Cache {
+  match(url: string): Promise<Response | undefined>;
+  put(url: string, response: Response): Promise<void>;
+}
+
 export function mountCatalogRoutes(app: Hono<AppEnv>, { merchant, manager, staff, catalog }: CatalogRouteDeps): void {
+  const settingsJson = (s: StoreVariant) => ({
+    store_id: s.storeId,
+    variant_id: s.variantId,
+    price: s.price === null ? null : formatUsdc(s.price),
+    stock: s.stock,
+    available: s.available,
+  });
   const productJson = (c: Context<AppEnv>, p: Product) => ({
     id: p.id,
     name: p.name,
@@ -74,9 +108,7 @@ export function mountCatalogRoutes(app: Hono<AppEnv>, { merchant, manager, staff
     discount_ends_at: p.discountEndsAt?.toISOString() ?? null,
     photo_id: p.photoId,
     variants: p.variants.map((v) => ({ id: v.id, name: v.name, price: formatUsdc(v.price) })),
-    stores: p.stores
-      .filter((s) => canSeeStore(c, s.storeId))
-      .map((s) => ({ store_id: s.storeId, variant_id: s.variantId, price: s.price === null ? null : formatUsdc(s.price), stock: s.stock, available: s.available })),
+    stores: p.stores.filter((s) => canSeeStore(c, s.storeId)).map(settingsJson),
   });
   const current = async (c: Context<AppEnv>, id: string) => {
     const product = await catalog.getProduct(c.get("accountId"), id);
@@ -113,17 +145,24 @@ export function mountCatalogRoutes(app: Hono<AppEnv>, { merchant, manager, staff
     return c.json({ photo_id: id });
   });
 
-  app.put("/v1/stores/:store/variants/:variant", manager, async (c) => {
+  app.get("/v1/stores/:id/offers", staff, async (c) => {
+    const [accountId, storeId] = [c.get("accountId"), c.req.param("id")];
+    if (!canSeeStore(c, storeId) || !(await catalog.ownsStore(accountId, storeId))) throw notFound("Store");
+    return c.json({ data: offersJson(await catalog.listOffers(accountId, storeId), new Date()) });
+  });
+
+  app.patch("/v1/stores/:store/variants/:variant", manager, async (c) => {
     const body = await readJson(c, settingsBody);
-    const settings = {
-      storeId: c.req.param("store"),
-      variantId: c.req.param("variant"),
-      price: body.price === null ? null : parsePaymentAmount(body.price),
-      stock: body.stock,
+    const storeId = c.req.param("store");
+    if (!canSeeStore(c, storeId)) throw notFound("Store or variant");
+    const result = await catalog.setStoreVariant(c.get("accountId"), storeId, c.req.param("variant"), {
+      price: typeof body.price === "string" ? parsePaymentAmount(body.price) : body.price,
+      stock: body.stock === undefined ? undefined : { count: body.stock, expected: body.expected_stock },
       available: body.available,
-    };
-    if (!canSeeStore(c, settings.storeId) || !(await catalog.setStoreVariant(c.get("accountId"), settings))) throw notFound("Store or variant");
-    return c.json({ store_id: settings.storeId, variant_id: settings.variantId, ...body });
+    });
+    if (result === "not_found") throw notFound("Store or variant");
+    if (result === "stock_changed") throw new ApiError(409, "stock_changed", "The stock changed since you opened it. Check it again");
+    return c.json(settingsJson(result));
   });
 }
 
@@ -150,29 +189,12 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
     return shop;
   };
 
-  function productsJson(offers: Offer[]) {
-    const products = new Map<string, { id: string; name: string; description: string; category: string | null; photo_id: string | null; discount_percent: number; variants: object[] }>();
-    for (const offer of offers) {
-      const { percent, price } = currentPrice(offer, now());
-      const { productId: id, name, description, category, photoId: photo_id } = offer;
-      const product = products.get(id) ?? { id, name, description, category, photo_id, discount_percent: percent, variants: [] };
-      products.set(id, product);
-      product.variants.push({
-        id: offer.variantId,
-        name: offer.variantName,
-        price: formatUsdc(price),
-        list_price: formatUsdc(offer.price),
-        max_quantity: Math.min(offer.left ?? MAX_ITEM_QUANTITY, MAX_ITEM_QUANTITY),
-      });
-    }
-    return [...products.values()];
-  }
-
   app.get("/v1/public/shops/:id", async (c) => {
-    await enforce(deps.viewLimiter, clientIp(c));
+    // Its own count: looking at shops never uses up the requests of somebody who is paying from the same IP.
+    await enforce(deps.viewLimiter, `shop:${clientIp(c)}`);
     const shop = await findShop(c.req.param("id"));
     const offers = await catalog.listOffers(shop.accountId, shop.storeId);
-    return c.json({ store: { id: shop.storeId, name: shop.name, business: shop.business, country: shop.country }, products: productsJson(offers) });
+    return c.json({ store: { id: shop.storeId, name: shop.name, business: shop.business, country: shop.country }, products: offersJson(offers, now()) });
   });
 
   app.post("/v1/public/shops/:id/sessions", async (c) => {
@@ -197,9 +219,13 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
 
   app.get("/v1/public/product_photos/:id", async (c) => {
     await enforce(deps.photoLimiter, clientIp(c));
+    // Each photo is read from Postgres once per Cloudflare location. The cache only exists in the Workers runtime.
+    const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+    const cached = await cache?.match(c.req.url);
+    if (cached) return cached;
     const photo = await catalog.findPhoto(c.req.param("id"));
     if (!photo) throw notFound("Photo");
-    return new Response(photo.data as Uint8Array<ArrayBuffer>, {
+    const res = new Response(photo.data as Uint8Array<ArrayBuffer>, {
       headers: {
         "content-type": photo.contentType,
         "cache-control": "public, max-age=31536000, immutable",
@@ -207,5 +233,7 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
         "content-security-policy": "default-src 'none'",
       },
     });
+    await cache?.put(c.req.url, res.clone() as Response);
+    return res;
   });
 }

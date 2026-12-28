@@ -32,6 +32,12 @@ export interface Product {
   stores: StoreVariant[];
 }
 
+export interface StoreVariantChanges {
+  price?: bigint | null | undefined;
+  stock?: { count: number | null; expected?: number | null | undefined } | undefined;
+  available?: boolean | undefined;
+}
+
 /** One variant as a store sells it, before the discount. */
 export interface Offer {
   productId: string;
@@ -68,12 +74,14 @@ export interface CatalogRepository {
   archiveProduct(accountId: string, id: string): Promise<boolean>;
   listProducts(accountId: string): Promise<Product[]>;
   getProduct(accountId: string, id: string): Promise<Product | null>;
-  setStoreVariant(accountId: string, settings: StoreVariant): Promise<boolean>;
+  /** Changes only what is given. A stock with `expected` is refused when the count is another one by now. */
+  setStoreVariant(accountId: string, storeId: string, variantId: string, changes: StoreVariantChanges): Promise<StoreVariant | "not_found" | "stock_changed">;
   setPhoto(accountId: string, productId: string, photo: { id: string; contentType: string; data: Uint8Array }): Promise<boolean>;
   findPhoto(id: string): Promise<{ contentType: string; data: Uint8Array } | null>;
   /** A store open to the public. */
   findShop(storeId: string): Promise<Shop | null>;
   defaultStore(accountId: string): Promise<string>;
+  ownsStore(accountId: string, storeId: string): Promise<boolean>;
   /** What the store sells now: everything, or only some variants. */
   listOffers(accountId: string, storeId: string, variantIds?: string[]): Promise<Offer[]>;
 }
@@ -87,8 +95,24 @@ interface ProductRow {
   discount_ends_at: Date | null;
   photo_id: string | null;
   variants: { id: string; name: string; price: string }[];
-  stores: { store_id: string; variant_id: string; price: string | null; stock: number | null; available: boolean }[];
+  stores: StoreVariantRow[];
 }
+
+interface StoreVariantRow {
+  store_id: string;
+  variant_id: string;
+  price: string | null;
+  stock: number | null;
+  available: boolean;
+}
+
+const toStoreVariant = (row: StoreVariantRow): StoreVariant => ({
+  storeId: row.store_id,
+  variantId: row.variant_id,
+  price: row.price === null ? null : BigInt(row.price),
+  stock: row.stock,
+  available: row.available,
+});
 
 const toProduct = (row: ProductRow): Product => ({
   id: row.id,
@@ -99,13 +123,7 @@ const toProduct = (row: ProductRow): Product => ({
   discountEndsAt: row.discount_ends_at,
   photoId: row.photo_id,
   variants: row.variants.map((v) => ({ ...v, price: BigInt(v.price) })),
-  stores: row.stores.map((s) => ({
-    storeId: s.store_id,
-    variantId: s.variant_id,
-    price: s.price === null ? null : BigInt(s.price),
-    stock: s.stock,
-    available: s.available,
-  })),
+  stores: row.stores.map(toStoreVariant),
 });
 
 /** What the open carts of the store hold of each variant, as rows `(variant_id, quantity)`. */
@@ -165,7 +183,8 @@ export function createCatalogRepository(sql: Sql): CatalogRepository {
         if (!product) return "not_found";
         const current = await tx<{ id: string }[]>`select id from product_variants where product_id = ${id} and archived_at is null`;
         const known = new Set(current.map((v) => v.id));
-        if (input.variants.some((v) => !v.isNew && !known.has(v.id))) return "invalid_variant";
+        // `delete` also refuses the same variant twice.
+        if (input.variants.some((v) => !v.isNew && !known.delete(v.id))) return "invalid_variant";
         await tx`
           update products set name = ${input.name}, description = ${input.description}, category = ${input.category},
             discount_percent = ${input.discountPercent}, discount_ends_at = ${input.discountEndsAt}
@@ -198,17 +217,29 @@ export function createCatalogRepository(sql: Sql): CatalogRepository {
       return row ? toProduct(row) : null;
     },
 
-    async setStoreVariant(accountId, { storeId, variantId, price, stock, available }) {
-      const rows = await sql`
-        insert into store_variants (store_id, variant_id, price, stock, available)
-        select s.id, v.id, ${price?.toString() ?? null}::bigint, ${stock}::integer, ${available}
-        from stores s, product_variants v join products p on p.id = v.product_id
-        where s.id = ${storeId} and s.account_id = ${accountId} and v.id = ${variantId} and p.account_id = ${accountId}
-          and v.archived_at is null and p.archived_at is null
-        on conflict (store_id, variant_id) do update set price = excluded.price, stock = excluded.stock, available = excluded.available
-        returning variant_id
-      `;
-      return rows.length > 0;
+    async setStoreVariant(accountId, storeId, variantId, { price, stock, available }) {
+      return sql.begin(async (tx) => {
+        const known = await tx`
+          insert into store_variants (store_id, variant_id)
+          select s.id, v.id
+          from stores s, product_variants v join products p on p.id = v.product_id
+          where s.id = ${storeId} and s.account_id = ${accountId} and v.id = ${variantId} and p.account_id = ${accountId}
+            and v.archived_at is null and p.archived_at is null
+          on conflict (store_id, variant_id) do update set available = store_variants.available
+          returning variant_id
+        `;
+        if (known.length === 0) return "not_found";
+        const [row] = await tx<StoreVariantRow[]>`
+          update store_variants set
+            price = case when ${price !== undefined} then ${price?.toString() ?? null}::bigint else price end,
+            stock = case when ${stock !== undefined} then ${stock?.count ?? null}::integer else stock end,
+            available = coalesce(${available ?? null}::boolean, available)
+          where store_id = ${storeId} and variant_id = ${variantId}
+            and (${stock?.expected === undefined} or stock is not distinct from ${stock?.expected ?? null}::integer)
+          returning *
+        `;
+        return row ? toStoreVariant(row) : "stock_changed";
+      });
     },
 
     async setPhoto(accountId, productId, { id, contentType, data }) {
@@ -238,6 +269,10 @@ export function createCatalogRepository(sql: Sql): CatalogRepository {
     async defaultStore(accountId) {
       const [row] = await sql<{ id: string }[]>`select id from stores where account_id = ${accountId} and is_default`;
       return row!.id;
+    },
+
+    async ownsStore(accountId, storeId) {
+      return (await sql`select 1 from stores where id = ${storeId} and account_id = ${accountId}`).length > 0;
     },
 
     async listOffers(accountId, storeId, variantIds) {
