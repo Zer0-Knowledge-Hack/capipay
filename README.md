@@ -33,7 +33,7 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 | Path | What it is |
 |---|---|
 | [`packages/domain`](packages/domain) | Backend domain: money, memos, the session state machine and payment reconciliation. Pure TypeScript, no framework or SDK imports |
-| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, payout address, stores, Payment Links and Checkout Sessions so far |
+| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys with scopes, payout address, stores, Payment Links and Checkout Sessions so far |
 | [`apps/checkout`](apps/checkout) | Hosted checkout: the page a payment link opens, with the QR code and the live status |
 | [`apps/landing`](apps/landing) | Marketing landing (static MVP, not functional) in English, Spanish and Brazilian Portuguese |
 | [`docs/product-definition.md`](docs/product-definition.md) | Product definition: flows, exception rules, pricing, architecture, sprint plan |
@@ -84,7 +84,18 @@ curl -X POST localhost:8787/v1/accounts \
   -H "authorization: Bearer $ADMIN_TOKEN" -d '{"name":"My shop"}'
 ```
 
-Then, with its API key, set a payout address, create a Payment Link and open it as a buyer:
+That key has the `owner` scope: it can do everything. Give your server a `payments` key instead. It creates links, sessions and stores, but it cannot change the payout address, the API keys or the webhook endpoints:
+
+```bash
+curl -X POST localhost:8787/v1/api_keys -H "authorization: Bearer $API_KEY" \
+  -d '{"name":"My server","scope":"payments"}'
+curl localhost:8787/v1/api_keys -H "authorization: Bearer $API_KEY"
+curl -X POST localhost:8787/v1/api_keys/$KEY_ID/revoke -H "authorization: Bearer $API_KEY"
+```
+
+A revoked key stops working at once. To rotate a key, create the new one first: the last `owner` key cannot be revoked. An account holds at most 10 active keys.
+
+Then, with the `owner` key, set a payout address, create a Payment Link and open it as a buyer:
 
 ```bash
 curl -X PUT localhost:8787/v1/account/payout_address -H "authorization: Bearer $API_KEY" \

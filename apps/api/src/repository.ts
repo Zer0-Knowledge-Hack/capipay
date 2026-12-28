@@ -1,5 +1,6 @@
 import type { NetworkId, PayoutDestination } from "@capipay/domain";
 import type { Sql } from "postgres";
+import type { ActiveApiKey } from "./app";
 
 export interface Account {
   id: string;
@@ -19,7 +20,8 @@ export interface Store {
 /** The storage the HTTP routes need. Postgres here; a fake would do in unit tests. */
 export interface Repository {
   createAccount(input: { id: string; name: string; apiKeyId: string; keyHash: string }): Promise<Account>;
-  findAccountIdByKeyHash(keyHash: string): Promise<string | null>;
+  /** Null for an unknown or revoked key. */
+  findApiKeyByHash(keyHash: string): Promise<ActiveApiKey | null>;
   getAccount(id: string): Promise<Account | null>;
   /** Sets or replaces the destination on one network. Null when the account does not exist. */
   setPayoutDestination(accountId: string, network: NetworkId, destination: PayoutDestination): Promise<Account | null>;
@@ -69,16 +71,16 @@ export function createRepository(sql: Sql): Repository {
     async createAccount({ id, name, apiKeyId, keyHash }) {
       return sql.begin(async (tx) => {
         const [row] = await tx<AccountRow[]>`insert into accounts (id, name) values (${id}, ${name}) returning *`;
-        await tx`insert into api_keys (id, account_id, key_hash) values (${apiKeyId}, ${id}, ${keyHash})`;
+        await tx`insert into api_keys (id, account_id, name, scope, key_hash) values (${apiKeyId}, ${id}, 'Initial key', 'owner', ${keyHash})`;
         return toAccount(row!, []);
       });
     },
 
-    async findAccountIdByKeyHash(keyHash) {
-      const [row] = await sql<{ account_id: string }[]>`
-        select account_id from api_keys where key_hash = ${keyHash} and revoked_at is null
+    async findApiKeyByHash(keyHash) {
+      const [row] = await sql<ActiveApiKey[]>`
+        select id, account_id as "accountId", scope from api_keys where key_hash = ${keyHash} and revoked_at is null
       `;
-      return row?.account_id ?? null;
+      return row ?? null;
     },
 
     getAccount,

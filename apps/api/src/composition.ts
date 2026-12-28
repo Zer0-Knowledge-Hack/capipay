@@ -1,5 +1,7 @@
 import type { Hono } from "hono";
 import type { Sql } from "postgres";
+import { createApiKeyRepository } from "./api-key-repository";
+import { mountApiKeyRoutes } from "./api-key-routes";
 import { createApp, requireApiKey, type AppEnv } from "./app";
 import type { Config } from "./env";
 import { createPaymentLinkRepository } from "./link-repository";
@@ -17,10 +19,11 @@ export function buildApp(config: Config, sql: Sql): Hono<AppEnv> {
   const accounts = createRepository(sql);
   const merchant = requireApiKey({
     apiKeyLimiter: config.apiKeyLimiter,
-    findAccountIdByKeyHash: (hash) => accounts.findAccountIdByKeyHash(hash),
+    findApiKeyByHash: (hash) => accounts.findApiKeyByHash(hash),
   });
   return createApp((app) => {
     mountRoutes(app, { merchant, adminToken: config.adminToken, repository: accounts });
+    mountApiKeyRoutes(app, { merchant, keys: createApiKeyRepository(sql) });
     const links = createPaymentLinkRepository(sql);
     mountLinkRoutes(app, { merchant, accounts, links });
     const sessions = createSessionRepository(sql);

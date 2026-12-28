@@ -16,9 +16,9 @@ async function harness({ apiKeyLimiter = fakeLimiter(), lookups = [] as string[]
   const auth = {
     adminToken: ADMIN,
     apiKeyLimiter,
-    findAccountIdByKeyHash: async (hash: string) => {
+    findApiKeyByHash: async (hash: string) => {
       lookups.push(hash);
-      return hash === keyHash ? "acct_1" : null;
+      return hash === keyHash ? { id: "key_1", accountId: "acct_1", scope: "owner" as const } : null;
     },
   };
   const probe = new Hono<AppEnv>();
@@ -123,7 +123,7 @@ describe("requireAdmin", () => {
   });
 
   test("answers 401 when no admin token is configured, whatever is sent", async () => {
-    const auth = { adminToken: null, findAccountIdByKeyHash: async () => null };
+    const auth = { adminToken: null, findApiKeyByHash: async () => null };
     const app = createApp((root) => root.post("/admin", requireAdmin(auth), (c) => c.json({ ok: true })));
     const res = await app.request("/admin", { method: "POST", ...bearer(ADMIN) });
     expect(res.status).toBe(401);

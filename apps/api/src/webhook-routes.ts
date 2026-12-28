@@ -1,7 +1,7 @@
 import { generateWebhookSecret, parseWebhookUrl } from "@capipay/domain";
 import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { ApiError, readJson, type AppEnv } from "./app";
+import { ApiError, readJson, requireOwner, type AppEnv } from "./app";
 import { newId } from "./auth";
 import type { WebhookEndpoint, WebhookRepository } from "./webhook-repository";
 
@@ -15,7 +15,7 @@ const createBody = z.object({ url: z.string().max(2048) });
 const endpointJson = (endpoint: WebhookEndpoint) => ({ id: endpoint.id, url: endpoint.url, created_at: endpoint.createdAt.toISOString() });
 
 export function mountWebhookRoutes(app: Hono<AppEnv>, { merchant, webhooks }: WebhookRouteDeps): void {
-  app.post("/v1/webhook_endpoints", merchant, async (c) => {
+  app.post("/v1/webhook_endpoints", merchant, requireOwner, async (c) => {
     const url = parseWebhookUrl((await readJson(c, createBody)).url);
     const secret = generateWebhookSecret((length) => crypto.getRandomValues(new Uint8Array(length)));
     const endpoint = await webhooks.createEndpoint({ id: newId("we"), accountId: c.get("accountId"), url, secret });
@@ -23,11 +23,11 @@ export function mountWebhookRoutes(app: Hono<AppEnv>, { merchant, webhooks }: We
     return c.json({ ...endpointJson(endpoint), secret }, 201);
   });
 
-  app.get("/v1/webhook_endpoints", merchant, async (c) =>
+  app.get("/v1/webhook_endpoints", merchant, requireOwner, async (c) =>
     c.json({ data: (await webhooks.listEndpoints(c.get("accountId"))).map(endpointJson) }),
   );
 
-  app.delete("/v1/webhook_endpoints/:id", merchant, async (c) => {
+  app.delete("/v1/webhook_endpoints/:id", merchant, requireOwner, async (c) => {
     const id = c.req.param("id");
     if (!(await webhooks.deleteEndpoint(c.get("accountId"), id))) throw new ApiError(404, "not_found", "Webhook endpoint not found");
     return c.json({ id, deleted: true });
