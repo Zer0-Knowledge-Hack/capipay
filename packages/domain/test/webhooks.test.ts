@@ -79,4 +79,13 @@ describe("parseWebhookUrl", () => {
   ]) {
     test(`rejects ${url}`, () => expect(() => parseWebhookUrl(url)).toThrow(expect.objectContaining({ code: "invalid_webhook_url" })));
   }
+
+  const own = ["pay.example.com"];
+  for (const url of ["https://pay.example.com/a", "https://PAY.Example.COM/", "https://pay.example.com./", "https://pay.example.com:8443/", "https://preview.pay.example.com/", "https://a.b.pay.example.com./"]) {
+    test(`rejects the gateway's own ${url}`, () => expect(() => parseWebhookUrl(url, own)).toThrow(expect.objectContaining({ code: "invalid_webhook_url" })));
+  }
+
+  for (const url of ["https://otherpay.example.com/", "https://pay.example.com.merchant.net/", "https://example.com/"]) {
+    test(`accepts ${url} beside the gateway's own host`, () => expect(parseWebhookUrl(url, own)).toBe(new URL(url).href));
+  }
 });
