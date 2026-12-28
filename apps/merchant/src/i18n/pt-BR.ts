@@ -38,8 +38,6 @@ export const ptBR: Dict = {
   guidePin: "Escolha um PIN para entrar mais rápido",
   guideTeam: "Convide sua equipe",
   month: "Recebido neste mês",
-  monthOf: (limit) => `de ${limit} USDC`,
-  monthOver: "Você atingiu seu limite mensal. Não é possível iniciar novas vendas até o próximo mês.",
 
   chargeTitle: "Nova cobrança",
   amount: "Valor em USDC",
@@ -128,7 +126,6 @@ export const ptBR: Dict = {
     invalid_memo: "Esse memo não é válido.",
     invalid_amount: "O valor deve ser de pelo menos 0.10 USDC.",
     payout_address_required: "Primeiro conecte a carteira onde você recebe.",
-    monthly_limit_reached: "Esta venda ultrapassa seu limite mensal.",
     other: "Algo deu errado. Tente de novo.",
   },
 };

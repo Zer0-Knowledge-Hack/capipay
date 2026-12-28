@@ -36,8 +36,6 @@ export const en = {
   guidePin: "Choose a PIN to enter faster",
   guideTeam: "Invite your team",
   month: "Collected this month",
-  monthOf: (limit: string) => `of ${limit} USDC`,
-  monthOver: "You have reached your monthly limit. No new sales can start until next month.",
 
   chargeTitle: "New charge",
   amount: "Amount in USDC",
@@ -126,7 +124,6 @@ export const en = {
     invalid_memo: "That memo is not valid.",
     invalid_amount: "The amount must be at least 0.10 USDC.",
     payout_address_required: "First connect the wallet where you get paid.",
-    monthly_limit_reached: "This sale goes over your monthly limit.",
     other: "Something went wrong. Try again.",
   },
 };

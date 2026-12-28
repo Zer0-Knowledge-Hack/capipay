@@ -39,8 +39,6 @@ export const es: Dict = {
   guidePin: "Elige un PIN para entrar más rápido",
   guideTeam: "Invita a tu equipo",
   month: "Cobrado este mes",
-  monthOf: (limit) => `de ${limit} USDC`,
-  monthOver: "Llegaste a tu límite mensual. No puedes iniciar ventas nuevas hasta el próximo mes.",
 
   chargeTitle: "Nuevo cobro",
   amount: "Monto en USDC",
@@ -129,7 +127,6 @@ export const es: Dict = {
     invalid_memo: "Ese memo no es válido.",
     invalid_amount: "El monto debe ser de al menos 0.10 USDC.",
     payout_address_required: "Primero conecta la wallet donde recibes tu dinero.",
-    monthly_limit_reached: "Esta venta supera tu límite mensual.",
     other: "Algo salió mal. Intenta de nuevo.",
   },
 };

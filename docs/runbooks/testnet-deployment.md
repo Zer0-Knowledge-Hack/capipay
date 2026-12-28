@@ -1,6 +1,6 @@
-# Runbook: deploy the API and the checkout to testnet
+# Runbook: deploy the API, the checkout and the merchant app to testnet
 
-How a maintainer deploys `apps/api` and `apps/checkout` for the testnet demo. Testnet only: no real money.
+How a maintainer deploys `apps/api`, `apps/checkout` and `apps/merchant` for the testnet demo. Testnet only: no real money.
 
 | Piece | Name | Notes |
 | --- | --- | --- |
@@ -106,6 +106,21 @@ Check it:
 3. Pay the session from the page with a testnet wallet. The page changes to paid without reloading.
 
 To go back to the version before, run `bunx wrangler rollback` in `apps/checkout`. It changes only the page: the API, the payments and the payouts are not touched.
+
+## Deploy the merchant app
+
+The page where a business signs in, charges and manages its stores and team. It needs the API deployed first, with `GOOGLE_CLIENT_ID` (the ID of a Google web client whose authorized origins include `https://capipay-app.pages.dev`) and the secret `PIN_SECRET`. Without them, signing in answers `503` and the rest of the API works as before.
+
+The steps are the ones of the checkout, from `apps/merchant`. The first time, create its Pages project: `bunx wrangler pages project create capipay-app --production-branch main --force`.
+
+Check it:
+
+1. `https://capipay-app.pages.dev` shows the Google button, and signing in opens the start guide.
+2. The admin API is not reachable. This prints `404`:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://capipay-app.pages.dev/v1/accounts
+   ```
 
 ## Stop payouts in an emergency
 

@@ -1,0 +1,113 @@
+import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { renderSVG } from "uqr";
+import { ApiFailure, type Store } from "./api";
+import { errorText, type Dict, type Lang } from "./i18n";
+
+export const Text = createContext<{ t: Dict; lang: Lang }>(null!);
+export const useText = () => useContext(Text);
+
+const codeOf = (error: unknown) => (error instanceof ApiFailure ? error.code : "other");
+
+/** Runs one action at a time and keeps the reason when it fails. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const run = async (action: () => Promise<unknown>): Promise<boolean> => {
+    if (busy) return false;
+    setBusy(true);
+    setFailure(null);
+    try {
+      await action();
+      return true;
+    } catch (error) {
+      setFailure(codeOf(error));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, failure, setFailure, run };
+}
+
+/** Loads something for a screen. `reload` asks again and keeps what is on the screen meanwhile. */
+export function useLoad<T>(load: () => Promise<T>) {
+  const [data, setData] = useState<T | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const reload = () =>
+    load().then(
+      (value) => (setData(value), setFailure(null)),
+      (error: unknown) => setFailure(codeOf(error)),
+    );
+  useEffect(() => void reload(), []);
+  return { data, failure, reload };
+}
+
+export function Failure({ code }: { code: string | null }) {
+  const { t } = useText();
+  return <p className="failure" role="alert">{code && errorText(t, code)}</p>;
+}
+
+/** The screen once it is loaded, or why it is not. */
+export function Loaded<T>({ of, children }: { of: ReturnType<typeof useLoad<T>>; children: (data: T) => ReactNode }) {
+  const { t } = useText();
+  if (of.data !== null) return <>{children(of.data)}</>;
+  if (of.failure === null) return <p className="note" role="status">{t.loading}</p>;
+  return (
+    <section className="card">
+      <Failure code={of.failure} />
+      <button type="button" className="button" onClick={() => void of.reload()}>{t.retry}</button>
+    </section>
+  );
+}
+
+export function Form({ onSubmit, children }: { onSubmit: () => void; children: ReactNode }) {
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSubmit();
+  };
+  return <form onSubmit={submit}>{children}</form>;
+}
+
+export function Field(props: { label: string; value: string; onChange: (value: string) => void; hint?: string } & Record<string, unknown>) {
+  const { label, value, onChange, hint, ...input } = props;
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input required maxLength={100} autoComplete="off" value={value} onChange={(event) => onChange(event.target.value)} {...input} />
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+}
+
+export const PinField = ({ label, value, onChange, current = false }: { label: string; value: string; onChange: (pin: string) => void; current?: boolean }) => (
+  <Field
+    label={label} value={value} onChange={(text) => onChange(text.replace(/\D/g, "").slice(0, 6))} type="password" inputMode="numeric"
+    minLength={6} maxLength={6} autoComplete={current ? "current-password" : "new-password"} className="data pin"
+  />
+);
+
+export function StoreSelect({ stores, value, onChange }: { stores: Store[]; value: string; onChange: (id: string) => void }) {
+  const { t } = useText();
+  if (stores.length < 2) return null;
+  return (
+    <label className="field">
+      <span>{t.store}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        {stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export function Copy({ text }: { text: string }) {
+  const { t } = useText();
+  const [done, setDone] = useState(false);
+  const copy = () => navigator.clipboard.writeText(text).then(() => (setDone(true), window.setTimeout(() => setDone(false), 2000)), () => {});
+  return <button type="button" className="small" onClick={copy}>{done ? t.copied : t.copy}</button>;
+}
+
+export const Shown = ({ text }: { text: string }) => <div className="shown"><code className="data">{text}</code><Copy text={text} /></div>;
+
+export function Qr({ text }: { text: string }) {
+  return <img className="qr" alt="" src={`data:image/svg+xml,${encodeURIComponent(renderSVG(text, { border: 2 }))}`} />;
+}

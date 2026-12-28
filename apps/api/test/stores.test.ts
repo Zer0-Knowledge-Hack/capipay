@@ -99,6 +99,25 @@ describe.skipIf(!hasDatabase)("people at their stores", () => {
   });
 });
 
+test.skipIf(!hasDatabase)("an account knows what it collected this month, and nothing of last month or of others", async () => {
+  const { api_key, account } = await api.newMerchant();
+  const other = await api.newMerchant();
+  const month = "date_trunc('month', now() at time zone 'utc') at time zone 'utc'";
+  const collect = async (key: string, accountId: string, gross: string, at: string) => {
+    const sale = (await api.call("POST", "/v1/checkout_sessions", key, { amount: "1.00" })).body;
+    await api.db.sql().unsafe(`
+      insert into payouts (id, session_id, account_id, network, asset, gross, fee, net, created_at)
+      values ('po_${crypto.randomUUID()}', '${sale.id}', '${accountId}', 'stellar:testnet', 'USDC:G', ${gross}, 0, ${gross}, ${at})`);
+  };
+  const collected = async (key: string) => (await api.call("GET", "/v1/account", key)).body.collected_this_month;
+  expect([account.collected_this_month, await collected(api_key)]).toEqual(["0.00", "0.00"]);
+  await collect(api_key, account.id, "2995000000", month);
+  await collect(api_key, account.id, "5000001", "now()");
+  await collect(api_key, account.id, "10000000", `${month} - interval '1 second'`);
+  await collect(other.api_key, other.account.id, "70000000", "now()");
+  expect(await collected(api_key)).toBe("300.0000001");
+});
+
 describe.skipIf(!hasDatabase)("0017 keeps existing sales", () => {
   const db = useTestDatabase("0017");
 

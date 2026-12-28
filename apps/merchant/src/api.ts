@@ -5,7 +5,6 @@ export interface Account {
   id: string;
   name: string;
   payout_address: { address: string; memo: { type: "id" | "text"; value: string } | null } | null;
-  monthly_limit: string | null;
   collected_this_month: string;
 }
 export interface Store { id: string; name: string; country: string | null; is_default: boolean }
