@@ -93,6 +93,12 @@ const HTTP_ERRORS: Partial<Record<number, { code: string; message: string }>> = 
 /** The root app: error format, 404s and health. `mount` adds the routes. */
 export function createApp(mount: (app: Hono<AppEnv>) => void = () => {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  // Answers carry payment details, and once an API key or a webhook secret: no browser or proxy may keep them.
+  app.use(async (c, next) => {
+    c.header("cache-control", "no-store");
+    c.header("x-content-type-options", "nosniff");
+    await next();
+  });
   app.onError((error, c) => {
     if (error instanceof ApiError) return c.json(errorBody(error.code, error.message), error.status);
     if (error instanceof DomainError) {

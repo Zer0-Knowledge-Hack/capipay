@@ -59,6 +59,20 @@ test("an unknown route is a 404 in the error format", async () => {
   expect(await res.json()).toEqual({ error: { code: "not_found", message: "Route not found" } });
 });
 
+test("no answer is stored or read as another type, errors included", async () => {
+  const app = await harness();
+  const error = console.error;
+  console.error = () => {};
+  try {
+    for (const path of ["/health", "/nope", "/probe/key", "/probe/api", "/probe/boom"]) {
+      const { headers } = await app.request(path);
+      expect([path, headers.get("cache-control"), headers.get("x-content-type-options")]).toEqual([path, "no-store", "nosniff"]);
+    }
+  } finally {
+    console.error = error;
+  }
+});
+
 describe("requireApiKey", () => {
   test("sets the account of a known key", async () => {
     const res = await (await harness()).request("/probe/key", bearer(KEY));
