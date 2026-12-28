@@ -40,7 +40,7 @@ Each issue gets:
 
 Only maintainers can set labels: if you cannot, name the ones you suggest in the issue.
 
-When a pull request to `main` is opened, edited or reopened, the `Auto assign` workflow assigns its author to it (if it has no assignee) and to the open, unassigned issues it closes or references with `Refs`. It never replaces an assignee: if a linked issue belongs to someone else, a bot comment flags it until the next edit after it is resolved. Bot pull requests are skipped.
+When a pull request to `main` is opened, edited or reopened, the `Auto assign` workflow assigns its author to it (if it has no assignee) and to the open, unassigned issues it closes. An issue referenced with `Refs` is not assigned. It never replaces an assignee: if a linked issue, closed or referenced, belongs to someone else, a bot comment flags it until the next edit after it is resolved. Bot pull requests and pull requests from forks are skipped.
 
 Work that spans several pull requests also gets a spec in [`odd/tasks/`](odd/tasks): objective, scope, design, constraints, delivery strategy, tasks, acceptance criteria, progress and verification evidence. Keep its task table and progress up to date as each pull request lands.
 
@@ -178,7 +178,6 @@ The `Issue gate` check reads the `- [ ]` checkboxes under **Acceptance criteria*
 - Stale approvals dismissed on new commits, the most recent push approved by someone other than its author, conversations resolved before merge.
 - Automatically delete head branches after merge, so GitHub retargets chained PRs.
 - Private vulnerability reporting enabled.
-- An Actions event policy that allows `pull_request_target` for `.github/workflows/auto-assign.yml` only (public repositories block that trigger by default).
 - Direct pushes and force pushes to `main` blocked, administrators included.
 
 ## Before you open a PR

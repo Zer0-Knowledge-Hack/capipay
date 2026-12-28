@@ -15,21 +15,25 @@ const {
 const REPO = 'Zer0-Knowledge-Hack/capipay';
 const BOT = 'github-actions[bot]';
 const cl = (...nums) => nums.map((number) => ({ number, repo: REPO }));
-const open = (number, assignees = []) => ({ number, state: 'open', assignees });
+const open = (number, assignees = [], closes = true) => ({ number, state: 'open', assignees, closes });
+const linked = (closes, refs) => [
+  ...closes.map((number) => ({ number, closes: true })),
+  ...refs.map((number) => ({ number, closes: false })),
+];
 
 test('linked issues: closing references and Refs, deduplicated', () => {
-  assert.deepEqual(linkedIssues('Refs #2\nRefs #1', REPO, cl(1, 3)), [1, 3, 2]);
+  assert.deepEqual(linkedIssues('Refs #2\nRefs #1', REPO, cl(1, 3)), linked([1, 3], [2]));
 });
 
 test('linked issues: Refs inside code and HTML comments are ignored, as in the issue gate', () => {
   const body = '<!-- Refs #1 -->\n```\nRefs #2\n```\n`Refs #3`\nRefs #4';
-  assert.deepEqual(linkedIssues(body, REPO, []), [4]);
+  assert.deepEqual(linkedIssues(body, REPO, []), linked([], [4]));
 });
 
 test('linked issues: other repositories are ignored', () => {
   const body = `Refs other/repo#5\nRefs ${REPO}#6`;
   const closing = [{ number: 7, repo: 'other/repo' }, ...cl(8)];
-  assert.deepEqual(linkedIssues(body, REPO, closing), [8, 6]);
+  assert.deepEqual(linkedIssues(body, REPO, closing), linked([8], [6]));
 });
 
 test('linked issues: an empty body is fine and the number of issues is capped', () => {
@@ -45,9 +49,22 @@ test('bot authors are detected by type or login suffix', () => {
   assert.equal(isBot({ login: 'ana', type: 'User' }), false);
 });
 
-test('plan: assigns the PR and unassigned open issues', () => {
+test('plan: assigns the PR and the unassigned open issues it closes', () => {
   const p = planAssignments({ author: 'ana', prAssignees: [], issues: [open(1), open(2)] });
   assert.deepEqual(p, { assignPr: true, assign: [1, 2], conflicts: [] });
+});
+
+test('plan: a referenced issue is never assigned, but an overlap is still flagged', () => {
+  const p = planAssignments({
+    author: 'ana',
+    prAssignees: [],
+    issues: [open(1, [], false), open(2, ['bob'], false)],
+  });
+  assert.deepEqual(p, {
+    assignPr: true,
+    assign: [],
+    conflicts: [{ number: 2, assignees: ['bob'] }],
+  });
 });
 
 test('plan: existing assignees are never replaced; someone else is a conflict', () => {
@@ -159,13 +176,12 @@ function fake({
 
 const comment = (id, login, body = `${MARKER}\nold`) => ({ id, user: { login }, body });
 
-test('run: assigns the author to the PR and to the linked issues', async () => {
+test('run: assigns the author to the PR and to the closed issues, not the referenced ones', async () => {
   const f = fake({ pr: { body: 'Refs #2' }, closing: cl(1), issues: { 1: {}, 2: {} } });
   await run(f.args);
   assert.deepEqual(f.calls, [
     ['assign', 99, 'ana'],
     ['assign', 1, 'ana'],
-    ['assign', 2, 'ana'],
   ]);
 });
 
@@ -200,7 +216,7 @@ test('run: an unexpected API error fails the job', async () => {
 });
 
 test('run: an author GitHub will not assign produces a warning', async () => {
-  const f = fake({ pr: { body: 'Refs #1' }, issues: { 1: {} }, unassignable: ['ana'] });
+  const f = fake({ closing: cl(1), issues: { 1: {} }, unassignable: ['ana'] });
   await run(f.args);
   assert.match(f.notes.join('\n'), /could not assign `ana` to #1/i);
 });

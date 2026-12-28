@@ -1,7 +1,7 @@
 'use strict';
 
-// Auto-assignment of PR authors and linked issues (see CONTRIBUTING.md, "Issues").
-// Run by auto-assign.yml under `pull_request_target`: the PR body is untrusted data.
+// Auto-assignment of PR authors and closed issues (see CONTRIBUTING.md, "Issues").
+// Run by auto-assign.yml under `pull_request`: the PR body is untrusted data.
 // Node 20+, no dependencies.
 
 const { parseReferences } = require('./issue-gate.js');
@@ -16,23 +16,29 @@ function isBot(user) {
 }
 
 // This repo's issue numbers the PR closes (GitHub's closingIssuesReferences, as
-// [{ number, repo }]) or names with `Refs` (parsed as the issue gate does).
+// [{ number, repo }]) or names with `Refs` (parsed as the issue gate does), as
+// [{ number, closes }]. Closed issues come first, so the cap never drops them for a `Refs`.
 function linkedIssues(body, repo, closing) {
   const closes = closing
     .filter((c) => c.repo.toLowerCase() === repo.toLowerCase())
     .map((c) => c.number);
-  return [...new Set([...closes, ...parseReferences(body, repo).refs])].slice(0, MAX_ISSUES);
+  return [...new Set([...closes, ...parseReferences(body, repo).refs])]
+    .slice(0, MAX_ISSUES)
+    .map((number) => ({ number, closes: closes.includes(number) }));
 }
 
-// issues: [{ number, state, assignees: string[] }]. Existing assignees are never replaced.
+// issues: [{ number, closes, state, assignees: string[] }]. Only an issue the PR closes is
+// assigned: `Refs` is partial work. Existing assignees are never replaced.
 function planAssignments({ author, prAssignees, issues }) {
   const plan = { assignPr: prAssignees.length === 0, assign: [], conflicts: [] };
   const me = author.toLowerCase();
-  for (const { number, state, assignees } of issues) {
+  for (const { number, closes, state, assignees } of issues) {
     if (state !== 'open') continue;
-    if (assignees.length === 0) plan.assign.push(number);
-    else if (!assignees.some((a) => a.toLowerCase() === me))
+    if (assignees.length === 0) {
+      if (closes) plan.assign.push(number);
+    } else if (!assignees.some((a) => a.toLowerCase() === me)) {
       plan.conflicts.push({ number, assignees });
+    }
   }
   return plan;
 }
@@ -82,11 +88,11 @@ async function run({ github, context, core }) {
   }));
 
   const issues = [];
-  for (const n of linkedIssues(pr.body, `${owner}/${repo}`, closing)) {
+  for (const { number: n, closes } of linkedIssues(pr.body, `${owner}/${repo}`, closing)) {
     try {
       const { data } = await github.rest.issues.get({ owner, repo, issue_number: n });
       if (data.pull_request) continue;
-      issues.push({ number: n, state: data.state, assignees: data.assignees.map((a) => a.login) });
+      issues.push({ number: n, closes, state: data.state, assignees: data.assignees.map((a) => a.login) });
     } catch (e) {
       // 404 not found, 410 deleted issue.
       if (e.status !== 404 && e.status !== 410) throw e;
