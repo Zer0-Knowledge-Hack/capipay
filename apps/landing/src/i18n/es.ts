@@ -52,7 +52,7 @@ export const es: Dict = {
     steps: [
       {
         title: "Crea tu link",
-        text: "Pon el monto en USDC y conecta tu wallet de cobro. Empiezas en minutos, sin papeles.",
+        text: "Pon el monto en USDC y conecta tu wallet de cobro. El registro todavía no está abierto.",
       },
       {
         title: "Compártelo",

@@ -52,7 +52,7 @@ export const ptBR: Dict = {
     steps: [
       {
         title: "Crie seu link",
-        text: "Defina o valor em USDC e conecte sua carteira de recebimento. Você começa em minutos, sem burocracia.",
+        text: "Defina o valor em USDC e conecte sua carteira de recebimento. O cadastro ainda não está aberto.",
       },
       {
         title: "Compartilhe",

@@ -50,7 +50,7 @@ export const en = {
     steps: [
       {
         title: "Create your link",
-        text: "Set the amount in USDC and connect your payout wallet. You start in minutes, with no paperwork.",
+        text: "Set the amount in USDC and connect your payout wallet. Sign-up is not open yet.",
       },
       {
         title: "Share it",
