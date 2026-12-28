@@ -5,11 +5,11 @@ import postgres, { type Sql } from "postgres";
 /**
  * Makes a delivery due again, with a fresh count of attempts. It keeps its ID, so the merchant can tell it is a
  * repeat, and the attempts already made stay on record. A delivery being sent right now is left alone, so that
- * attempt is not lost.
+ * attempt is not lost. It also ends an expired claim: an attempt still running under it is not recorded.
  */
 export async function resendDelivery(sql: Sql, id: string): Promise<"due" | "in_flight" | "not_found"> {
   const rows = await sql`
-    update webhook_deliveries set status = 'pending', attempts = 0, next_attempt_at = clock_timestamp(), queued_until = null
+    update webhook_deliveries set status = 'pending', attempts = 0, next_attempt_at = clock_timestamp(), queued_until = null, claimed_until = null
     where id = ${id} and (claimed_until is null or claimed_until <= clock_timestamp()) returning id
   `;
   if (rows.length > 0) return "due";

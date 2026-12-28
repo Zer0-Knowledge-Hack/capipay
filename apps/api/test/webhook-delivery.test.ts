@@ -311,6 +311,20 @@ describe.skipIf(!hasDatabase)("webhook delivery", () => {
     expect(await attempts()).toHaveLength(1);
   });
 
+  test("an attempt that outlives its claim does not overwrite a delivery sent again", async () => {
+    await waiting();
+    const [id] = await dispatch();
+    const repository = deliveries();
+    const late = (await repository.claim(id!))!;
+    await db.sql()`update webhook_deliveries set claimed_until = clock_timestamp()`;
+    expect(await resendDelivery(db.sql(), id!)).toBe("due");
+
+    expect(await repository.record(late, { responseStatus: 204, error: null }, { status: "delivered" }, 1)).toBe(false);
+    expect((await rows())[0]).toMatchObject({ status: "pending", attempts: 0 });
+    expect(await attempts()).toHaveLength(0);
+    expect(await dispatch()).toEqual([id!]);
+  });
+
   test("an endpoint deleted while its webhook is in flight records nothing", async () => {
     const { api_key, endpoint } = await waiting();
     answer = async () => {

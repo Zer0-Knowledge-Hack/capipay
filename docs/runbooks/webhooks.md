@@ -34,7 +34,7 @@ An attempt has a `response_status`, or an `error`: `timeout`, `connection_failed
 
 ## Test webhooks locally
 
-Endpoint URLs must be public `https`, also locally: `localhost` is rejected. Use a tunnel to reach a server on your machine. A tunnel makes that port public while it runs.
+Endpoint URLs must be public `https`, also locally: `localhost` is rejected, and so are CapiPay's own hosts (the API, the checkout and their preview addresses). Use a tunnel to reach a server on your machine. A tunnel makes that port public while it runs.
 
 1. Start the API as in the [README](../../README.md#run-the-api-locally). `wrangler dev` runs the queue locally: nothing is created on Cloudflare.
 2. In a second terminal, start a server that prints what it receives:
@@ -62,7 +62,7 @@ Stop the server to see the retries: each attempt appears in [the list](#read-the
 
 ## Send a delivery again
 
-Use it for a `failed` delivery once the endpoint is fixed, or when the merchant lost one. It works for any delivery, keeps the same `webhook-id` and starts a new series of 8 attempts. The attempts already made stay on record. There is no API for it yet (#54).
+Use it for a `failed` delivery once the endpoint is fixed, or when the merchant lost one. It works for any delivery, keeps the same `webhook-id` and starts a new series of 8 attempts. The attempts already made stay on record. A delivery being sent at that moment is not changed: try again in a minute. There is no API for it yet (#54).
 
 From `apps/api`, with the delivery ID (`msg_...`) from the list above:
 

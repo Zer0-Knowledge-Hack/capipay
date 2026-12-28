@@ -11,6 +11,8 @@ const CLAIM_LEASE_SECONDS = 60;
 export interface ClaimedDelivery extends WebhookRequest {
   /** Attempts already recorded. */
   attempts: number;
+  /** Identifies this claim: when it ends, as text, because a `Date` would drop the microseconds. */
+  token: string;
 }
 
 /** Sending state of the webhook deliveries. */
@@ -19,7 +21,10 @@ export interface WebhookDeliveryRepository {
   takeDue(limit: number): Promise<string[]>;
   /** Takes a due delivery to send it. Null when it is not due, already being sent, finished or gone. */
   claim(id: string): Promise<ClaimedDelivery | null>;
-  /** Stores an attempt and what it leaves the delivery in. False when the delivery is gone or moved on. */
+  /**
+   * Stores an attempt and what it leaves the delivery in. False, storing nothing, when the delivery is gone or the
+   * claim is no longer its current one: another attempt took it, or it was sent again.
+   */
   record(claim: ClaimedDelivery, response: WebhookResponse, result: WebhookAttemptResult, durationMs: number): Promise<boolean>;
 }
 
@@ -49,13 +54,13 @@ export function createWebhookDeliveryRepository(sql: Sql): WebhookDeliveryReposi
     },
 
     async claim(id) {
-      const [row] = await sql<{ url: string; secret: string; payload: string; attempts: number }[]>`
+      const [row] = await sql<Omit<ClaimedDelivery, "messageId">[]>`
         update webhook_deliveries d
         set claimed_until = clock_timestamp() + make_interval(secs => ${CLAIM_LEASE_SECONDS})
         from webhook_endpoints e
         where d.id = ${id} and e.id = d.endpoint_id and d.status = 'pending' and d.next_attempt_at <= clock_timestamp()
           and (d.claimed_until is null or d.claimed_until <= clock_timestamp())
-        returning e.url, e.secret, d.payload, d.attempts
+        returning e.url, e.secret, d.payload, d.attempts, extract(epoch from d.claimed_until)::text as token
       `;
       return row ? { messageId: id, ...row } : null;
     },
@@ -67,7 +72,7 @@ export function createWebhookDeliveryRepository(sql: Sql): WebhookDeliveryReposi
           update webhook_deliveries
           set status = ${result.status}, attempts = attempts + 1, claimed_until = null, queued_until = null,
             next_attempt_at = clock_timestamp() + make_interval(secs => ${delayMs / 1000})
-          where id = ${claim.messageId} and status = 'pending' and attempts = ${claim.attempts}
+          where id = ${claim.messageId} and status = 'pending' and extract(epoch from claimed_until)::text = ${claim.token}
           returning id
         `;
         if (!row) return false;
