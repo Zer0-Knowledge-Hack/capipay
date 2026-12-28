@@ -5,10 +5,12 @@ import { parseEnv, type Bindings } from "./env";
 import { createHorizonSource } from "./horizon";
 import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "./networks";
 import { createPaymentRepository } from "./payment-repository";
-import { processPage, type ProcessResult } from "./payment-processing";
+import { processPage } from "./payment-processing";
 
 const PAGE_SIZE = 200;
 const BACKLOG_MS = 250;
+/** How often the database hears from the watcher while no payment arrives. Hyperdrive allows 100,000 queries a day for free. */
+export const SWEEP_MS = 30_000;
 /** Consecutive failed ticks before the watcher logs an error worth an alert (about 2 minutes of failures). */
 export const FAILURE_ALERT_THRESHOLD = 5;
 
@@ -25,7 +27,7 @@ export interface TickResult extends WatcherState {
 
 export interface TickDeps {
   source: PaymentSource;
-  process(page: PaymentPage): Promise<ProcessResult>;
+  process(page: PaymentPage): Promise<unknown>;
 }
 
 /**
@@ -49,19 +51,34 @@ export async function runTick(deps: TickDeps, state: WatcherState): Promise<Tick
   }
 }
 
+/**
+ * Passes on every page with payments right away, and an empty one only every `SWEEP_MS`: it has nothing to record,
+ * so it only moves the watermark and expires sessions. A payment is late by its network time, never by when the
+ * sweep runs. The time is kept in memory: after a restart, the first page is passed on.
+ */
+export function createPageGate(now: () => number) {
+  let passedAt: number | null = null;
+  return async (page: PaymentPage, process: TickDeps["process"]): Promise<void> => {
+    if (page.payments.length === 0 && passedAt !== null && now() - passedAt < SWEEP_MS) return;
+    await process(page);
+    passedAt = now();
+  };
+}
+
 export interface WatcherOverrides {
   tick?: (state: WatcherState) => Promise<TickResult>;
   now?: () => number;
 }
 
 /** One tick against the real adapters: a Postgres client per alarm, like a request, closed afterwards. */
-async function liveTick(env: Bindings, state: WatcherState): Promise<TickResult> {
+async function liveTick(env: Bindings, state: WatcherState, gate: ReturnType<typeof createPageGate>): Promise<TickResult> {
   const config = parseEnv(env);
   const sql = postgres(config.databaseUrl, { max: 1, fetch_types: false, onnotice: () => {} });
   try {
     const source = createHorizonSource({ network: STELLAR_TESTNET, horizonUrl: config.horizonUrl, account: config.receivingAccount });
     const payments = createPaymentRepository(sql);
-    return await runTick({ source, process: (page) => processPage({ network: STELLAR_TESTNET, payments, accepted: ACCEPTED_TOKENS }, page) }, state);
+    const record = (page: PaymentPage) => processPage({ network: STELLAR_TESTNET, payments, accepted: ACCEPTED_TOKENS }, page);
+    return await runTick({ source, process: (page) => gate(page, record) }, state);
   } finally {
     await sql.end();
   }
@@ -69,8 +86,8 @@ async function liveTick(env: Bindings, state: WatcherState): Promise<TickResult>
 
 /**
  * The payment watcher: a single Durable Object whose alarm polls Horizon every ~5 s.
- * Its cursor lives in the object's own storage, but every tick writes the network's watermark
- * to Postgres, so the database (Neon) never scales to zero while the watcher runs.
+ * Its cursor lives in the object's own storage, but it writes the network's watermark to Postgres
+ * about every `SWEEP_MS`, so the database (Neon) never scales to zero while the watcher runs.
  */
 export class PaymentWatcher {
   private readonly tick: (state: WatcherState) => Promise<TickResult>;
@@ -81,8 +98,9 @@ export class PaymentWatcher {
     env: Bindings,
     overrides: WatcherOverrides = {},
   ) {
-    this.tick = overrides.tick ?? ((s) => liveTick(env, s));
     this.now = overrides.now ?? Date.now;
+    const gate = createPageGate(this.now);
+    this.tick = overrides.tick ?? ((s) => liveTick(env, s, gate));
   }
 
   /** `/ensure` (from the cron) starts the alarm loop if it is not running. */
