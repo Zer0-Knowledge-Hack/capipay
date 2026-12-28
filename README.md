@@ -39,6 +39,23 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 | [`docs/product-definition.md`](docs/product-definition.md) | Product definition: flows, exception rules, pricing, architecture, sprint plan |
 | [`docs/brand/`](docs/brand) | Brand guide, design tokens, logo files and boards |
 
+## How to run
+
+One command makes a real payment on **Stellar testnet**, against the deployed API. It needs [Bun](https://bun.sh) 1.4.2 and an internet connection: no database, wallet, keys or environment variables.
+
+```bash
+git clone https://github.com/Zer0-Knowledge-Hack/capipay.git
+cd capipay
+bun install
+bun run demo
+```
+
+It opens a checkout session, creates a buyer with test money, pays the session's own `M...` address, waits until CapiPay marks it `paid`, and shows the payout to the merchant, 1% less. Every step prints its transaction, so you can check it on Stellar.
+
+`bun run demo --short` pays less first and then the rest, to show what happens with a short payment.
+
+The buyer is new in each run, and its key is never saved. The test USDC comes from the testnet exchange, so the demo needs somebody to be selling it there.
+
 ## Run the landing locally
 
 Requires [Bun](https://bun.sh).

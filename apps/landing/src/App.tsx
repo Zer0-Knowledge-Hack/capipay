@@ -1,5 +1,5 @@
 import { Header } from "./components/Header";
-import { Developers, Footer, Hero, HowItWorks, PaymentStates, Pricing, Waitlist, Why } from "./components/Sections";
+import { Developers, Footer, Hero, HowItWorks, PaymentStates, Pricing, Testnet, Why } from "./components/Sections";
 
 export function App() {
   return (
@@ -12,7 +12,7 @@ export function App() {
         <PaymentStates />
         <Developers />
         <Pricing />
-        <Waitlist />
+        <Testnet />
       </main>
       <Footer />
     </div>

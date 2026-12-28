@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "demo": "bun run scripts/demo.ts",
     "dev": "wrangler dev",
     "migrate": "bun run scripts/migrate.ts",
     "settle-session": "bun run scripts/settle-session.ts",

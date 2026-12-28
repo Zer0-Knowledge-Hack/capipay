@@ -143,9 +143,10 @@ function isPublicHost(host: string): boolean {
 }
 
 /**
- * The normalized URL of a webhook endpoint: `https`, without credentials, to a public host name or address.
+ * The normalized URL of a webhook endpoint: `https`, without credentials, to a public host name or address
+ * that is not one of the gateway's own hosts, nor a subdomain of one.
  */
-export function parseWebhookUrl(input: string): string {
+export function parseWebhookUrl(input: string, ownHosts: readonly string[] = []): string {
   const reject = (why: string) => new DomainError("invalid_webhook_url", `The webhook URL ${why}`);
   let url: URL;
   try {
@@ -156,5 +157,8 @@ export function parseWebhookUrl(input: string): string {
   if (url.protocol !== "https:") throw reject("must use https");
   if (url.username !== "" || url.password !== "") throw reject("must not carry credentials");
   if (!isPublicHost(url.hostname)) throw reject("must point to a public address");
+  // The URL parser already lowercased the host. A trailing dot names the same one.
+  const host = url.hostname.replace(/\.+$/, "");
+  if (ownHosts.some((own) => host === own || host.endsWith(`.${own}`))) throw reject("must not point to CapiPay itself");
   return url.href;
 }

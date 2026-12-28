@@ -8,6 +8,7 @@
     "apps/checkout"
   ],
   "scripts": {
+    "demo": "bun run --cwd apps/api demo",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun run --filter '*' test"
   },

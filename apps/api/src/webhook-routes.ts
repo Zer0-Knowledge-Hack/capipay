@@ -1,9 +1,10 @@
-import { generateWebhookSecret, parseWebhookUrl } from "@capipay/domain";
+import { generateWebhookSecret } from "@capipay/domain";
 import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { ApiError, readJson, requireOwner, type AppEnv } from "./app";
 import { newId } from "./auth";
 import type { WebhookEndpoint, WebhookRepository } from "./webhook-repository";
+import { parseMerchantWebhookUrl } from "./webhook-url";
 
 export interface WebhookRouteDeps {
   merchant: MiddlewareHandler<AppEnv>;
@@ -16,7 +17,7 @@ const endpointJson = (endpoint: WebhookEndpoint) => ({ id: endpoint.id, url: end
 
 export function mountWebhookRoutes(app: Hono<AppEnv>, { merchant, webhooks }: WebhookRouteDeps): void {
   app.post("/v1/webhook_endpoints", merchant, requireOwner, async (c) => {
-    const url = parseWebhookUrl((await readJson(c, createBody)).url);
+    const url = parseMerchantWebhookUrl((await readJson(c, createBody)).url);
     const secret = generateWebhookSecret((length) => crypto.getRandomValues(new Uint8Array(length)));
     const endpoint = await webhooks.createEndpoint({ id: newId("we"), accountId: c.get("accountId"), url, secret });
     // The only response that ever carries the secret.
