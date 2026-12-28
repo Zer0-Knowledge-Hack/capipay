@@ -71,6 +71,15 @@ After each case, save the transaction hash and `GET /v1/checkout_sessions/:id/ev
 | No XLM for the fee | Not covered on testnet yet | Every payout stays `pending` without using an attempt, and the log repeats "not hold enough XLM" at least once a minute. They are sent within about a minute after the receiving account gets XLM |
 | Sender off | Leave `PAYOUT_SECRET` empty | The session is `paid` and the payout waits as `pending` |
 
+The merchant reads its own payouts, newest first, with its API key:
+
+```bash
+curl "localhost:8787/v1/payouts?limit=20" -H "authorization: Bearer $API_KEY"
+curl localhost:8787/v1/payouts/$PAYOUT_ID -H "authorization: Bearer $API_KEY"
+```
+
+While `has_more` is true, ask for the next page with `starting_after` and the last ID received. `limit` goes up to 100 (**Proposed**). `waiting` says why a payout has not arrived. A problem of CapiPay is shown only as `retrying`; its real error is in `last_error`:
+
 ```sql
 select p.id, p.net, p.status, p.attempts, p.last_error, a.transaction_hash, a.outcome
 from payouts p left join payout_attempts a on a.payout_id = p.id order by p.created_at desc;

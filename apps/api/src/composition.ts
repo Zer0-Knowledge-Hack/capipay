@@ -4,6 +4,8 @@ import { createApp, requireApiKey, type AppEnv } from "./app";
 import type { Config } from "./env";
 import { createPaymentLinkRepository } from "./link-repository";
 import { mountLinkRoutes } from "./link-routes";
+import { createPayoutListRepository } from "./payout-list-repository";
+import { mountPayoutRoutes } from "./payout-routes";
 import { mountPublicRoutes } from "./public-routes";
 import { createRepository } from "./repository";
 import { createSessionRepository } from "./session-repository";
@@ -23,6 +25,7 @@ export function buildApp(config: Config, sql: Sql): Hono<AppEnv> {
     mountRoutes(app, { adminToken: config.adminToken, repository: accounts });
     const links = createPaymentLinkRepository(sql);
     mountLinkRoutes(app, { merchant, accounts, links });
+    mountPayoutRoutes(app, { merchant, payouts: createPayoutListRepository(sql) });
     const sessions = createSessionRepository(sql);
     mountSessionRoutes(app, { merchant, accounts, links, sessions });
     mountWebhookRoutes(app, { merchant, webhooks: createWebhookRepository(sql) });
