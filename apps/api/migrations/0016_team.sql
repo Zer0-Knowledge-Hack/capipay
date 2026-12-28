@@ -6,6 +6,8 @@ alter table members
   -- Wrong tries since the last right PIN, and the time until which no PIN is checked.
   add column pin_failures integer not null default 0,
   add column pin_locked_until timestamptz,
+  -- Goes up when their access changes. An entry checked against an older number is refused.
+  add column access_version integer not null default 0,
   -- A removed person keeps the row, so what they did keeps their name.
   add column removed_at timestamptz,
   drop constraint members_role_check,
@@ -18,7 +20,7 @@ create table member_stores (
   primary key (member_id, store_id)
 );
 
--- Deleted once accepted, cancelled or replaced.
+-- Deleted once cancelled or replaced.
 create table member_invitations (
   id text primary key,
   account_id text not null references accounts (id),
@@ -29,7 +31,9 @@ create table member_invitations (
   store_ids jsonb not null,
   token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
   created_at timestamptz not null default clock_timestamp(),
-  expires_at timestamptz not null
+  expires_at timestamptz not null,
+  -- It works once. The same PIN can repeat it for a moment, in case the answer never arrived.
+  accepted_at timestamptz
 );
 
 create index member_invitations_account_id_idx on member_invitations (account_id);

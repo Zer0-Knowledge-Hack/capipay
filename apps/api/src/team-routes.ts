@@ -4,7 +4,7 @@ import { ApiError, readJson, unauthorized, type AppEnv } from "./app";
 import { generateToken, isTokenFormat, newId, sha256Hex } from "./auth";
 import type { MemberRepository } from "./member-repository";
 import { memberJson, profileJson } from "./member-routes";
-import { deviceHash, openSession } from "./member-session";
+import { deviceHash, openSession, sessionHash } from "./member-session";
 import { isAcceptablePin, type HashPin } from "./pin";
 import type { Invitation, TeamRepository } from "./team-repository";
 
@@ -117,8 +117,8 @@ export function mountTeamRoutes(app: Hono<AppEnv>, { beforeSignIn, signedIn, own
     const hash = pins();
     const body = await readJson(c, z.object({ token, pin: newPin }));
     const tokenHash = await sha256Hex(body.token);
-    const invitation = await team.findInvitation(tokenHash);
-    const member = invitation && (await team.accept(tokenHash, await hash(invitation.memberId, body.pin)));
+    const memberId = await team.invitedMemberId(tokenHash);
+    const member = memberId === null ? null : await team.accept(tokenHash, await hash(memberId, body.pin));
     if (!member) throw invitationGone();
     await openSession(c, members, member, "invitation");
     return c.json(profileJson(member), 201);
@@ -145,12 +145,14 @@ export function mountTeamRoutes(app: Hono<AppEnv>, { beforeSignIn, signedIn, own
     const hash = pins();
     const member = c.get("member")!;
     const body = await readJson(c, z.object({ pin: newPin, current_pin: typedPin.optional() }));
-    // Google already proved who they are, which is also how a forgotten PIN is replaced.
-    if (member.hasPin && member.method !== "google") {
+    // Google just proved who they are, which is also how a forgotten PIN is replaced. An older session does not:
+    // whoever finds the page open could choose a PIN and come back as the owner.
+    if (!member.recentGoogle) {
+      if (!member.hasPin) throw new ApiError(401, "google_required", "Sign in with Google again to choose a PIN");
       if (body.current_pin === undefined) throw new ApiError(401, "wrong_pin", "Enter your current PIN");
       await checkPin(member.id, body.current_pin);
     }
-    await team.setPin(member.id, await hash(member.id, body.pin));
+    if (!(await team.setPin(member, await hash(member.id, body.pin), (await sessionHash(c))!))) throw unauthorized();
     return c.json({ has_pin: true });
   });
 }

@@ -64,21 +64,33 @@ export function requireOwner(signedIn: MiddlewareHandler<AppEnv>): MiddlewareHan
 
 /** Signs the person in, and remembers that they entered on this device. */
 export async function openSession(c: Context, members: MemberRepository, member: Member, method: SignInMethod): Promise<void> {
-  const device = await deviceHash(c);
-  if (device === null || !(await members.addToDevice(device, member.id))) {
-    const token = generateToken();
-    await members.createDevice({ id: newId("dev"), tokenHash: await sha256Hex(token), memberId: member.id });
-    setCookie(c, DEVICE_COOKIE, token, { ...COOKIE, maxAge: DEVICE_TTL_SECONDS });
-  }
   const token = generateToken();
+  const knownDevice = readToken(c, DEVICE_COOKIE);
+  const newDevice = generateToken();
   const ttlSeconds = SESSION_TTL_SECONDS[method];
-  await members.startSession({ tokenHash: await sha256Hex(token), memberId: member.id, method, ttlSeconds });
+  const started = await members.startSession({
+    member,
+    method,
+    tokenHash: await sha256Hex(token),
+    ttlSeconds,
+    deviceHash: await deviceHash(c),
+    newDevice: { id: newId("dev"), tokenHash: await sha256Hex(newDevice) },
+  });
+  if (!started) throw unauthorized();
   setCookie(c, SESSION_COOKIE, token, { ...COOKIE, maxAge: ttlSeconds });
+  // Sent every time, so a device in use never stops being known.
+  setCookie(c, DEVICE_COOKIE, started.deviceIsNew ? newDevice : knownDevice!, { ...COOKIE, maxAge: DEVICE_TTL_SECONDS });
+}
+
+/** Null when there is no session cookie. */
+export async function sessionHash(c: Context): Promise<string | null> {
+  const token = readToken(c, SESSION_COOKIE);
+  return token === null ? null : sha256Hex(token);
 }
 
 export async function closeSession(c: Context, members: MemberRepository): Promise<void> {
-  const token = readToken(c, SESSION_COOKIE);
-  if (token !== null) await members.endSession(await sha256Hex(token));
+  const hash = await sessionHash(c);
+  if (hash !== null) await members.endSession(hash);
   deleteCookie(c, SESSION_COOKIE, COOKIE);
 }
 

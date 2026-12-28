@@ -3,6 +3,8 @@ import { useApi } from "./api";
 import { browser } from "./browser";
 import { hasDatabase } from "./db";
 import { fakeGoogle } from "./google-keys";
+import { createMemberRepository } from "../src/member-repository";
+import { createTeamRepository } from "../src/team-repository";
 
 const google = await fakeGoogle();
 const api = useApi({ googleKeys: async () => [google.publicKey] });
@@ -21,6 +23,7 @@ async function team(sub: string, role = "cashier") {
   return { owner, ownerId: member.id as string, counter, storeId, token: invited.body.token as string, beto: accepted.body.member };
 }
 
+const accountOf = async (id: string) => (await api.db.sql()`select account_id from members where id = ${id}`)[0]!.account_id as string;
 const code = (res: { status: number; body: any }) => [res.status, res.body.error?.code];
 
 describe.skipIf(!hasDatabase)("invitations", () => {
@@ -32,10 +35,20 @@ describe.skipIf(!hasDatabase)("invitations", () => {
     const seen = await counter.call("POST", "/v1/auth/invitation", { token: body.token });
     expect([seen.status, seen.body]).toEqual([200, { account: { name: "Cafe Lima" }, name: "Beto", role: "cashier" }]);
 
-    const both = await Promise.all([open(), open()].map((b) => b.call("POST", "/v1/auth/invitation/accept", { token: body.token, pin: PIN })));
+    const both = await Promise.all([PIN, "508172"].map((pin) => open().call("POST", "/v1/auth/invitation/accept", { token: body.token, pin })));
     expect(both.map((r) => r.status).sort()).toEqual([201, 404]);
     expect(both.find((r) => r.status === 201)!.body.member).toMatchObject({ name: "Beto", role: "cashier", email: null, store_ids: [storeId] });
     expect((await counter.call("POST", "/v1/auth/invitation", { token: body.token })).status).toBe(404);
+  });
+
+  test("can be repeated for a moment with the same PIN, in case the answer was lost", async () => {
+    const { token, beto } = await team("inv-5");
+    const accept = (pin: string) => open().call("POST", "/v1/auth/invitation/accept", { token, pin });
+    const again = await accept(PIN);
+    expect([again.status, again.body.member.id]).toEqual([201, beto.id]);
+    expect((await accept("508172")).status).toBe(404);
+    await api.db.sql()`update member_invitations set accepted_at = clock_timestamp() - interval '10 minutes' where member_id = ${beto.id}`;
+    expect((await accept(PIN)).status).toBe(404);
   });
 
   test("stop working when they expire or are cancelled", async () => {
@@ -111,6 +124,32 @@ describe.skipIf(!hasDatabase)("a PIN", () => {
     for (const pin of ["508172", "508173"]) expect((await owner.call("PUT", "/v1/auth/pin", { pin })).status).toBe(200);
   });
 
+  test("is not set from a page that was left open: Google has to be recent", async () => {
+    const { owner, ownerId } = await team("pin-7");
+    await api.db.sql()`update member_sessions set created_at = clock_timestamp() - interval '10 minutes' where member_id = ${ownerId}`;
+    expect(code(await owner.call("PUT", "/v1/auth/pin", { pin: PIN }))).toEqual([401, "google_required"]);
+    await owner.signIn({ sub: "pin-7" });
+    expect((await owner.call("PUT", "/v1/auth/pin", { pin: PIN })).status).toBe(200);
+  });
+
+  test("a new one ends the other sessions, and keeps the current one", async () => {
+    const { counter, beto } = await team("pin-8");
+    const old = open();
+    for (const [name, value] of counter.cookies) old.cookies.set(name, value);
+    await counter.call("POST", "/v1/auth/unlock", { member_id: beto.id, pin: PIN });
+    expect((await old.call("GET", "/v1/auth/me")).status).toBe(200);
+    expect((await counter.call("PUT", "/v1/auth/pin", { pin: "508172", current_pin: PIN })).status).toBe(200);
+    expect((await old.call("GET", "/v1/auth/me")).status).toBe(401);
+    expect((await counter.call("GET", "/v1/auth/me")).status).toBe(200);
+  });
+
+  test("opens a shift of 12 hours, and each entry keeps the device known for a year more", async () => {
+    const { counter, beto } = await team("pin-9");
+    const res = await counter.call("POST", "/v1/auth/unlock", { member_id: beto.id, pin: PIN });
+    const maxAge = (name: string) => res.headers.getSetCookie().find((c) => c.startsWith(`__Host-${name}=`))?.match(/Max-Age=(\d+)/)?.[1];
+    expect([maxAge("capipay_session"), maxAge("capipay_device")]).toEqual(["43200", "31536000"]);
+  });
+
   test("the owner can use one too, and a device can be forgotten", async () => {
     const { owner, ownerId } = await team("pin-6");
     await owner.call("PUT", "/v1/auth/pin", { pin: PIN });
@@ -164,6 +203,32 @@ describe.skipIf(!hasDatabase)("the people of an account", () => {
     expect((await counter.call("POST", "/v1/auth/unlock", { member_id: beto.id, pin: PIN })).status).toBe(401);
     const again = await open().call("POST", "/v1/auth/invitation/accept", { token: reset.body.token, pin: "508172" });
     expect([again.status, again.body.member.id]).toEqual([201, beto.id]);
+  });
+
+  test("an entry that was already being checked does not survive a reset", async () => {
+    const { owner, beto } = await team("race-2");
+    const repository = createMemberRepository(api.db.sql());
+    const [before] = (await createTeamRepository(api.db.sql()).listMembers(await accountOf(beto.id))).filter((m) => m.id === beto.id);
+    await owner.call("POST", `/v1/members/${beto.id}/reset_access`);
+    const started = await repository.startSession({
+      member: before!, method: "pin", tokenHash: "a".repeat(64), ttlSeconds: 60, deviceHash: null, newDevice: { id: "dev_race", tokenHash: "b".repeat(64) },
+    });
+    expect(started).toBeNull();
+    const [row] = await api.db.sql()`select (select count(*) from member_sessions where member_id = ${beto.id})::int as s, (select count(*) from devices where id = 'dev_race')::int as d`;
+    expect(row).toEqual({ s: 0, d: 0 });
+  });
+
+  test("resets and entries at the same time never fail", async () => {
+    const { owner, beto } = await team("race-3");
+    for (let i = 0; i < 10; i++) {
+      const { body } = await owner.call("POST", `/v1/members/${beto.id}/reset_access`);
+      const all = await Promise.all([
+        open().call("POST", "/v1/auth/invitation/accept", { token: body.token, pin: PIN }),
+        owner.call("POST", `/v1/members/${beto.id}/reset_access`),
+      ]);
+      expect([201, 401, 404]).toContain(all[0].status);
+      expect(all[1].status).toBe(201);
+    }
   });
 
   test("removing a person also cancels the invitation to come back", async () => {
