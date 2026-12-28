@@ -5,7 +5,11 @@ import type { PublicSession } from "./session";
 export type FailureReason = "not_found" | "link_inactive" | "rate_limited" | "unavailable";
 
 export class ApiFailure extends Error {
-  constructor(readonly reason: FailureReason) {
+  constructor(
+    readonly reason: FailureReason,
+    /** The answer arrived, but its payment details contradict each other: what was shown before is not safe either. */
+    readonly disagrees = false,
+  ) {
     super(reason);
     this.name = "ApiFailure";
   }
@@ -34,8 +38,7 @@ function parseSession(body: unknown): PublicSession | null {
   if (instructions !== null) {
     if (!hasStrings(instructions, ["network", "destination", "muxed_destination", "amount", "asset_code", "asset_issuer", "memo", "sep7_uri"])) return null;
   }
-  const session = body as unknown as PublicSession;
-  return agrees(session) ? session : null;
+  return body as unknown as PublicSession;
 }
 
 export function createApi(
@@ -56,6 +59,7 @@ export function createApi(
     }
     const session = res.ok ? parseSession(body) : null;
     if (session === null) throw new ApiFailure(REASONS[res.status] ?? "unavailable");
+    if (!agrees(session)) throw new ApiFailure("unavailable", true);
     const serverTime = Date.parse(res.headers.get("date") ?? "");
     if (offset === null && !Number.isNaN(serverTime)) {
       const difference = serverTime - clock();
@@ -68,7 +72,7 @@ export function createApi(
     openLink: (linkId) => request("POST", `payment_links/${linkId}/sessions`),
     getSession: async (sessionId) => {
       const session = await request("GET", `checkout_sessions/${sessionId}`);
-      if (session.id !== sessionId) throw new ApiFailure("unavailable");
+      if (session.id !== sessionId) throw new ApiFailure("unavailable", true);
       return session;
     },
     now: () => clock() + (offset ?? 0),

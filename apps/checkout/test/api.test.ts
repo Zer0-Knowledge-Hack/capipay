@@ -64,6 +64,13 @@ describe("api", () => {
     });
   }
 
+  test("details that disagree are told apart from an answer that did not arrive", async () => {
+    for (const [, body] of disagreeing) await expect(answering(200, body).api.getSession(SESSION_ID)).rejects.toMatchObject({ disagrees: true });
+    for (const [status, body] of [[200, "<html>"], [500, {}], [429, {}]] as const) {
+      await expect(answering(status, body).api.getSession(SESSION_ID)).rejects.toMatchObject({ disagrees: false });
+    }
+  });
+
   test("what is still missing of a short payment is accepted", async () => {
     const body = session({ amount: "10.00", paid_total: "5.50", status: "partially_paid" });
     expect(await answering(200, body).api.getSession(SESSION_ID)).toEqual(body);
