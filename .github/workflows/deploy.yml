@@ -62,6 +62,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # Running the failed jobs of an old run again would skip the plan and put an old version back.
+      - name: Only the newest commit can be run again
+        if: github.run_attempt > 1
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ||
+            { echo "::error::main has a newer commit. Start a new run with Run workflow."; exit 1; }
+
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.2
@@ -92,6 +99,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+
+      # Running the failed jobs of an old run again would skip the plan and put an old version back.
+      - name: Only the newest commit can be run again
+        if: github.run_attempt > 1
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ||
+            { echo "::error::main has a newer commit. Start a new run with Run workflow."; exit 1; }
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:

@@ -70,17 +70,21 @@ const WAIT_MS = 5000;
 async function checkCheckout({ url, html, fetch, sleep = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
   const script = html.match(/\/assets\/[^"]+\.js/)?.[0];
   if (!script) throw new Error('The build has no script');
+  // Asks until `accept` takes the answer. Returns the last thing it said.
+  const retry = async (ask, accept) => {
+    let answer;
+    for (let i = 0; i < ATTEMPTS && !accept(answer); i++) {
+      if (i > 0) await sleep(WAIT_MS);
+      answer = await ask().catch((error) => error.message);
+    }
+    return answer;
+  };
   const isLive = async () => {
     const res = await fetch(`${url}/`);
     return res.ok && (await res.text()).includes(script);
   };
-  let live = false;
-  for (let i = 0; i < ATTEMPTS && !live; i++) {
-    if (i > 0) await sleep(WAIT_MS);
-    live = await isLive().catch(() => false);
-  }
-  if (!live) throw new Error(`${url} does not serve this build (${script})`);
-  const { status } = await fetch(`${url}/v1/payment_links`);
+  if ((await retry(isLive, (live) => live === true)) !== true) throw new Error(`${url} does not serve this build (${script})`);
+  const status = await retry(async () => (await fetch(`${url}/v1/payment_links`)).status, (code) => code < 500);
   if (status !== 404) throw new Error(`A private route of the API answers ${status} through ${url}, not 404`);
 }
 
