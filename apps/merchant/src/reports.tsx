@@ -145,7 +145,9 @@ function Columns({ buckets }: { buckets: Bucket[] }) {
   // The best one until somebody points at another.
   const shown = buckets[chosen ?? best] ?? buckets[best]!;
   const top = axisTop(buckets[best]!.collected);
-  const tick = (value: number) => (top >= 10_000 ? value.toLocaleString(lang, { notation: "compact" }) : String(Number(value.toFixed(7))));
+  // Amounts use a point in every language, like the other amounts of the app. Only "10 mil" depends on the language.
+  const tick = (value: number) =>
+    top >= 10_000 ? value.toLocaleString(lang, { notation: "compact", maximumFractionDigits: 7 }) : value.toLocaleString("en", { useGrouping: false, maximumFractionDigits: 7 });
   const ends = [...new Set([0, Math.floor((buckets.length - 1) / 2), buckets.length - 1])];
   return (
     <section className="card">
