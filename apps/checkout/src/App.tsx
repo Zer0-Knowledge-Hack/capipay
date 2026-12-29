@@ -8,6 +8,7 @@ import { watchSession, type Timers } from "./polling";
 import { linkPath, parseRoute, sessionPath } from "./route";
 import { viewOf, type PublicSession } from "./session";
 import { afterFailure, type State } from "./state";
+import { useExtensionPay } from "./use-extension-pay";
 
 const api = createApi();
 const timers: Timers = {
@@ -83,6 +84,7 @@ export function App() {
   const [attempt, setAttempt] = useState(0);
   const state = useCheckout(attempt);
   const now = useNow();
+  const extension = useExtensionPay(state.kind === "session" ? state.session : null, api.now);
   const t = DICTS[lang];
   const view = state.kind === "session" ? viewOf(state.session, now) : null;
   const title = view ? t.views[view].label : t.loading;
@@ -115,7 +117,7 @@ export function App() {
         {state.kind === "loading" && <section className="card summary" role="status"><p>{t.loading}</p></section>}
         {state.kind === "failed" && <FailurePage t={t} reason={state.reason} kind={state.page} onRetry={() => setAttempt(attempt + 1)} />}
         {state.kind === "session" && (
-          <SessionPage t={t} session={state.session} now={now} offline={state.offline} restartHref={linkId && linkPath(linkId, location.search)} />
+          <SessionPage t={t} session={state.session} now={now} offline={state.offline} restartHref={linkId && linkPath(linkId, location.search)} extension={extension} />
         )}
       </main>
       <footer>{t.verifiedBy} <strong>CapiPay</strong></footer>
