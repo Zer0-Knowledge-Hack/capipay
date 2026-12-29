@@ -221,3 +221,64 @@ describe.skipIf(!hasDatabase)("stock", () => {
     expect(results.map((r) => r.status).sort()).toEqual([201, 422, 422, 422]);
   });
 });
+
+describe.skipIf(!hasDatabase)("an answer that got lost", () => {
+  test("a buyer who tries again gets the same payment, even of the last units", async () => {
+    const { main, small, at, account } = await shop();
+    await at(small, { stock: 2 });
+    const buy = (quantity: number, key = "try-1") =>
+      api.call("POST", `/v1/public/shops/${main}/sessions`, undefined, { items: [{ variant_id: small, quantity }] }, { "idempotency-key": key });
+    const first = await buy(2);
+    expect(first.status).toBe(201);
+    const again = await buy(2);
+    expect([again.status, again.body.id, again.body.status]).toEqual([201, first.body.id, first.body.status]);
+    const different = await buy(1);
+    expect([different.status, different.body.error.code]).toEqual([422, "idempotency_key_reused"]);
+    expect((await buy(2, "try-2")).body.error.code).toBe("out_of_stock");
+    expect((await buy(2, "")).status).toBe(400);
+    const [{ count }] = await api.db.sql()`select count(*)::integer as count from checkout_sessions where account_id = ${account.id}` as any;
+    expect(count).toBe(1);
+  });
+
+  test("a stranger cannot read a sale of the merchant with its key", async () => {
+    const { key, main, small } = await shop();
+    const items = [{ variant_id: small, quantity: 1 }];
+    const own = await api.call("POST", "/v1/checkout_sessions", key, { items, store_id: main }, { "idempotency-key": "k" });
+    const stranger = await api.call("POST", `/v1/public/shops/${main}/sessions`, undefined, { items }, { "idempotency-key": "k" });
+    expect([own.status, stranger.status]).toEqual([201, 201]);
+    expect(stranger.body.id).not.toBe(own.body.id);
+  });
+
+  test("a product that is created again is the same one, with what was sent last", async () => {
+    const { key } = await shop();
+    const create = (name: string, by = key) => api.call("POST", "/v1/products", by, { ...LATTE, name }, { "idempotency-key": "new-1" });
+    const first = await create("Mocha");
+    const again = await create("Mocha grande");
+    expect([again.status, again.body.id, again.body.name]).toEqual([201, first.body.id, "Mocha grande"]);
+    expect((await api.call("GET", "/v1/products", key)).body.data).toHaveLength(2);
+    const other = await shop();
+    expect((await create("Mocha", other.key)).body.id).not.toBe(first.body.id);
+  });
+});
+
+describe.skipIf(!hasDatabase)("the cache of photos", () => {
+  test("serves a photo, and one that fails never hides it", async () => {
+    const { key, latte } = await shop();
+    const { photo_id } = (await (await api.raw("PUT", `/v1/products/${latte.id}/photo`, { authorization: `Bearer ${key}` }, PNG)).json()) as any;
+    const get = () => api.raw("GET", `/v1/public/product_photos/${photo_id}`);
+    const holder = globalThis as { caches?: unknown };
+    const before = holder.caches;
+    try {
+      const broken = async () => { throw new Error("cache down"); };
+      holder.caches = { default: { match: broken, put: broken } };
+      expect((await get()).status).toBe(200);
+      const kept = new Map<string, Response>();
+      holder.caches = { default: { match: async (url: string) => kept.get(url)?.clone(), put: async (url: string, res: Response) => void kept.set(url, res) } };
+      await get();
+      expect(kept.size).toBe(1);
+      expect(new Uint8Array(await (await get()).arrayBuffer())).toEqual(PNG);
+    } finally {
+      holder.caches = before;
+    }
+  });
+});

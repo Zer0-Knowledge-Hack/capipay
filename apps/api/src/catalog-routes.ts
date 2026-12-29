@@ -3,12 +3,12 @@ import type { Context, Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { ApiError, canSeeStore, clientIp, enforce, readJson, type AppEnv } from "./app";
-import { newId } from "./auth";
+import { newId, sha256Hex } from "./auth";
 import { cartBody, currentPrice, priceCart } from "./carts";
 import { MAX_PRODUCTS, type CatalogRepository, type Offer, type Product, type ProductInput, type ProductWrite, type StoreVariant } from "./catalog-repository";
 import type { RateLimiter } from "./env";
 import type { CheckoutSession, SessionRepository } from "./session-repository";
-import { insertSession } from "./sessions";
+import { createOnce, idempotencyKey, insertSession } from "./sessions";
 
 export interface CatalogRouteDeps {
   merchant: MiddlewareHandler<AppEnv>;
@@ -91,6 +91,15 @@ interface Cache {
   put(url: string, response: Response): Promise<void>;
 }
 
+/** Lets the answer leave before `work` ends. There is no execution context outside Workers. */
+function inBackground(c: Context, work: Promise<void>): void {
+  try {
+    c.executionCtx.waitUntil(work);
+  } catch {
+    void work;
+  }
+}
+
 export function mountCatalogRoutes(app: Hono<AppEnv>, { merchant, manager, staff, catalog }: CatalogRouteDeps): void {
   const settingsJson = (s: StoreVariant) => ({
     store_id: s.storeId,
@@ -120,8 +129,12 @@ export function mountCatalogRoutes(app: Hono<AppEnv>, { merchant, manager, staff
 
   app.post("/v1/products", merchant, async (c) => {
     const input = toInput(await readJson(c, productBody));
-    const id = newId("prod");
-    assertSaved(await catalog.createProduct(c.get("accountId"), id, input));
+    const accountId = c.get("accountId");
+    const key = idempotencyKey(c);
+    // The key gives the ID, so a request whose answer got lost never makes a second product.
+    const id = key === undefined ? newId("prod") : `prod_${(await sha256Hex(`${accountId}:${key}`)).slice(0, 32)}`;
+    const repeated = key !== undefined && (await catalog.getProduct(accountId, id)) !== null;
+    assertSaved(await (repeated ? catalog.updateProduct(accountId, id, input) : catalog.createProduct(accountId, id, input)));
     return c.json(await current(c, id), 201);
   });
 
@@ -206,14 +219,19 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
     const shop = await findShop(id);
     await enforce(deps.linkSessionLimiter, shop.storeId);
     const { accountId, storeId } = shop;
-    const { amount, items } = await priceCart(catalog, { accountId, storeId, cart: body.items, now: now() });
-    if (body.expected_total !== undefined && parseUsdc(body.expected_total) !== amount) {
-      throw new ApiError(409, "price_changed", "The prices changed. Check the cart again");
-    }
-    const session = await insertSession(
-      { sessions, now },
-      { accountId, storeId, paymentLinkId: null, createdBy: null, amount, items, ttlSeconds: validateSessionTtl(undefined), idempotency: null },
-    );
+    const key = idempotencyKey(c);
+    // Its own space of keys: a buyer never reaches a sale that the merchant made with the same one.
+    const idempotency = key === undefined ? null : { key: `shop:${storeId}:${key}`, fingerprint: await sha256Hex(JSON.stringify([body.items, body.expected_total])) };
+    const { session } = await createOnce({ sessions, now }, accountId, idempotency, async () => {
+      const { amount, items } = await priceCart(catalog, { accountId, storeId, cart: body.items, now: now() });
+      if (body.expected_total !== undefined && parseUsdc(body.expected_total) !== amount) {
+        throw new ApiError(409, "price_changed", "The prices changed. Check the cart again");
+      }
+      return insertSession(
+        { sessions, now },
+        { accountId, storeId, paymentLinkId: null, createdBy: null, amount, items, ttlSeconds: validateSessionTtl(undefined), idempotency },
+      );
+    });
     return c.json(await deps.open(session), 201);
   });
 
@@ -221,7 +239,8 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
     await enforce(deps.photoLimiter, clientIp(c));
     // Each photo is read from Postgres once per Cloudflare location. The cache only exists in the Workers runtime.
     const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
-    const cached = await cache?.match(c.req.url);
+    // It only saves work: when it fails, the photo comes from Postgres as if it was not there.
+    const cached = await cache?.match(c.req.url).catch(() => undefined);
     if (cached) return cached;
     const photo = await catalog.findPhoto(c.req.param("id"));
     if (!photo) throw notFound("Photo");
@@ -233,7 +252,7 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
         "content-security-policy": "default-src 'none'",
       },
     });
-    await cache?.put(c.req.url, res.clone() as Response);
+    if (cache) inBackground(c, cache.put(c.req.url, res.clone() as Response).catch(() => {}));
     return res;
   });
 }

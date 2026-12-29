@@ -1,3 +1,4 @@
+import { lineTotal } from "./cart";
 import { useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
 import type { FailureReason } from "./api";
@@ -155,7 +156,7 @@ export function SessionPage({ t, session, now, offline, restartHref, fromShop = 
         {session.items && (
           <ul className="lines" aria-label={t.shop.cart}>
             {session.items.map((item, i) => (
-              <li key={i}><span>{item.quantity} × {item.name} {item.variant_name}</span><span className="data">{item.unit_price}</span></li>
+              <li key={i}><span>{item.quantity} × {item.name} {item.variant_name}</span><span className="data">{lineTotal(item)}</span></li>
             ))}
           </ul>
         )}

@@ -27,7 +27,7 @@ describe("api", () => {
 
   test("the code of the API says why a cart was refused", async () => {
     for (const [code, reason] of [["price_changed", "price_changed"], ["item_unavailable", "out_of_stock"], ["out_of_stock", "out_of_stock"], ["x", "unavailable"]] as const) {
-      await expect(answering(422, { error: { code } }).api.buy("store_a", [], "1.00")).rejects.toMatchObject({ reason });
+      await expect(answering(422, { error: { code } }).api.buy("store_a", [], "1.00", "key")).rejects.toMatchObject({ reason });
     }
   });
 

@@ -1,4 +1,5 @@
 import { expiresAt, formatUsdc, generateMemoId, memoReference, type RandomBytes } from "@capipay/domain";
+import type { Context } from "hono";
 import { ApiError } from "./app";
 import { newId, randomBytes } from "./auth";
 import { STELLAR_TESTNET, stellarMemo } from "./networks";
@@ -50,6 +51,53 @@ export async function insertSession(deps: SessionServiceDeps, input: SessionInpu
     }
   }
   throw new Error(`No free payment reference after ${REFERENCE_ATTEMPTS} attempts`);
+}
+
+const IDEMPOTENCY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,255}$/;
+
+/** The `Idempotency-Key` of a request, if it has one. */
+export function idempotencyKey(c: Context): string | undefined {
+  const key = c.req.header("idempotency-key");
+  if (key !== undefined && !IDEMPOTENCY_KEY.test(key)) {
+    throw new ApiError(400, "invalid_request", "Idempotency-Key must be 1 to 255 printable ASCII characters");
+  }
+  return key;
+}
+
+type Created = { session: CheckoutSession; replayed: boolean };
+
+/** Runs `create` once per key: the same request again gets the first session back, a different one is refused. */
+export async function createOnce(
+  { sessions, now = () => new Date() }: SessionServiceDeps,
+  accountId: string,
+  idempotency: SessionInput["idempotency"],
+  create: () => Promise<CheckoutSession>,
+): Promise<Created> {
+  const find = async (): Promise<Created | null> => {
+    if (!idempotency) return null;
+    const session = await sessions.findByIdempotencyKey(accountId, idempotency.key);
+    if (!session) return null;
+    if (now().getTime() - session.createdAt.getTime() >= IDEMPOTENCY_WINDOW_MS) {
+      await sessions.releaseIdempotencyKey(session.id);
+      return null;
+    }
+    if (session.idempotencyFingerprint !== idempotency.fingerprint) {
+      throw new ApiError(422, "idempotency_key_reused", "This Idempotency-Key was used with a different request");
+    }
+    return { session, replayed: true };
+  };
+  const previous = await find();
+  if (previous) return previous;
+  try {
+    return { session: await create(), replayed: false };
+  } catch (error) {
+    // A concurrent request with the same key won the insert, or took the last items: answer with its session.
+    const taken = (error instanceof SessionConflict && error.kind === "idempotency_key") || (error instanceof ApiError && error.code === "out_of_stock");
+    const winner = taken ? await find() : null;
+    if (winner) return winner;
+    throw error;
+  }
 }
 
 export const sessionJson = (s: CheckoutSession) => ({

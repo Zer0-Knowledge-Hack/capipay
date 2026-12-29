@@ -50,6 +50,9 @@ export function linesOf(products: Product[], cart: Cart): CartLine[] {
 export const totalOf = (lines: CartLine[]): string =>
   formatUsdc(lines.reduce((sum, { variant, quantity }) => sum + parseUsdc(variant.price) * BigInt(quantity), 0n));
 
+/** What one line of a payment adds up to. */
+export const lineTotal = ({ unit_price, quantity }: { unit_price: string; quantity: number }): string => formatUsdc(parseUsdc(unit_price) * BigInt(quantity));
+
 export const toItems = (lines: CartLine[]) => lines.map(({ variant, quantity }) => ({ variant_id: variant.id, quantity }));
 
 /** Reads a saved cart. Anything that is not one is an empty cart. */

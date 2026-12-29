@@ -16,8 +16,8 @@ export interface Api {
   openLink(linkId: string): Promise<PublicSession>;
   getSession(sessionId: string): Promise<PublicSession>;
   getShop(shopId: string): Promise<Shop>;
-  /** Opens one payment for the whole cart. The API refuses it when the total is no longer the one the buyer saw. */
-  buy(shopId: string, items: { variant_id: string; quantity: number }[], total: string): Promise<PublicSession>;
+  /** Opens one payment for the whole cart, or finds the one that the same key opened. The API refuses it when the total is no longer the one the buyer saw. */
+  buy(shopId: string, items: { variant_id: string; quantity: number }[], total: string, key: string): Promise<PublicSession>;
   /** The server's time, as far as its answers tell. */
   now(): number;
 }
@@ -61,12 +61,12 @@ export function createApi(
   // Kept from the first answer, so the countdown does not jump between answers.
   let offset: number | null = null;
 
-  async function request<T>(method: string, path: string, parse: (body: unknown) => T | null, sent?: unknown): Promise<T> {
+  async function request<T>(method: string, path: string, parse: (body: unknown) => T | null, sent?: unknown, key?: string): Promise<T> {
     let res: Response;
     let body: unknown;
     try {
       const init: RequestInit = { method, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) };
-      if (sent !== undefined) Object.assign(init, { headers: { "content-type": "application/json" }, body: JSON.stringify(sent) });
+      if (sent !== undefined) Object.assign(init, { headers: { "content-type": "application/json", ...(key && { "idempotency-key": key }) }, body: JSON.stringify(sent) });
       res = await send(`/v1/public/${path}`, init);
       body = res.ok ? await res.json() : await res.json().catch(() => null);
     } catch {
@@ -89,7 +89,7 @@ export function createApi(
     openLink: (linkId) => request("POST", `payment_links/${linkId}/sessions`, parseSession),
     getSession: (sessionId) => request("GET", `checkout_sessions/${sessionId}`, parseSession),
     getShop: (shopId) => request("GET", `shops/${shopId}`, parseShop),
-    buy: (shopId, items, total) => request("POST", `shops/${shopId}/sessions`, parseSession, { items, expected_total: total }),
+    buy: (shopId, items, total, key) => request("POST", `shops/${shopId}/sessions`, parseSession, { items, expected_total: total }, key),
     now: () => clock() + (offset ?? 0),
   };
 }

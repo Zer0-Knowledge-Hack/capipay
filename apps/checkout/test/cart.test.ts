@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { linesOf, parseCart, toItems, totalOf, withQuantity, type Product } from "../src/cart";
+import { lineTotal, linesOf, parseCart, toItems, totalOf, withQuantity, type Product } from "../src/cart";
 
 const variant = (id: string, price: string, max_quantity = 99) => ({ id, name: id, price, list_price: price, max_quantity });
 const product = (id: string, variants: Product["variants"]): Product => ({ id, name: id, description: "", category: null, photo_id: null, discount_percent: 0, variants });
@@ -31,4 +31,8 @@ test("the total is exact, and counts only what can still be bought", () => {
 test("a saved cart that is broken is an empty one", () => {
   expect(parseCart('{"small":2}')).toEqual({ small: 2 });
   for (const bad of [null, "", "[1]", "null", "x", '{"small":-1}', '{"small":"2"}', '{"small":1.5}', '{"small":100}']) expect(parseCart(bad)).toEqual({});
+});
+
+test("a line of a payment shows what it adds up to", () => {
+  expect(lineTotal({ unit_price: "3.60", quantity: 3 })).toBe("10.80");
 });

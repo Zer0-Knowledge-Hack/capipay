@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ApiFailure, type Api, type FailureReason } from "./api";
 import { linesOf, parseCart, toItems, totalOf, type Cart, type Shop } from "./cart";
 import type { Dict } from "./i18n";
@@ -45,6 +45,9 @@ export function ShopPage({ t, api, shopId, onSession, onFailure }: {
     return () => void (left = true);
   }, [shopId]);
 
+  // Without an answer the cart and the shop stay as they are, so trying again finds the payment that may have been opened.
+  const key = useMemo(() => crypto.randomUUID(), [cart, shop]);
+
   if (!shop) return <section className="card summary" role="status"><p>{t.loading}</p></section>;
   const change = (next: Cart) => {
     setCart(next);
@@ -59,7 +62,7 @@ export function ShopPage({ t, api, shopId, onSession, onFailure }: {
     setBusy(true);
     setProblem(null);
     try {
-      onSession(await api.buy(shopId, toItems(lines), total));
+      onSession(await api.buy(shopId, toItems(lines), total, key));
     } catch (error) {
       const reason = reasonOf(error);
       setProblem(reason);
