@@ -5,9 +5,11 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
 import { adminTokenMatches, hashApiKey, isApiKeyFormat, parseBearer } from "./auth";
 import type { RateLimiter } from "./env";
+import type { Member } from "./member-repository";
 
 export interface AppEnv {
-  Variables: { accountId: string };
+  /** `member` is set only for a signed-in person, never for an API key. */
+  Variables: { accountId: string; member?: Member };
 }
 
 /** An error meant for the client: its status, code and message are sent as they are. */
@@ -41,7 +43,7 @@ export async function enforce(limiter: RateLimiter, key: string): Promise<void> 
   }
 }
 
-const unauthorized = () => new ApiError(401, "unauthorized", "Missing or invalid credentials");
+export const unauthorized = () => new ApiError(401, "unauthorized", "Missing or invalid credentials");
 
 export function requireApiKey(auth: ApiKeyDeps): MiddlewareHandler<AppEnv> {
   return async (c, next) => {

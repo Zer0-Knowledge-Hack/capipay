@@ -29,6 +29,11 @@ export async function sha256Hex(text: string): Promise<string> {
 
 export const hashApiKey = sha256Hex;
 
+/** 32 random bytes for a cookie, such as the one of a session. */
+export const generateToken = (random: RandomBytes = randomBytes): string => encodeBase32(random(32)).toLowerCase();
+
+export const isTokenFormat = (token: string): boolean => /^[a-z2-7]{52}$/.test(token);
+
 export function parseBearer(header: string | undefined): string | null {
   const match = /^Bearer (\S+)$/i.exec(header ?? "");
   return match?.[1] ?? null;
