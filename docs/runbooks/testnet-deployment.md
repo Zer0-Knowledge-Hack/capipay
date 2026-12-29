@@ -79,7 +79,7 @@ bunx wrangler pages deploy --branch main
 
 The page where a buyer pays. The `Deploy` workflow deploys it when a change in `apps/checkout`, or in a package it uses, reaches `main`. If the change needs a new version of the API, **deploy the API before merging it**: the workflow does not deploy the API yet.
 
-To deploy it again, open **Actions → Deploy → Run workflow** on `main` and choose `checkout`. If a run fails, fix the cause and run it again: until one goes well, every push to `main` tries again.
+To deploy it again, open **Actions → Deploy → Run workflow** on `main` and choose `checkout`. If a run fails, fix the cause and start a new one the same way: until one goes well, every push to `main` tries again.
 
 To deploy it by hand, if the workflow cannot run, from `apps/checkout`:
 

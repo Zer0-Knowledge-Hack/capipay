@@ -140,11 +140,16 @@ test('by hand, the chosen app is deployed without looking at what changed', asyn
 });
 
 const HTML = '<script type="module" crossorigin src="/assets/index-NEW.js"></script><link href="/assets/index-NEW.css">';
-/** `pages` are the answers of the page, in order; the last one repeats. */
-const site = (pages, privateStatus = 404) => {
+/** `pages` and `routes` are the answers of the page and of the private route, in order; the last one repeats. */
+const site = (pages, ...routes) => {
   let visit = 0;
+  let ask = 0;
   return async (url) => {
-    if (url === 'https://x.test/v1/payment_links') return { status: privateStatus, text: async () => '' };
+    if (url === 'https://x.test/v1/payment_links') {
+      const status = routes[Math.min(ask++, routes.length - 1)] ?? 404;
+      if (status instanceof Error) throw status;
+      return { status, text: async () => '' };
+    }
     assert.equal(url, 'https://x.test/');
     const page = pages[Math.min(visit++, pages.length - 1)];
     if (page instanceof Error) throw page;
@@ -156,6 +161,13 @@ const check = (fetch) => checkCheckout({ url: 'https://x.test', html: HTML, fetc
 test('the check waits until the page serves this build', async () => {
   await check(site([{ html: HTML }]));
   await check(site([new Error('offline'), { status: 500 }, { html: HTML.replaceAll('NEW', 'OLD') }, { html: HTML }]));
+});
+
+test('a passing error of the private route does not fail a good deployment', async () => {
+  await check(site([{ html: HTML }], new Error('offline'), 503, 404));
+  await assert.rejects(check(site([{ html: HTML }], 503)), /503/);
+  // One answer is enough to know that it can be reached.
+  await assert.rejects(check(site([{ html: HTML }], 200, 404)), /200/);
 });
 
 test('the check fails if the page never serves this build, or the private API can be reached', async () => {
