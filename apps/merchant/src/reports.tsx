@@ -36,7 +36,9 @@ function PeriodFilter({ preset, period, choose, setCustom }: ReturnType<typeof u
   );
 }
 
-/** While a year is typed the field passes through dates such as year 2: they stay here until they make sense. */
+/**
+ * While a year is typed the field passes through dates such as year 2: they stay here until they make sense.
+ * Leaving the field brings back the date in use. */
 function DateField({ label, value, onChange }: { label: string; value: string; onChange: (day: string) => void }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
@@ -44,7 +46,7 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
     setText(day);
     if (day >= "2020-01-01" && day < "2100") onChange(day);
   };
-  return <Field label={label} type="date" max="2099-12-31" value={text} onChange={type} />;
+  return <Field label={label} type="date" min="2020-01-01" max="2099-12-31" value={text} onChange={type} onBlur={() => setText(value)} />;
 }
 
 function Choice({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: [string, string][] }) {
