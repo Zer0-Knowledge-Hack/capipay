@@ -31,35 +31,35 @@ const isTimeZone = (tz: string) => {
     return false;
   }
 };
-const query = z
-  .object({
-    from: day,
-    to: day,
-    tz: z.string().max(64).refine(isTimeZone, "Not a time zone").default("UTC"),
-    store_id: id.optional(),
-    country: id.optional(),
-    member_id: id.optional(),
-    scope: z.enum(["account", "brand"]).default("account"),
-    status: z.enum(SESSION_STATUSES).optional(),
-    cursor: id.optional(),
-    limit: z.coerce.number().int().min(1).max(100).default(PAGE),
-  })
-  .refine(({ from, to }) => {
-    const days = (Date.parse(to) - Date.parse(from)) / DAY_MS + 1;
-    return days >= 1 && days <= MAX_DAYS;
-  }, `A period has from 1 to ${MAX_DAYS} days`);
+const filters = {
+  from: day,
+  to: day,
+  tz: z.string().max(64).refine(isTimeZone, "Not a time zone").default("UTC"),
+  store_id: id.optional(),
+  country: id.optional(),
+  member_id: id.optional(),
+};
+const status = z.enum(SESSION_STATUSES).optional();
+// Strict: an option that is not used would give an answer to another question.
+const reportQuery = z.strictObject({ ...filters, scope: z.enum(["account", "brand"]).default("account") });
+const exportQuery = z.strictObject({ ...filters, status });
+const salesQuery = z.strictObject({ ...filters, status, cursor: id.optional(), limit: z.coerce.number().int().min(1).max(100).default(PAGE) });
 
-function readQuery(c: Context) {
-  const parsed = query.safeParse(c.req.query());
+interface Filters { from: string; to: string; tz: string; store_id?: string | undefined; country?: string | undefined; member_id?: string | undefined }
+
+function readQuery<T extends Filters>(c: Context, schema: z.ZodType<T>): T {
+  const parsed = schema.safeParse(c.req.query());
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
     throw new ApiError(400, "invalid_request", `${issue.path.join(".") || "query"}: ${issue.message}`);
   }
+  const days = (Date.parse(parsed.data.to) - Date.parse(parsed.data.from)) / DAY_MS + 1;
+  if (days < 1 || days > MAX_DAYS) throw new ApiError(400, "invalid_request", `A period has from 1 to ${MAX_DAYS} days`);
   return parsed.data;
 }
 
 /** The stores of the person, and the one that they asked for if it is one of theirs. */
-function filterOf(c: Context<AppEnv>, q: z.infer<typeof query>): SaleFilter {
+function filterOf(c: Context<AppEnv>, q: Filters): SaleFilter {
   const scope = storeScope(c);
   const storeIds = q.store_id === undefined ? scope : scope === null || scope.includes(q.store_id) ? [q.store_id] : [];
   return { from: q.from, to: q.to, tz: q.tz, storeIds, country: q.country ?? null, memberId: ownSales(c) ?? q.member_id ?? null };
@@ -120,7 +120,7 @@ const notFound = (what: string) => new ApiError(404, "not_found", `${what} not f
 
 export function mountReportRoutes(app: Hono<AppEnv>, { merchant, manager, staff, reports }: ReportRouteDeps): void {
   app.get("/v1/reports", manager, async (c) => {
-    const q = readQuery(c);
+    const q = readQuery(c, reportQuery);
     const accountId = c.get("accountId");
     const brand = q.scope === "brand";
     if (brand && storeScope(c) !== null) throw new ApiError(403, "forbidden", "Your role does not allow this");
@@ -135,14 +135,14 @@ export function mountReportRoutes(app: Hono<AppEnv>, { merchant, manager, staff,
       by_business: groupsJson(r.byBusiness),
       by_store: groupsJson(r.byStore),
       by_country: groupsJson(r.byCountry),
-      // Who works at a franchise is not the brand's business.
+      // Who works at a franchise and what it sells is not the brand's business: it accepted to show totals.
       by_member: brand ? [] : groupsJson(r.byMember),
-      top_products: r.topProducts.map((p) => ({ ...p, collected: formatUsdc(p.collected) })),
+      top_products: brand ? [] : r.topProducts.map((p) => ({ ...p, collected: formatUsdc(p.collected) })),
     });
   });
 
   app.get("/v1/sales", staff, async (c) => {
-    const q = readQuery(c);
+    const q = readQuery(c, salesQuery);
     const filter = { ...filterOf(c, q), status: q.status ?? null, cursor: q.cursor ?? null };
     const sales = await reports.listSales(c.get("accountId"), { ...filter, limit: q.limit + 1 });
     const page = sales.slice(0, q.limit);
@@ -150,7 +150,7 @@ export function mountReportRoutes(app: Hono<AppEnv>, { merchant, manager, staff,
   });
 
   app.get("/v1/sales/export", manager, async (c) => {
-    const q = readQuery(c);
+    const q = readQuery(c, exportQuery);
     const sales = await reports.listSales(c.get("accountId"), { ...filterOf(c, q), status: q.status ?? null, cursor: null, limit: MAX_EXPORT + 1 });
     if (sales.length > MAX_EXPORT) throw new ApiError(422, "export_too_large", `A file has up to ${MAX_EXPORT} sales. Choose a shorter period`);
     // The mark at the start makes spreadsheets read the accents right.
@@ -194,7 +194,7 @@ export function mountReportRoutes(app: Hono<AppEnv>, { merchant, manager, staff,
   const readInvitation = async (c: Context<AppEnv>) => {
     const { token } = await readJson(c, z.object({ token: z.string().refine(isTokenFormat, "Not a valid invitation") }));
     const hash = await sha256Hex(token);
-    const brand = await reports.findBrandInvitation(hash);
+    const brand = await reports.findBrandInvitation(c.get("accountId"), hash);
     if (!brand) throw invitationGone();
     return { hash, brand };
   };

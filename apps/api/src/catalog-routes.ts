@@ -131,10 +131,10 @@ export function mountCatalogRoutes(app: Hono<AppEnv>, { merchant, manager, staff
     const input = toInput(await readJson(c, productBody));
     const accountId = c.get("accountId");
     const key = idempotencyKey(c);
-    // The key gives the ID, so a request whose answer got lost never makes a second product.
+    // The key gives the ID, so a request whose answer got lost never makes a second product. What was sent last stays.
     const id = key === undefined ? newId("prod") : `prod_${(await sha256Hex(`${accountId}:${key}`)).slice(0, 32)}`;
-    const repeated = key !== undefined && (await catalog.getProduct(accountId, id)) !== null;
-    assertSaved(await (repeated ? catalog.updateProduct(accountId, id, input) : catalog.createProduct(accountId, id, input)));
+    const result = await catalog.createProduct(accountId, id, input);
+    assertSaved(result === "exists" ? await catalog.updateProduct(accountId, id, input) : result);
     return c.json(await current(c, id), 201);
   });
 

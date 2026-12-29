@@ -219,6 +219,7 @@ export const ptBR: Dict = {
     invalid_photo: "Essa foto não funciona. Tente outra.",
     invalid_discount: "O desconto vai de 0 a 90%.",
     too_many_products: "Você atingiu o limite de 300 produtos.",
+    export_too_large: "Um arquivo tem até 10.000 vendas. Escolha um período menor.",
     already_in_brand: "Seu negócio já faz parte de uma marca. Saia dela primeiro.",
     invalid_brand: "Este link é do seu próprio negócio. Envie-o ao dono da franquia.",
     other: "Algo deu errado. Tente de novo.",

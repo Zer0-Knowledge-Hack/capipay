@@ -220,6 +220,7 @@ export const es: Dict = {
     invalid_photo: "Esa foto no funciona. Prueba con otra.",
     invalid_discount: "El descuento va de 0 a 90%.",
     too_many_products: "Llegaste al límite de 300 productos.",
+    export_too_large: "Un archivo tiene hasta 10.000 ventas. Elige un período más corto.",
     already_in_brand: "Tu negocio ya es parte de una marca. Primero sal de ella.",
     invalid_brand: "Este link es de tu propio negocio. Envíalo al dueño de la franquicia.",
     other: "Algo salió mal. Intenta de nuevo.",

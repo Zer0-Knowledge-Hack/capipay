@@ -55,3 +55,10 @@ test("a new wallet is funded and accepts the USDC of CapiPay before it is used",
   expect([tx.source, tx.operations[0].type, tx.operations[0].line.code, tx.operations[0].line.issuer]).toEqual([address, "changeTrust", USDC.code, USDC.issuer]);
   for (const step of ["friendbot", "/accounts/", "/transactions"]) await expect(createWallet(network(step))).rejects.toThrow();
 });
+
+test("a file of sales arrives as it is, and its failure has a reason", async () => {
+  const file = createApi(async () => new Response("id\r\n", { headers: { "content-type": "text/csv; charset=utf-8" } }));
+  expect(await (await file.exportSales("from=x")).text()).toBe("id\r\n");
+  const large = createApi(async () => Response.json({ error: { code: "export_too_large" } }, { status: 422 }));
+  await expect(large.exportSales("from=x")).rejects.toMatchObject({ code: "export_too_large" });
+});

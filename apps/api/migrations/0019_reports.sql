@@ -12,5 +12,7 @@ create index brand_links_brand_idx on brand_links (brand_account_id);
 create table brand_invitations (
   token_hash text primary key,
   brand_account_id text not null references accounts (id),
-  expires_at timestamptz not null
+  expires_at timestamptz not null,
+  -- Works once. The one that used it can repeat its request while the link stands.
+  used_by text references accounts (id)
 );

@@ -62,21 +62,25 @@ function ChargeAt({ store, onSale }: { store: string; onSale: (sale: Sale) => vo
   const { t } = useText();
   const offers = useLoad(() => api.offers(store));
   const [byAmount, setByAmount] = useState(false);
+  const products = offers.data;
+  if (products === null && offers.failure === null) return <Loaded of={offers}>{() => null}</Loaded>;
+  // Charging an amount needs no products, so it works when they do not load.
+  const amount = byAmount || !products?.length;
+  // Whoever is typing an amount stays there when the products arrive.
+  const retry = () => {
+    if (amount) setByAmount(true);
+    return offers.reload();
+  };
   return (
     <>
-      {/* Charging an amount needs no products, so it works without them. */}
-      {offers.data === null && offers.failure !== null && <ChargeAmount store={store} onSale={onSale} />}
-      <Loaded of={offers}>
-      {(products) => products.length === 0 ? <ChargeAmount store={store} onSale={onSale} /> : (
-        <>
-          <div className="tabs">
-            <button type="button" aria-pressed={!byAmount} onClick={() => setByAmount(false)}>{t.nav.products}</button>
-            <button type="button" aria-pressed={byAmount} onClick={() => setByAmount(true)}>{t.anAmount}</button>
-          </div>
-          {byAmount ? <ChargeAmount store={store} onSale={onSale} /> : <ChargeCart store={store} products={products} reload={offers.reload} onSale={onSale} />}
-        </>
+      {offers.failure !== null && <section className="card"><Failure code={offers.failure} /><button type="button" className="button button--quiet" onClick={() => void retry()}>{t.retry}</button></section>}
+      {products !== null && products.length > 0 && (
+        <div className="tabs">
+          <button type="button" aria-pressed={!amount} onClick={() => setByAmount(false)}>{t.nav.products}</button>
+          <button type="button" aria-pressed={amount} onClick={() => setByAmount(true)}>{t.anAmount}</button>
+        </div>
       )}
-      </Loaded>
+      {amount ? <ChargeAmount store={store} onSale={onSale} /> : <ChargeCart store={store} products={products!} reload={offers.reload} onSale={onSale} />}
     </>
   );
 }

@@ -100,6 +100,13 @@ describe.skipIf(!hasDatabase)("reports", () => {
     expect((await other.owner.call("GET", `/v1/reports?${RANGE}&store_id=${b.storeId}`)).body.totals.sales).toBe(0);
   });
 
+  test("refuse an option that they would ignore", async () => {
+    const b = await business("rp-7");
+    for (const path of ["reports?status=paid&", "sales?scope=brand&", "sales/export?limit=5&", "reports?stor_id=x&"]) {
+      expect(code(await b.owner.call("GET", `/v1/${path}${RANGE}`))).toEqual([400, "invalid_request"]);
+    }
+  });
+
   test("refuse a period that makes no sense", async () => {
     const b = await business("rp-5");
     for (const q of ["", "from=2026-12-12&to=2026-12-10", "from=2026-02-30&to=2026-03-01", "from=2024-01-01&to=2026-01-01", "from=2026-12-10&to=2026-12-12&tz=Nowhere/City", "from=x&to=y"]) {
@@ -165,18 +172,23 @@ describe.skipIf(!hasDatabase)("a brand and its franchises", () => {
   test("a brand sees the totals of the ones that accept, and nothing else of them", async () => {
     const brand = await business("br-1");
     const shop = await business("br-2", "PE");
+    const { variants } = (await shop.owner.call("POST", "/v1/products", { name: "Secret", variants: [{ name: "", price: "1.00" }] })).body;
+    await shop.owner.call("PATCH", `/v1/stores/${shop.storeId}`, { shop_enabled: true });
     await brand.sell(brand.owner, "10.00", "2026-12-10T12:00:00Z");
-    await shop.sell(shop.cashier, "40.00", "2026-12-10T12:00:00Z");
+    const cart = await shop.owner.call("POST", "/v1/checkout_sessions", { items: [{ variant_id: variants[0].id, quantity: 40 }], store_id: shop.storeId });
+    await paid(cart.body as { id: string; amount: string }, "2026-12-10T12:00:00Z");
     const { token } = (await brand.owner.call("POST", "/v1/brand/invitations")).body;
     expect((await shop.owner.call("POST", "/v1/brand/invitation", { token })).body).toEqual({ brand: { name: "Cafe Lima" } });
     expect((await shop.manager.call("POST", "/v1/brand/join", { token })).status).toBe(403);
     expect(code(await brand.owner.call("POST", "/v1/brand/join", { token }))).toEqual([422, "invalid_brand"]);
     expect((await shop.owner.call("POST", "/v1/brand/join", { token })).status).toBe(200);
-    expect((await shop.owner.call("POST", "/v1/brand/join", { token })).status).toBe(404);
+    // Its first answer may have been lost.
+    expect((await shop.owner.call("POST", "/v1/brand/join", { token })).status).toBe(200);
+    expect((await (await business("br-6")).owner.call("POST", "/v1/brand/join", { token })).status).toBe(404);
     const report = (await brand.owner.call("GET", `/v1/reports?${RANGE}&scope=brand`)).body;
     expect(report.totals.collected).toBe("50.00");
     expect(report.by_business.map((x: any) => x.collected)).toEqual(["40.00", "10.00"]);
-    expect(report.by_member).toEqual([]);
+    expect([report.by_member, report.top_products]).toEqual([[], []]);
     expect(report.by_country.map((x: any) => x.id)).toEqual(["PE", "BO"]);
     expect((await brand.owner.call("GET", `/v1/reports?${RANGE}`)).body.totals.collected).toBe("10.00");
     expect((await brand.owner.call("GET", `/v1/sales?${RANGE}&store_id=${shop.storeId}`)).body.data).toEqual([]);
@@ -186,6 +198,7 @@ describe.skipIf(!hasDatabase)("a brand and its franchises", () => {
     const [franchise] = (await brand.owner.call("GET", "/v1/brand")).body.franchises;
     expect(franchise.name).toBe("Cafe Lima");
     expect((await shop.owner.call("POST", "/v1/brand/leave")).status).toBe(200);
+    expect((await shop.owner.call("POST", "/v1/brand/join", { token })).status).toBe(404);
     expect((await brand.owner.call("GET", `/v1/reports?${RANGE}&scope=brand`)).body.totals.collected).toBe("10.00");
   });
 

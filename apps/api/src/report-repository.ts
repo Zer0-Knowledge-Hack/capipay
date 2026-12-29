@@ -75,8 +75,9 @@ export interface ReportRepository {
   getSale(accountId: string, id: string, only: { storeIds: string[] | null; memberId: string | null }): Promise<SaleDetail | null>;
   getBrand(accountId: string): Promise<Brand>;
   createBrandInvitation(brandId: string, tokenHash: string, ttlSeconds: number): Promise<Date>;
-  findBrandInvitation(tokenHash: string): Promise<{ accountId: string; name: string } | null>;
-  /** Uses the invitation up. */
+  /** One that `accountId` can use, or already used. */
+  findBrandInvitation(accountId: string, tokenHash: string): Promise<{ accountId: string; name: string } | null>;
+  /** Uses the invitation up. The same business can repeat it. */
   joinBrand(accountId: string, tokenHash: string): Promise<"joined" | "gone" | "already">;
   /** Ends the link of a franchise. With `brandId`, only if it is one of that brand. */
   leaveBrand(accountId: string, brandId?: string): Promise<boolean>;
@@ -278,27 +279,34 @@ export function createReportRepository(sql: Sql): ReportRepository {
       return row!.expires_at;
     },
 
-    async findBrandInvitation(tokenHash) {
+    async findBrandInvitation(accountId, tokenHash) {
       const [row] = await sql<{ id: string; name: string }[]>`
         select a.id, a.name from brand_invitations i join accounts a on a.id = i.brand_account_id
         where i.token_hash = ${tokenHash} and i.expires_at > clock_timestamp()
+          and (i.used_by is null or exists (
+            select 1 from brand_links l where l.account_id = ${accountId} and l.account_id = i.used_by and l.brand_account_id = i.brand_account_id
+          ))
       `;
       return row ? { accountId: row.id, name: row.name } : null;
     },
 
     async joinBrand(accountId, tokenHash) {
       return sql.begin(async (tx) => {
-        const [invitation] = await tx<{ brand_account_id: string }[]>`
-          select brand_account_id from brand_invitations where token_hash = ${tokenHash} and expires_at > clock_timestamp() for update
+        const [invitation] = await tx<{ brand_account_id: string; used_by: string | null }[]>`
+          select brand_account_id, used_by from brand_invitations where token_hash = ${tokenHash} and expires_at > clock_timestamp() for update
         `;
         if (!invitation) return "gone";
+        if (invitation.used_by !== null) {
+          const same = await tx`select 1 from brand_links where account_id = ${accountId} and account_id = ${invitation.used_by} and brand_account_id = ${invitation.brand_account_id}`;
+          return same.length > 0 ? "joined" : "gone";
+        }
         const linked = await tx`
           insert into brand_links (account_id, brand_account_id) values (${accountId}, ${invitation.brand_account_id})
           on conflict (account_id) do nothing returning account_id
         `;
         // The invitation stays usable: nobody joined with it.
         if (linked.length === 0) return "already";
-        await tx`delete from brand_invitations where token_hash = ${tokenHash}`;
+        await tx`update brand_invitations set used_by = ${accountId} where token_hash = ${tokenHash}`;
         return "joined";
       });
     },

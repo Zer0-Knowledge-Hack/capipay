@@ -87,7 +87,6 @@ textarea { width: 100%; padding: 10px 14px; border: 1.5px solid var(--ink-muted)
 .field input[type="date"] { min-width: 0; appearance: none; }
 
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; }
-main > a.small { justify-self: start; }
 [aria-busy="true"] { opacity: 0.6; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
 .tile { gap: 4px; padding: 16px; align-content: start; }

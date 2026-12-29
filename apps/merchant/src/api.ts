@@ -89,7 +89,7 @@ export function createApi(send: (url: string, init: RequestInit) => Promise<Resp
       if (body instanceof Blob) init.body = body;
       else if (body !== undefined) Object.assign(init, { headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) });
       res = await send(`/v1/${path}`, init);
-      answer = await res.json();
+      answer = res.ok && res.headers.get("content-type")?.startsWith("text/csv") ? await res.blob() : await res.json();
     } catch {
       throw new ApiFailure("offline");
     }
@@ -141,6 +141,7 @@ export function createApi(send: (url: string, init: RequestInit) => Promise<Resp
       request<Sale>("POST", "checkout_sessions", { ...what, store_id }, { "idempotency-key": key }),
     report: (query: string) => request<Report>("GET", `reports?${query}`),
     sales: (query: string) => request<{ data: SaleRow[]; next_cursor: string | null }>("GET", `sales?${query}`),
+    exportSales: (query: string) => request<Blob>("GET", `sales/export?${query}`),
     saleDetail: (id: string) => request<SaleDetail>("GET", `sales/${id}`),
     brand: () => request<Brand>("GET", "brand"),
     inviteFranchise: () => request<{ token: string }>("POST", "brand/invitations"),

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Group, type Report, type Role, type Sale, type SaleRow } from "./api";
 import { axisTop, bucketsOf, changeOf, dayOf, periodOf, PRESETS, timelineOf, type Bucket, type Moment, type Period, type Preset } from "./report";
 import { Failure, Field, Loaded, useAction, useLoad, useText } from "./ui";
@@ -26,14 +26,25 @@ function usePeriod(first: Exclude<Preset, "custom">) {
 function PeriodFilter({ preset, period, choose, setCustom }: ReturnType<typeof usePeriod>) {
   const { t } = useText();
   // A date that leaves the period backwards moves the other one with it.
-  const from = (day: string) => day && setCustom({ from: day, to: day > period.to ? day : period.to });
-  const to = (day: string) => day && setCustom({ from: day < period.from ? day : period.from, to: day });
+  const from = (day: string) => setCustom({ from: day, to: day > period.to ? day : period.to });
+  const to = (day: string) => setCustom({ from: day < period.from ? day : period.from, to: day });
   return (
     <>
       <Choice label={t.period} value={preset} onChange={(value) => choose(value as Preset)} options={PRESETS.map((p) => [p, t.periods[p]])} />
-      {preset === "custom" && <><Field label={t.from} type="date" value={period.from} onChange={from} /><Field label={t.to} type="date" value={period.to} onChange={to} /></>}
+      {preset === "custom" && <><DateField label={t.from} value={period.from} onChange={from} /><DateField label={t.to} value={period.to} onChange={to} /></>}
     </>
   );
+}
+
+/** While a year is typed the field passes through dates such as year 2: they stay here until they make sense. */
+function DateField({ label, value, onChange }: { label: string; value: string; onChange: (day: string) => void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const type = (day: string) => {
+    setText(day);
+    if (day >= "2020-01-01" && day < "2100") onChange(day);
+  };
+  return <Field label={label} type="date" max="2099-12-31" value={text} onChange={type} />;
 }
 
 function Choice({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: [string, string][] }) {
@@ -75,7 +86,7 @@ export function Reports({ role }: { role: Role }) {
         {!brand && countries.length > 1 && <Choice label={t.country} value={filter.country} onChange={(code) => change({ country: code })} options={[["", t.all], ...countries.map((c): [string, string] => [c, country(c, lang)])]} />}
         {!brand && members.length > 1 && <Choice label={t.person} value={filter.member_id} onChange={(member_id) => change({ member_id })} options={[["", t.allOfThem], ...members.map((m): [string, string] => [m.id, m.name])]} />}
       </div>
-      {options.failure && <Failure code={options.failure} />}
+      {options.failure && <div className="split"><Failure code={options.failure} /><button type="button" className="small" onClick={() => void options.reload()}>{t.retry}</button></div>}
       <Loaded of={report}>{(data) => <Results report={data} brand={brand} loading={report.stale} />}</Loaded>
     </>
   );
@@ -192,6 +203,14 @@ export function Sales({ role }: { role: Role }) {
   const [store, setStore] = useState("");
   const [status, setStatus] = useState("");
   const stores = useLoad(api.stores);
+  const { busy, failure, run } = useAction();
+  const download = () => run(async () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await api.exportSales(query));
+    link.download = `capipay-${period.period.from}-${period.period.to}.csv`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  });
   const query = queryOf({ ...period.period, store_id: store, status });
   return (
     <>
@@ -201,7 +220,8 @@ export function Sales({ role }: { role: Role }) {
         {(stores.data?.length ?? 0) > 1 && <Choice label={t.store} value={store} onChange={setStore} options={[["", t.allOfThem], ...stores.data!.map((s): [string, string] => [s.id, s.name])]} />}
         <Choice label={t.status} value={status} onChange={setStatus} options={[["", t.all], ...STATUSES.map((s): [string, string] => [s, t.statuses[s]])]} />
       </div>
-      {role !== "cashier" && <a className="small" href={`/v1/sales/export?${query}`} download>{t.download}</a>}
+      {role !== "cashier" && <div className="actions"><button type="button" className="small" disabled={busy} onClick={() => void download()}>{t.download}</button></div>}
+      <Failure code={failure} />
       <SaleList key={query} query={query} />
     </>
   );

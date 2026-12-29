@@ -217,6 +217,7 @@ export const en = {
     invalid_photo: "That photo does not work. Try another one.",
     invalid_discount: "The discount goes from 0 to 90%.",
     too_many_products: "You have reached the limit of 300 products.",
+    export_too_large: "A file has up to 10,000 sales. Choose a shorter period.",
     already_in_brand: "Your business already belongs to a brand. Leave it first.",
     invalid_brand: "This link is from your own business. Send it to the owner of the franchise.",
     other: "Something went wrong. Try again.",

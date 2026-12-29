@@ -256,6 +256,8 @@ describe.skipIf(!hasDatabase)("an answer that got lost", () => {
     const again = await create("Mocha grande");
     expect([again.status, again.body.id, again.body.name]).toEqual([201, first.body.id, "Mocha grande"]);
     expect((await api.call("GET", "/v1/products", key)).body.data).toHaveLength(2);
+    const both = await Promise.all([1, 2, 3].map(() => api.call("POST", "/v1/products", key, LATTE, { "idempotency-key": "at-once" })));
+    expect(both.map((r) => [r.status, r.body.id])).toEqual(both.map(() => [201, both[0]!.body.id]));
     const other = await shop();
     expect((await create("Mocha", other.key)).body.id).not.toBe(first.body.id);
   });
