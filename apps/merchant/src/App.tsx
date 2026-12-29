@@ -10,7 +10,7 @@ import { brandToken, chargeOf, inviteToken, pageOf, pagesFor, type Page } from "
 import { Products } from "./products";
 import { Reports, Sales } from "./reports";
 import { Charge, Links } from "./sell";
-import { Loaded, Text, useLoad, useText } from "./ui";
+import { firstName, Loaded, Text, useLoad, useText } from "./ui";
 
 type Session = { kind: "loading" } | { kind: "out" } | { kind: "failed"; code: string } | { kind: "in"; profile: Profile };
 
@@ -49,6 +49,11 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+  const signedIn = session.kind === "in" && token === null;
+  useEffect(() => {
+    // The tab of a shared device does not keep the name of the business.
+    if (!signedIn) document.title = "CapiPay";
+  }, [signedIn]);
 
   const go = (to: string) => {
     history.pushState(null, "", to);
@@ -89,7 +94,7 @@ export function App() {
             {LANGS.map((code) => <option key={code} value={code}>{LANG_NAMES[code]}</option>)}
           </select>
         </header>
-        {body && (session.kind === "in" && token === null ? body : <main className="entry">{body}</main>)}
+        {body && (signedIn ? body : <main className="entry">{body}</main>)}
       </div>
     </Text.Provider>
   );
@@ -151,7 +156,7 @@ function Home({ profile, go }: { profile: Profile; go: (path: string) => void })
   });
   return (
     <>
-      <div><p className="label">{profile.account.name}</p><h1>{t.hello(profile.member.name)}</h1></div>
+      <div><p className="label">{profile.account.name}</p><h1>{t.hello(firstName(profile.member.name))}</h1></div>
       <Loaded of={data}>
         {({ account, stores, products, team }) => {
           const steps = [

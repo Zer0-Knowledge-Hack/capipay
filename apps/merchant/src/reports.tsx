@@ -145,7 +145,7 @@ function Columns({ buckets }: { buckets: Bucket[] }) {
   // The best one until somebody points at another.
   const shown = buckets[chosen ?? best] ?? buckets[best]!;
   const top = axisTop(buckets[best]!.collected);
-  const tick = (value: number) => value.toLocaleString(lang, { notation: top >= 10_000 ? "compact" : "standard", maximumFractionDigits: 7 });
+  const tick = (value: number) => (top >= 10_000 ? value.toLocaleString(lang, { notation: "compact" }) : String(Number(value.toFixed(7))));
   const ends = [...new Set([0, Math.floor((buckets.length - 1) / 2), buckets.length - 1])];
   return (
     <section className="card">

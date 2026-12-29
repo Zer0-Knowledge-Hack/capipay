@@ -97,10 +97,13 @@ export function Field(props: { label: string; value: string; onChange: (value: s
   );
 }
 
-export const PinField = ({ label, value, onChange, current = false }: { label: string; value: string; onChange: (pin: string) => void; current?: boolean }) => (
+/** For a greeting: Google gives the full name. */
+export const firstName = (name: string) => name.trim().split(/\s+/)[0]!;
+
+export const PinField = ({ label, value, onChange, current = false, autoFocus = false }: { label: string; value: string; onChange: (pin: string) => void; current?: boolean; autoFocus?: boolean }) => (
   <Field
     label={label} value={value} onChange={(text) => onChange(text.replace(/\D/g, "").slice(0, 6))} type="password" inputMode="numeric"
-    minLength={6} maxLength={6} autoComplete={current ? "current-password" : "new-password"} className="data pin"
+    minLength={6} maxLength={6} autoComplete={current ? "current-password" : "new-password"} className="data pin" autoFocus={autoFocus}
   />
 );
 
