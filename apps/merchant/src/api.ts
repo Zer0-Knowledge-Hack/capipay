@@ -34,6 +34,38 @@ export interface ProductInput {
   discount_ends_at: string | null;
   variants: { id?: string; name: string; price: string }[];
 }
+export interface Group { id: string | null; name: string | null; collected: string; sales: number }
+export interface Totals { collected: string; fees: string; net: string; sales: number; average: string }
+export interface Report {
+  period: { from: string; to: string };
+  previous_period: { from: string; to: string };
+  totals: Totals;
+  previous_totals: Totals;
+  by_day: { date: string; collected: string; sales: number }[];
+  by_business: Group[];
+  by_store: Group[];
+  by_country: Group[];
+  by_member: Group[];
+  top_products: { id: string; name: string; quantity: number; collected: string }[];
+}
+export interface SaleRow {
+  id: string;
+  created_at: string;
+  status: Sale["status"];
+  store_name: string;
+  member_name: string | null;
+  items: { name: string; variant_name: string; quantity: number }[] | null;
+  amount: string;
+  fee: string | null;
+  net: string | null;
+}
+export interface SaleDetail {
+  sale: SaleRow;
+  events: { from_status: Sale["status"] | null; to_status: Sale["status"]; at: string }[];
+  payments: { amount: string; transaction_hash: string; at: string }[];
+  payouts: { gross: string; fee: string; net: string; status: string; transaction_hash: string | null; confirmed_at: string | null }[];
+}
+export interface Brand { brand: { name: string } | null; franchises: { id: string; name: string; since: string }[] }
 export interface Sale { id: string; store_id: string; status: SessionStatus; amount: string; paid_total: string; expires_at: string }
 
 /** `code` is the one of the API, or `offline` when there was no answer. */
@@ -88,7 +120,7 @@ export function createApi(send: (url: string, init: RequestInit) => Promise<Resp
     createStore: (name: string, country: string | null) => request<Store>("POST", "stores", { name, country }),
     updateStore: (id: string, changes: { name?: string; country?: string | null; shop_enabled?: boolean }) => request<Store>("PATCH", `stores/${id}`, changes),
     products: () => list<CatalogProduct>("products"),
-    createProduct: (input: ProductInput) => request<CatalogProduct>("POST", "products", input),
+    createProduct: (input: ProductInput, key: string) => request<CatalogProduct>("POST", "products", input, { "idempotency-key": key }),
     updateProduct: (id: string, input: ProductInput) => request<CatalogProduct>("PUT", `products/${id}`, input),
     archiveProduct: (id: string) => request("POST", `products/${id}/archive`),
     setPhoto: (id: string, photo: Blob) => request<{ photo_id: string }>("PUT", `products/${id}/photo`, photo),
@@ -107,6 +139,15 @@ export function createApi(send: (url: string, init: RequestInit) => Promise<Resp
     /** The same key always gives the same sale, so trying again never charges twice. */
     charge: (what: { amount: string } | { items: { variant_id: string; quantity: number }[] }, store_id: string, key: string) =>
       request<Sale>("POST", "checkout_sessions", { ...what, store_id }, { "idempotency-key": key }),
+    report: (query: string) => request<Report>("GET", `reports?${query}`),
+    sales: (query: string) => request<{ data: SaleRow[]; next_cursor: string | null }>("GET", `sales?${query}`),
+    saleDetail: (id: string) => request<SaleDetail>("GET", `sales/${id}`),
+    brand: () => request<Brand>("GET", "brand"),
+    inviteFranchise: () => request<{ token: string }>("POST", "brand/invitations"),
+    brandInvitation: (token: string) => request<{ brand: { name: string } }>("POST", "brand/invitation", { token }),
+    joinBrand: (token: string) => request("POST", "brand/join", { token }),
+    leaveBrand: () => request("POST", "brand/leave"),
+    removeFranchise: (id: string) => request("DELETE", `brand/franchises/${id}`),
     sale: (id: string) => request<Sale>("GET", `checkout_sessions/${id}`),
   };
 }

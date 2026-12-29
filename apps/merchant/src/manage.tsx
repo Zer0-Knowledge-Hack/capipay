@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Account, type Member, type Memo, type Role, type Store, type Team } from "./api";
+import { BrandCard } from "./brand";
 import { CHECKOUT } from "./sell";
 import { Failure, Field, Form, Loaded, PinField, Shown, useAction, useLoad, useText } from "./ui";
 import { checkWallet, createWallet, type WalletState } from "./wallet";
@@ -39,6 +40,7 @@ export function Stores() {
           </>
         )}
       </Loaded>
+      <BrandCard />
     </>
   );
 }
@@ -291,7 +293,7 @@ function WalletForm({ account, onDone }: { account: Account; onDone: () => Promi
       {current && state && <p className={state === "ready" ? "good" : "warning"} role="status">{t.walletStates[state]}</p>}
       <Form onSubmit={() => void save(address.trim(), memo.trim() ? { type: memoType, value: memo.trim() } : null)}>
         <Field label={t.address} value={address} onChange={setAddress} className="data" spellCheck={false} placeholder="G..." />
-        <Field label={t.memo} value={memo} onChange={setMemo} required={false} className="data" />
+        <Field label={t.memo} value={memo} onChange={(text) => (setMemo(text), setChosen(null))} required={false} className="data" />
         {memo.trim() && (
           <label className="field">
             <span>{t.memoType}</span>

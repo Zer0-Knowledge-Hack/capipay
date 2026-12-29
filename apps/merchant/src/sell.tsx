@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { linesOf, toItems, totalOf, type Cart, type Product } from "../../checkout/src/cart";
 import { DICTS as CHECKOUT_TEXT } from "../../checkout/src/i18n";
 import { ProductPicker } from "../../checkout/src/picker";
-import { api, type PaymentLink, type Sale, type Store } from "./api";
+import { api, ApiFailure, type PaymentLink, type Sale, type Store } from "./api";
 import { nextCheck } from "./follow";
 import { Copy, Failure, Field, Form, Loaded, Qr, StoreSelect, useAction, useLoad, useText } from "./ui";
 
@@ -63,7 +63,10 @@ function ChargeAt({ store, onSale }: { store: string; onSale: (sale: Sale) => vo
   const offers = useLoad(() => api.offers(store));
   const [byAmount, setByAmount] = useState(false);
   return (
-    <Loaded of={offers}>
+    <>
+      {/* Charging an amount needs no products, so it works without them. */}
+      {offers.data === null && offers.failure !== null && <ChargeAmount store={store} onSale={onSale} />}
+      <Loaded of={offers}>
       {(products) => products.length === 0 ? <ChargeAmount store={store} onSale={onSale} /> : (
         <>
           <div className="tabs">
@@ -73,7 +76,8 @@ function ChargeAt({ store, onSale }: { store: string; onSale: (sale: Sale) => vo
           {byAmount ? <ChargeAmount store={store} onSale={onSale} /> : <ChargeCart store={store} products={products} reload={offers.reload} onSale={onSale} />}
         </>
       )}
-    </Loaded>
+      </Loaded>
+    </>
   );
 }
 
@@ -97,12 +101,18 @@ function ChargeCart({ store, products, reload, onSale }: { store: string; produc
   const { t, lang } = useText();
   const [cart, setCart] = useState<Cart>({});
   const { busy, failure, run } = useAction();
-  const key = useMemo(() => crypto.randomUUID(), [cart]);
+  // Without an answer nothing changes here, so trying again repeats the same request and finds the same sale.
+  const key = useMemo(() => crypto.randomUUID(), [cart, products]);
   const lines = linesOf(products, cart);
-  const charge = async () => {
-    // Without stock, or with an item that is not sold anymore: show what there is now.
-    if (!(await run(async () => onSale(await api.charge({ items: toItems(lines) }, store, key))))) await reload();
-  };
+  const charge = () => run(async () => {
+    try {
+      onSale(await api.charge({ items: toItems(lines) }, store, key));
+    } catch (error) {
+      // Show what there is now.
+      if (error instanceof ApiFailure && ["out_of_stock", "item_unavailable"].includes(error.code)) await reload();
+      throw error;
+    }
+  });
   return (
     <>
       <ProductPicker t={CHECKOUT_TEXT[lang].shop} products={products} cart={cart} onChange={setCart} />

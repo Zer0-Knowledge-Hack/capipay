@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { renderSVG } from "uqr";
 import { ApiFailure, type Store } from "./api";
 import { errorText, type Dict, type Lang } from "./i18n";
@@ -33,17 +33,24 @@ export function useAction(onUnsure?: () => Promise<void>) {
   return { busy, failure, setFailure, run };
 }
 
-/** Loads something for a screen. `reload` asks again and keeps what is on the screen meanwhile. */
-export function useLoad<T>(load: () => Promise<T>) {
-  const [data, setData] = useState<T | null>(null);
+/**
+ * Loads something for a screen, and again when `key` changes. What is on the screen stays meanwhile: it is `stale` when
+ * it belongs to another key.
+ */
+export function useLoad<T>(load: () => Promise<T>, key = "") {
+  const [loaded, setLoaded] = useState<{ key: string; data: T } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const reload = () =>
-    load().then(
-      (value) => (setData(value), setFailure(null)),
-      (error: unknown) => setFailure(codeOf(error)),
-    );
-  useEffect(() => void reload(), []);
-  return { data, failure, reload };
+  const latest = useRef(0);
+  const reload = async () => {
+    const mine = ++latest.current;
+    const [data, code] = await load().then((value) => [value, null] as const, (error: unknown) => [null, codeOf(error)] as const);
+    // A slow answer never replaces a newer one.
+    if (mine !== latest.current) return;
+    if (code === null) setLoaded({ key, data: data as T });
+    setFailure(code);
+  };
+  useEffect(() => void reload(), [key]);
+  return { data: loaded?.data ?? null, stale: loaded !== null && loaded.key !== key, failure, reload };
 }
 
 export function Failure({ code }: { code: string | null }) {
@@ -54,17 +61,19 @@ export function Failure({ code }: { code: string | null }) {
 /** The screen once it is loaded, or why it is not. */
 export function Loaded<T>({ of, children }: { of: ReturnType<typeof useLoad<T>>; children: (data: T) => ReactNode }) {
   const { t } = useText();
-  if (of.data === null && of.failure === null) return <p className="note" role="status">{t.loading}</p>;
+  // What belongs to other filters must not look like the answer to these.
+  const data = of.stale && of.failure !== null ? null : of.data;
+  if (data === null && of.failure === null) return <p className="note" role="status">{t.loading}</p>;
   return (
     <>
       {of.failure !== null && (
         <section className="card">
-          {of.data !== null && <p>{t.old}</p>}
+          {data !== null && <p>{t.old}</p>}
           <Failure code={of.failure} />
           <button type="button" className="button" onClick={() => void of.reload()}>{t.retry}</button>
         </section>
       )}
-      {of.data !== null && children(of.data)}
+      {data !== null && children(data)}
     </>
   );
 }

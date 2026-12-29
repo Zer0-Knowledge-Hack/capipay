@@ -2,11 +2,13 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import markCrema from "../../../docs/brand/logo/capipay-mark-crema.svg";
 import { LakePattern } from "../../checkout/src/ornaments";
 import { api, SIGNED_OUT, type Member, type Profile } from "./api";
+import { JoinBrand } from "./brand";
 import { Join, SignIn } from "./entry";
 import { DICTS, errorText, initialLang, LANG_NAMES, LANGS, saveLang, type Lang } from "./i18n";
 import { AccountPage, People, Stores } from "./manage";
-import { chargeOf, inviteToken, pageOf, pagesFor, type Page } from "./route";
+import { brandToken, chargeOf, inviteToken, pageOf, pagesFor, type Page } from "./route";
 import { Products } from "./products";
+import { Reports, Sales } from "./reports";
 import { Charge, Links } from "./sell";
 import { Loaded, Text, useLoad, useText } from "./ui";
 
@@ -17,6 +19,7 @@ export function App() {
   const [session, setSession] = useState<Session>({ kind: "loading" });
   const [path, setPath] = useState(location.pathname);
   const [token, setToken] = useState(() => inviteToken(location));
+  const [brand, setBrand] = useState(() => brandToken(location));
   const t = DICTS[lang];
 
   const load = () => {
@@ -38,6 +41,7 @@ export function App() {
     const onPop = () => {
       setPath(location.pathname);
       setToken(inviteToken(location));
+      setBrand(brandToken(location));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -49,6 +53,7 @@ export function App() {
   const go = (to: string) => {
     history.pushState(null, "", to);
     setPath(to);
+    setBrand(null);
     window.scrollTo(0, 0);
   };
   const enter = (profile: Profile) => {
@@ -68,7 +73,7 @@ export function App() {
     const { profile } = session;
     body = (
       <Signed
-        profile={profile} page={pageOf(path, profile.member.role)} sale={chargeOf(path)} go={go} onLeave={() => (setSession({ kind: "out" }), go("/"))}
+        profile={profile} page={pageOf(path, profile.member.role)} sale={chargeOf(path)} brand={brand} go={go} onLeave={() => (setSession({ kind: "out" }), go("/"))}
         onMember={(member) => setSession({ kind: "in", profile: { ...profile, member } })}
       />
     );
@@ -94,12 +99,14 @@ interface SignedProps {
   profile: Profile;
   page: Page;
   sale: string | null;
+  /** The invitation of a brand, from its link. */
+  brand: string | null;
   go: (path: string) => void;
   onLeave: () => void;
   onMember: (member: Member) => void;
 }
 
-function Signed({ profile, page, sale, go, onLeave, onMember }: SignedProps) {
+function Signed({ profile, page, sale, brand, go, onLeave, onMember }: SignedProps) {
   const { t } = useText();
   const { member, account } = profile;
   const [store, setStore] = useState<string | null>(null);
@@ -111,6 +118,7 @@ function Signed({ profile, page, sale, go, onLeave, onMember }: SignedProps) {
   useEffect(() => {
     document.title = `${t.nav[page]} · ${account.name}`;
   }, [page, t, account.name]);
+  const joining = member.role === "owner" ? brand : null;
   return (
     <>
       <nav>
@@ -119,10 +127,13 @@ function Signed({ profile, page, sale, go, onLeave, onMember }: SignedProps) {
           return <a key={p} href={path} onClick={follow(path)} aria-current={p === page ? "page" : undefined}>{t.nav[p]}</a>;
         })}
       </nav>
-      <main>
+      {joining !== null && <main><JoinBrand key={joining} token={joining} onDone={() => go("/stores")} /></main>}
+      <main hidden={joining !== null}>
         {page === "home" && <Home profile={profile} go={go} />}
         {page === "charge" && <Charge key={sale} sale={sale} go={go} lastStore={store} onStore={setStore} />}
         {page === "products" && <Products role={member.role} />}
+        {page === "sales" && <Sales role={member.role} />}
+        {page === "reports" && <Reports role={member.role} />}
         {page === "links" && <Links />}
         {page === "stores" && <Stores />}
         {page === "team" && <People />}
@@ -169,6 +180,7 @@ function Home({ profile, go }: { profile: Profile; go: (path: string) => void })
               <section className="card">
                 <h2>{t.month}</h2>
                 <p className="data amount">{account.collected_this_month} USDC</p>
+                <div className="actions"><button type="button" className="small" onClick={() => go("/reports")}>{t.seeReports}</button></div>
               </section>
             </>
           );
