@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { createApp } from "../src/app";
+import { createApp, requireApiKey } from "../src/app";
 import { createRepository } from "../src/repository";
 import { mountRoutes } from "../src/routes";
 import { hasDatabase, useTestDatabase } from "./db";
+import { fakeLimiter } from "./fakes";
 
 const ADMIN = "a".repeat(40);
 const ADDRESS = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
@@ -11,7 +12,14 @@ type Json = Record<string, any>;
 
 describe.skipIf(!hasDatabase)("accounts and stores API", () => {
   const db = useTestDatabase();
-  const app = () => createApp((root) => mountRoutes(root, { adminToken: ADMIN, repository: createRepository(db.sql()) }));
+  const app = () => {
+    const repository = createRepository(db.sql());
+    const merchant = requireApiKey({
+      apiKeyLimiter: fakeLimiter(),
+      findAccountIdByKeyHash: (hash) => repository.findAccountIdByKeyHash(hash),
+    });
+    return createApp((root) => mountRoutes(root, { merchant, adminToken: ADMIN, repository }));
+  };
 
   async function call(method: string, path: string, token?: string, body?: unknown) {
     const headers: Record<string, string> = { "content-type": "application/json" };

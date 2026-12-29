@@ -4,9 +4,12 @@ import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
 import { adminTokenMatches, hashApiKey, isApiKeyFormat, parseBearer } from "./auth";
+import type { RateLimiter } from "./env";
+import type { Member } from "./member-repository";
 
 export interface AppEnv {
-  Variables: { accountId: string };
+  /** `member` is set only for a signed-in person, never for an API key. */
+  Variables: { accountId: string; member?: Member };
 }
 
 /** An error meant for the client: its status, code and message are sent as they are. */
@@ -21,17 +24,32 @@ export class ApiError extends Error {
   }
 }
 
-export interface AuthDeps {
-  adminToken: string | null;
+export interface ApiKeyDeps {
+  /** Requests with an API key: per client IP. Runs before the key is looked up. */
+  apiKeyLimiter: RateLimiter;
   findAccountIdByKeyHash(hash: string): Promise<string | null>;
 }
 
-const unauthorized = () => new ApiError(401, "unauthorized", "Missing or invalid credentials");
+/**
+ * Cloudflare always sets `cf-connecting-ip` in production. A request without it (local dev, or a bypass of
+ * the edge) falls into one shared "unknown" bucket: it fails closed, so those clients limit each other
+ * instead of being unlimited.
+ */
+export const clientIp = (c: Context) => c.req.header("cf-connecting-ip") ?? "unknown";
 
-export function requireApiKey(auth: AuthDeps): MiddlewareHandler<AppEnv> {
+export async function enforce(limiter: RateLimiter, key: string): Promise<void> {
+  if (!(await limiter.limit({ key })).success) {
+    throw new ApiError(429, "rate_limited", "Too many requests, try again in a minute");
+  }
+}
+
+export const unauthorized = () => new ApiError(401, "unauthorized", "Missing or invalid credentials");
+
+export function requireApiKey(auth: ApiKeyDeps): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const key = parseBearer(c.req.header("authorization"));
     if (key === null || !isApiKeyFormat(key)) throw unauthorized();
+    await enforce(auth.apiKeyLimiter, clientIp(c));
     const accountId = await auth.findAccountIdByKeyHash(await hashApiKey(key));
     if (accountId === null) throw unauthorized();
     c.set("accountId", accountId);
@@ -39,7 +57,7 @@ export function requireApiKey(auth: AuthDeps): MiddlewareHandler<AppEnv> {
   };
 }
 
-export function requireAdmin(auth: AuthDeps): MiddlewareHandler<AppEnv> {
+export function requireAdmin(auth: { adminToken: string | null }): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     if (!(await adminTokenMatches(auth.adminToken, parseBearer(c.req.header("authorization"))))) throw unauthorized();
     await next();

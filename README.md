@@ -11,33 +11,95 @@
 
 ---
 
-CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products accept **USDC on Stellar** through payment links or an API. Every payment is verified on-chain, so the status of a payment is the truth, not a screenshot. When a payment lands, the net amount is forwarded to the merchant's wallet automatically and their flow continues through webhooks.
+CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products accept **USDC on Stellar** through payment links or an API. Every payment is verified on-chain, so the status of a payment is the truth, not a screenshot. When a payment lands, the net amount is forwarded to the merchant's wallet automatically.
 
-> **Status:** the core payment flow (links, checkout sessions, payment detection) runs against **Stellar testnet** and is not deployed yet. Nothing in this repo moves real funds yet.
+> **Status:** the payment flow is live on **Stellar testnet**: a buyer pays, CapiPay detects it and the merchant receives the money minus 1%. Nothing in this repo moves real funds yet.
+
+| Works on testnet today | Not yet |
+|---|---|
+| The [hosted page](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa) where a buyer pays, in English, Spanish and Brazilian Portuguese | Webhooks: the code registers endpoints and stores the events, but does not send them ([#43](https://github.com/Zer0-Knowledge-Hack/capipay/issues/43)) |
+| Payment links and checkout sessions, through the API | Refunds, a merchant dashboard and identity checks |
+| Payment detection, by memo or by a single `M…` address | Other networks, and mainnet |
+| Automatic payouts to the merchant, recorded in a double-entry ledger | |
+| Partial, late and excess payments are recognized | |
+
+## Try it
+
+**Demo link: [capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa)**. It costs 0.50 test USDC, and you pay it with a Stellar wallet set to **testnet**. Prepare it first, in this order, because a checkout session expires:
+
+1. Fund the account with test XLM. Friendbot creates it:
+
+   ```bash
+   curl "https://friendbot.stellar.org?addr=G..."   # your wallet's public address
+   ```
+
+2. Add a trustline to testnet USDC in the wallet. The asset code is `USDC` and the issuer is `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`.
+3. Get test USDC from [Circle's faucet](https://faucet.circle.com), with the Stellar testnet network selected.
+
+Then pay:
+
+1. Open the [demo link](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa). Each visit opens a new checkout session, which expires in one hour.
+2. Copy the address that starts with `M`. It already contains the reference of your payment, so it needs no memo.
+3. Send exactly 0.50 **USDC** to it from your wallet. Check the asset: some wallets preselect XLM.
+4. Keep the page open. It changes to paid by itself in about 15 seconds.
+
+To do the same through the public API, open a session. Its `instructions.muxed_destination` is the address to pay:
+
+```bash
+curl -X POST https://capipay-testnet.pages.dev/v1/public/payment_links/plink_wastndwklmg3dohbnddees7hwa/sessions
+SESSION_ID=cs_...   # the id of the answer above
+curl https://capipay-testnet.pages.dev/v1/public/checkout_sessions/$SESSION_ID   # its status
+```
+
+## Proof on Stellar
+
+Real testnet transactions of the deployed API. Each buyer paid 0.50 USDC, and the merchant received 0.495.
+
+| Buyer pays CapiPay | CapiPay pays the merchant |
+|---|---|
+| [`bbc1eb27…`](https://stellar.expert/explorer/testnet/tx/bbc1eb27d11a76e680353f4b88bff0e03fe0e28c242c68e10ea32a9949ab17ed) | [`29542943…`](https://stellar.expert/explorer/testnet/tx/2954294340347c87f22b3bc06bad9746004ed00f401e77e1331a7b168d52c035) |
+| [`b3ca204f…`](https://stellar.expert/explorer/testnet/tx/b3ca204fa617832bdb75cfabed892af4f24f1296af8a994fc23e57660a4fc36f) | [`c74e143f…`](https://stellar.expert/explorer/testnet/tx/c74e143f3fb7fc29f5cc67f70401dfcb4987c83828853b4a54fe954416522f7e) |
 
 ## How it works
 
 1. **Create a payment link.** Set an amount in USDC and connect a payout wallet.
 2. **Share it.** Send it on WhatsApp, Instagram or your website. Each visit opens a checkout session with its own memo and expiry.
-3. **Get paid and keep going.** CapiPay detects the payment on Stellar, marks it `paid`, forwards the net amount to your wallet and sends a signed webhook.
+3. **Get paid and keep going.** CapiPay detects the payment on Stellar, marks it `paid` and forwards the net amount to your wallet. Next, it will also send you a signed webhook.
 
 | | |
 |---|---|
 | **Networks / assets** | USDC on Stellar. Other networks come after Stellar is complete ([why](docs/product-definition.md#why-stellar-first-and-why-more-networks-later), [roadmap](docs/product-definition.md#11-roadmap-3-months)) |
 | **Pricing** | 1% per successful payment, no fixed fee |
 | **Custody** | Pass-through: funds are forwarded on success, held only while an exception is resolved |
-| **Onboarding** | Progressive KYC: start in minutes with low limits |
+| **Onboarding** | Planned: progressive KYC, to start in minutes with low limits |
 
 ## Repository layout
 
 | Path | What it is |
 |---|---|
 | [`packages/domain`](packages/domain) | Backend domain: money, memos, the session state machine and payment reconciliation. Pure TypeScript, no framework or SDK imports |
-| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, payout address, stores, Payment Links and Checkout Sessions so far |
+| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, stores, Payment Links and Checkout Sessions, payment detection on Stellar, a double-entry ledger, automatic payouts and webhook endpoints (events are stored, not sent yet) |
 | [`apps/checkout`](apps/checkout) | Hosted checkout: the page a payment link opens, with the QR code and the live status |
 | [`apps/landing`](apps/landing) | Marketing landing (static MVP, not functional) in English, Spanish and Brazilian Portuguese |
 | [`docs/product-definition.md`](docs/product-definition.md) | Product definition: flows, exception rules, pricing, architecture, sprint plan |
 | [`docs/brand/`](docs/brand) | Brand guide, design tokens, logo files and boards |
+
+## How to run
+
+One command makes a real payment on **Stellar testnet**, against the deployed API. It needs [Bun](https://bun.sh) 1.4.2 and an internet connection: no database, wallet, keys or environment variables.
+
+```bash
+git clone https://github.com/Zer0-Knowledge-Hack/capipay.git
+cd capipay
+bun install
+bun run demo
+```
+
+It opens a checkout session, creates a buyer with test money, pays the session's own `M...` address, waits until CapiPay marks it `paid`, and shows the payout to the merchant, 1% less. Every step prints its transaction, so you can check it on Stellar.
+
+`bun run demo --short` pays less first and then the rest, to show what happens with a short payment.
+
+The buyer is new in each run, and its key is never saved. The test USDC comes from the testnet exchange, so the demo needs somebody to be selling it there.
 
 ## Run the landing locally
 
@@ -69,30 +131,40 @@ TEST_DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay bun run tes
 
 ## Run the API locally
 
+Requires [Bun](https://bun.sh) 1.4.2, [Node.js](https://nodejs.org) 22.19 or later (Wrangler runs on it) and Docker. From an empty folder, in Bash (Git Bash on Windows):
+
 ```bash
+git clone https://github.com/Zer0-Knowledge-Hack/capipay.git
+cd capipay
+bun install
 docker compose -f apps/api/compose.yaml up -d --wait
 cd apps/api
-cp .dev.vars.example .dev.vars   # then set ADMIN_TOKEN (openssl rand -hex 32)
+sed "s/^ADMIN_TOKEN=.*/ADMIN_TOKEN=$(openssl rand -hex 32)/" .dev.vars.example > .dev.vars
 DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay bun run migrate
 bun run dev                       # wrangler dev on http://localhost:8787
 ```
 
-Create a testnet merchant account, which returns its API key once:
+In a second terminal, also in `apps/api`, create a testnet merchant account. The answer has its `api_key`, which is shown only once:
 
 ```bash
+ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .dev.vars)"
 curl -X POST localhost:8787/v1/accounts \
   -H "authorization: Bearer $ADMIN_TOKEN" -d '{"name":"My shop"}'
 ```
 
-Then, with its API key, set a payout address, create a Payment Link and open it as a buyer:
+Then set a payout address (a Stellar account), create a Payment Link and open it as a buyer:
 
 ```bash
+API_KEY=cpk_test_...   # the api_key of the answer above
 curl -X PUT localhost:8787/v1/account/payout_address -H "authorization: Bearer $API_KEY" \
   -d '{"address":"G..."}'
 curl -X POST localhost:8787/v1/payment_links -H "authorization: Bearer $API_KEY" \
   -d '{"name":"Latte","amount":"4.50"}'
+LINK_ID=plink_...      # the id of the answer above
 curl -X POST localhost:8787/v1/public/payment_links/$LINK_ID/sessions   # instructions + SEP-7 URI
 ```
+
+This is enough to use the API. To detect a real payment and pay the merchant, you need your own testnet accounts: follow [the testnet payments runbook](docs/runbooks/testnet-payments.md).
 
 Register a webhook endpoint (public `https` only). The response is the only one that carries its signing secret, and `GET` and `DELETE /v1/webhook_endpoints` list and remove endpoints. An account holds at most 10; an eleventh is rejected with `webhook_endpoint_limit`. Status changes are recorded as pending deliveries; sending them is not built yet.
 
@@ -115,15 +187,24 @@ bun run preview   # the built Worker with its security headers, instead of the d
 
 Every env var is documented in [`apps/api/.dev.vars.example`](apps/api/.dev.vars.example); the rate limiting bindings are in [`apps/api/wrangler.jsonc`](apps/api/wrangler.jsonc).
 
-## Planned stack
+## Stack
+
+In use today:
 
 | Layer | Choice |
 |---|---|
-| Frontend | React + Vite (PWA), served on Cloudflare |
-| Backend | TypeScript on Cloudflare Workers, modular monolith (hexagonal) |
+| Landing | React + Vite, on Cloudflare Pages |
+| Hosted checkout | React + Vite on Cloudflare Workers |
+| Backend | TypeScript and Hono on Cloudflare Workers, modular monolith (hexagonal) |
 | Database | PostgreSQL on Neon via Hyperdrive |
-| Payment watcher | A Durable Object polling Stellar RPC / Horizon |
-| Webhooks | Cloudflare Queues with retries |
+| Payment watcher and payout sender | One Durable Object each, using Horizon |
+
+Planned:
+
+| Layer | Choice |
+|---|---|
+| Merchant app | React + Vite (PWA) |
+| Webhook delivery | Cloudflare Queues with retries, in progress ([#43](https://github.com/Zer0-Knowledge-Hack/capipay/issues/43)) |
 
 See [section 10 of the product definition](docs/product-definition.md#10-architecture-and-infrastructure) for the reasoning and cost model.
 

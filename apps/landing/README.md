@@ -2,7 +2,7 @@
 
 The marketing landing page for CapiPay, a USDC payment gateway on Stellar for Latin American merchants.
 
-> **Non-functional MVP.** No accounts, payments or backend. The "Get early access" buttons scroll to the waitlist, and the waitlist form only validates the email and shows a local confirmation. Nothing is sent or stored. The API example is illustrative.
+> **A page about the product, not the product.** It has no accounts, payments or backend, and it collects no data. The payment cards and the payment list are examples, and the API example is illustrative. To see real testnet payments, follow [How to run](../../README.md#how-to-run).
 
 ## Run
 

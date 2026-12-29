@@ -6,15 +6,20 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { ApiError, createApp, readJson, requireAdmin, requireApiKey, type AppEnv } from "../src/app";
 import { hashApiKey } from "../src/auth";
+import { fakeLimiter } from "./fakes";
 
 const ADMIN = "s".repeat(32);
 const KEY = `cpk_test_${"b".repeat(52)}`;
 
-async function harness() {
+async function harness({ apiKeyLimiter = fakeLimiter(), lookups = [] as string[] } = {}) {
   const keyHash = await hashApiKey(KEY);
   const auth = {
     adminToken: ADMIN,
-    findAccountIdByKeyHash: async (hash: string) => (hash === keyHash ? "acct_1" : null),
+    apiKeyLimiter,
+    findAccountIdByKeyHash: async (hash: string) => {
+      lookups.push(hash);
+      return hash === keyHash ? "acct_1" : null;
+    },
   };
   const probe = new Hono<AppEnv>();
   probe.get("/key", requireApiKey(auth), (c) => c.json({ accountId: c.get("accountId") }));
@@ -73,6 +78,37 @@ describe("requireApiKey", () => {
       expect(await errorCode(res)).toBe("unauthorized");
     });
   }
+
+  const from = (ip: string | null, token: string) => ({
+    headers: { authorization: `Bearer ${token}`, ...(ip === null ? {} : { "cf-connecting-ip": ip }) },
+  });
+
+  test("over the limit of its IP, a request is a 429 and the key is not looked up", async () => {
+    const lookups: string[] = [];
+    const app = await harness({ apiKeyLimiter: fakeLimiter(2), lookups });
+    for (const letter of ["c", "d"]) {
+      expect((await app.request("/probe/key", from("203.0.113.7", `cpk_test_${letter.repeat(52)}`))).status).toBe(401);
+    }
+    const limited = await app.request("/probe/key", from("203.0.113.7", KEY));
+    expect(limited.status).toBe(429);
+    expect(await errorCode(limited)).toBe("rate_limited");
+    expect(lookups).toHaveLength(2);
+    expect((await app.request("/probe/key", from("203.0.113.8", KEY))).status).toBe(200);
+  });
+
+  test("a missing or malformed key does not spend the limit", async () => {
+    const apiKeyLimiter = fakeLimiter(1);
+    const app = await harness({ apiKeyLimiter });
+    await app.request("/probe/key");
+    await app.request("/probe/key", from("203.0.113.7", "not-a-key"));
+    expect(apiKeyLimiter.keys).toEqual([]);
+  });
+
+  test("requests with no IP header share one bucket", async () => {
+    const app = await harness({ apiKeyLimiter: fakeLimiter(1) });
+    expect((await app.request("/probe/key", from(null, KEY))).status).toBe(200);
+    expect((await app.request("/probe/key", from(null, KEY))).status).toBe(429);
+  });
 });
 
 describe("requireAdmin", () => {
