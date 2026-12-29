@@ -119,6 +119,8 @@ describe.skipIf(!hasDatabase)("the Worker's queue consumer", () => {
         OPEN_IP_LIMITER: fakeLimiter(),
         LINK_SESSION_LIMITER: fakeLimiter(),
         API_KEY_LIMITER: fakeLimiter(),
+        SIGN_IN_LIMITER: fakeLimiter(),
+        MEMBER_LIMITER: fakeLimiter(),
       },
     );
     expect(queued.acked).toBe(true);
