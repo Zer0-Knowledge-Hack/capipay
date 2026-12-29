@@ -23,9 +23,11 @@ const planOf = (files) =>
     files.some((file) => TARGETS[target].some((path) => (path.endsWith('/') ? file.startsWith(path) : file === path))),
   );
 
-// The files that changed since the last deployment that went well, or null if there is none.
+// The files that any commit changed since the last deployment that went well, or null if there is none.
 // The push itself is not enough: GitHub drops a waiting run when a newer one arrives, and a
 // run can fail. A run where one app failed counts as failed, so the next one repeats them all.
+// Each commit counts, not only the difference: a failed run may have published a change that was
+// reverted later, and then the version of `main` has to be published again.
 async function changedFiles({ github, context, exec }) {
   const { data } = await github.rest.actions.listWorkflowRuns({
     ...context.repo,
@@ -39,7 +41,7 @@ async function changedFiles({ github, context, exec }) {
   if (!last) return null;
   const { exitCode } = await exec.getExecOutput('git', ['merge-base', '--is-ancestor', last, context.sha], { ignoreReturnCode: true });
   if (exitCode !== 0) throw new Error(`A newer commit is already deployed (${last}). To go back, revert the change on main.`);
-  const { stdout } = await exec.getExecOutput('git', ['diff', '--name-only', '--no-renames', '-z', last, context.sha]);
+  const { stdout } = await exec.getExecOutput('git', ['log', '--format=', '--name-only', '--no-renames', '-z', `${last}..${context.sha}`]);
   return stdout.split('\0').filter(Boolean);
 }
 
