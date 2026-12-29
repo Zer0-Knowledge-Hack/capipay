@@ -1,0 +1,132 @@
+name: Deploy
+
+# Deploys to testnet what changed on `main`, one job per app. A new app adds its paths to
+# .github/scripts/deploy.js and a job here. Which apps are deployed, and by hand: docs/runbooks/testnet-deployment.md.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App to deploy again
+        type: choice
+        options: [all, landing, checkout]
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  # Never stop a deployment halfway. GitHub keeps one run waiting and drops the ones before it:
+  # the plan compares with the last deployment that went well, so their changes are not lost.
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      landing: ${{ steps.plan.outputs.landing }}
+      checkout: ${{ steps.plan.outputs.checkout }}
+      checkout_gateway: ${{ steps.plan.outputs.checkout_gateway }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const { run } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.js`);
+            await run({ github, context, core, exec });
+
+  landing:
+    needs: plan
+    if: needs.plan.outputs.landing == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Only `main` can use this environment, and it holds the Cloudflare secrets.
+    environment: production
+    defaults:
+      run:
+        working-directory: apps/landing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run build
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.158.0"
+          workingDirectory: apps/landing
+          command: pages deploy dist --project-name=capipay --branch=main --commit-hash=${{ github.sha }}
+
+  checkout:
+    needs: plan
+    if: needs.plan.outputs.checkout == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    defaults:
+      run:
+        working-directory: apps/checkout
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+      # The checkout and the package it uses.
+      - run: bun run --filter @capipay/domain --filter @capipay/checkout typecheck
+        working-directory: .
+      - run: bun run --filter @capipay/domain --filter @capipay/checkout test
+        working-directory: .
+      - run: bun run build
+
+      # Wrangler is the version in bun.lock. Only these steps see the token.
+      - name: Deploy the Worker
+        run: bunx wrangler deploy --message "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # The build writes config.json, and Wrangler refuses to deploy a Pages project while it exists.
+      - name: Deploy the public address
+        if: needs.plan.outputs.checkout_gateway == 'true'
+        run: |
+          rm -f .wrangler/deploy/config.json
+          cd gateway
+          bunx wrangler pages deploy --branch main --commit-hash "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Check the public page
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const { checkCheckout } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.js`);
+            const html = require('node:fs').readFileSync('apps/checkout/dist/client/index.html', 'utf8');
+            await checkCheckout({ url: 'https://capipay-checkout.pages.dev', html, fetch });

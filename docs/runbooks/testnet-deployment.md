@@ -77,7 +77,11 @@ bunx wrangler pages deploy --branch main
 
 ## Deploy the checkout
 
-The page where a buyer pays. It needs the API deployed first. From `apps/checkout`:
+The page where a buyer pays. The `Deploy` workflow deploys it when a change in `apps/checkout`, or in a package it uses, reaches `main`. If the change needs a new version of the API, **deploy the API before merging it**: the workflow does not deploy the API yet.
+
+To deploy it again, open **Actions → Deploy → Run workflow** on `main` and choose `checkout`. If a run fails, fix the cause and run it again: until one goes well, every push to `main` tries again.
+
+To deploy it by hand, if the workflow cannot run, from `apps/checkout`:
 
 ```bash
 bun run build
@@ -105,7 +109,7 @@ Check it:
 
 3. Pay the session from the page with a testnet wallet. The page changes to paid without reloading.
 
-To go back to the version before, run `bunx wrangler rollback` in `apps/checkout`. It changes only the page: the API, the payments and the payouts are not touched.
+To go back to the version before, run `bunx wrangler rollback` in `apps/checkout`. It changes only the page: the API, the payments and the payouts are not touched. Then revert the change on `main`: the next deployment of the checkout puts the version of `main` back.
 
 ## Deploy the merchant app
 

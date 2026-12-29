@@ -1,0 +1,85 @@
+'use strict';
+
+// Decides which apps a push to `main` deploys, and checks the checkout afterwards.
+// Run by deploy.yml. Rules: docs/runbooks/testnet-deployment.md. Node 20+, no dependencies.
+
+// What each target is built from. A path that ends in "/" is a folder.
+const TARGETS = {
+  landing: ['apps/landing/'],
+  checkout: ['apps/checkout/', 'packages/', 'package.json', 'bun.lock'],
+  checkout_gateway: ['apps/checkout/gateway/'],
+};
+const APPS = {
+  landing: ['landing'],
+  checkout: ['checkout', 'checkout_gateway'],
+  all: Object.keys(TARGETS),
+};
+
+const planFor = (chosen) =>
+  Object.fromEntries(Object.keys(TARGETS).map((target) => [target, chosen(target)]));
+
+const planOf = (files) =>
+  planFor((target) =>
+    files.some((file) => TARGETS[target].some((path) => (path.endsWith('/') ? file.startsWith(path) : file === path))),
+  );
+
+// The files that changed since the last deployment that went well, or null if there is none.
+// The push itself is not enough: GitHub drops a waiting run when a newer one arrives, and a
+// run can fail. A run where one app failed counts as failed, so the next one repeats them all.
+async function changedFiles({ github, context, exec }) {
+  const { data } = await github.rest.actions.listWorkflowRuns({
+    ...context.repo,
+    workflow_id: 'deploy.yml',
+    branch: 'main',
+    event: 'push',
+    status: 'success',
+    per_page: 1,
+  });
+  const last = data.workflow_runs[0]?.head_sha;
+  if (!last) return null;
+  const { exitCode } = await exec.getExecOutput('git', ['merge-base', '--is-ancestor', last, context.sha], { ignoreReturnCode: true });
+  if (exitCode !== 0) throw new Error(`A newer commit is already deployed (${last}). To go back, revert the change on main.`);
+  const { stdout } = await exec.getExecOutput('git', ['diff', '--name-only', '--no-renames', '-z', last, context.sha]);
+  return stdout.split('\0').filter(Boolean);
+}
+
+async function run({ github, context, core, exec }) {
+  let plan;
+  if (context.eventName === 'workflow_dispatch') {
+    const app = context.payload.inputs?.app;
+    if (!Object.hasOwn(APPS, app)) return core.setFailed(`Unknown app: ${app}`);
+    plan = planFor((target) => APPS[app].includes(target));
+  } else {
+    try {
+      const files = await changedFiles({ github, context, exec });
+      plan = files ? planOf(files) : planFor(() => true);
+    } catch (error) {
+      return core.setFailed(error.message);
+    }
+  }
+  core.info(`Deploy: ${JSON.stringify(plan)}`);
+  for (const [target, deploy] of Object.entries(plan)) core.setOutput(target, deploy);
+}
+
+const ATTEMPTS = 24;
+const WAIT_MS = 5000;
+
+// Fails unless `url` serves the build whose index.html is `html` and hides the private API.
+async function checkCheckout({ url, html, fetch, sleep = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
+  const script = html.match(/\/assets\/[^"]+\.js/)?.[0];
+  if (!script) throw new Error('The build has no script');
+  const isLive = async () => {
+    const res = await fetch(`${url}/`);
+    return res.ok && (await res.text()).includes(script);
+  };
+  let live = false;
+  for (let i = 0; i < ATTEMPTS && !live; i++) {
+    if (i > 0) await sleep(WAIT_MS);
+    live = await isLive().catch(() => false);
+  }
+  if (!live) throw new Error(`${url} does not serve this build (${script})`);
+  const { status } = await fetch(`${url}/v1/payment_links`);
+  if (status !== 404) throw new Error(`A private route of the API answers ${status} through ${url}, not 404`);
+}
+
+module.exports = { planOf, run, checkCheckout };
