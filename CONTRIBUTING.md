@@ -40,6 +40,8 @@ Each issue gets:
 
 Only maintainers can set labels: if you cannot, name the ones you suggest in the issue.
 
+When a pull request to `main` is opened, edited or reopened, the `Auto assign` workflow assigns its author to it (if it has no assignee) and to the open, unassigned issues it closes. An issue referenced with `Refs` is not assigned. It never replaces an assignee: if a linked issue, closed or referenced, belongs to someone else, a bot comment flags it until the next edit after it is resolved. Bot pull requests and pull requests from forks are skipped.
+
 Work that spans several pull requests also gets a spec in [`odd/tasks/`](odd/tasks): objective, scope, design, constraints, delivery strategy, tasks, acceptance criteria, progress and verification evidence. Keep its task table and progress up to date as each pull request lands.
 
 ### Where each area lives
@@ -162,9 +164,10 @@ The `Issue gate` check reads the `- [ ]` checkboxes under **Acceptance criteria*
 | Workflow | Runs | Checks |
 | --- | --- | --- |
 | `CI` | Every PR, push to `main` and merge queue run | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`, build of `apps/checkout`. `landing`: typecheck and build of `apps/landing` |
-| `Commit policy` | Every PR, push to `main` and merge queue run | `verify`: Conventional Commit subjects, no AI `Co-Authored-By` trailers or AI attribution. `policy-tests`: tests of the policy script and the issue gate |
+| `Commit policy` | Every PR, push to `main` and merge queue run | `verify`: Conventional Commit subjects, no AI `Co-Authored-By` trailers or AI attribution. `policy-tests`: tests of the policy script, the issue gate and auto-assignment |
 | `Secrets` | Every PR, push to `main` and merge queue run | Gitleaks 8.30.1 with the Stellar seed rule |
 | `Issue gate` | Every PR to `main` | `issue-gate`: `Closes #N` needs every acceptance criterion of #N ticked; code changes need an issue reference |
+| `Auto assign` | Opened, edited or reopened PRs to `main` | `auto-assign`: assigns the author and flags overlaps; not a required check |
 | `Deploy landing` | Pushes to `main` that touch `apps/landing` or the workflow, and manual runs | Typecheck, build and deploy to Cloudflare Pages |
 
 ### Required `main` protection (repository admin)

@@ -5,9 +5,14 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
 import { adminTokenMatches, hashApiKey, isApiKeyFormat, parseBearer } from "./auth";
 import type { RateLimiter } from "./env";
+import type { Member } from "./member-repository";
 
 export interface AppEnv {
-  Variables: { accountId: string; apiKeyId: string; apiKeyScope: ApiKeyScope };
+  /**
+   * `member` is set only for a signed-in person, never for an API key. `apiKeyId` and `apiKeyScope` are set only for
+   * an API key, never for a person.
+   */
+  Variables: { accountId: string; member?: Member; apiKeyId?: string; apiKeyScope?: ApiKeyScope };
 }
 
 /** An error meant for the client: its status, code and message are sent as they are. */
@@ -64,9 +69,17 @@ export function requireApiKey(auth: ApiKeyDeps): MiddlewareHandler<AppEnv> {
   };
 }
 
-/** Goes after `requireApiKey`, on whatever a key kept in a merchant's server must not do. */
-export const requireOwner: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (c.get("apiKeyScope") !== "owner") throw new ApiError(403, "insufficient_scope", "This needs an API key with the owner scope");
+const insufficientScope = () => new ApiError(403, "insufficient_scope", "This needs an API key with the owner scope");
+
+/** Goes after the merchant check, on whatever a key kept in a merchant's server must not do. A signed-in owner passes. */
+export const requireOwnerAccess: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get("member")?.role !== "owner" && c.get("apiKeyScope") !== "owner") throw insufficientScope();
+  await next();
+};
+
+/** The same, only for an API key: a signed-in person does not manage the keys yet. */
+export const requireOwnerKey: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get("apiKeyScope") !== "owner") throw insufficientScope();
   await next();
 };
 

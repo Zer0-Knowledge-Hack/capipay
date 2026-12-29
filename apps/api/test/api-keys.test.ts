@@ -2,10 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { createApiKeyRepository } from "../src/api-key-repository";
 import { hashApiKey } from "../src/auth";
 import { ADDRESS, useApi, type Json } from "./api";
+import { browser } from "./browser";
 import { hasDatabase } from "./db";
+import { fakeGoogle } from "./google-keys";
+
+const google = await fakeGoogle();
 
 describe.skipIf(!hasDatabase)("API keys", () => {
-  const { db, call, newAccount, newMerchant } = useApi();
+  const api = useApi({ googleKeys: async () => [google.publicKey] });
+  const { db, call, newAccount, newMerchant } = api;
 
   const create = async (key: string, scope: string, name = "Server") => {
     const res = await call("POST", "/v1/api_keys", key, { name, scope });
@@ -113,6 +118,26 @@ describe.skipIf(!hasDatabase)("API keys", () => {
     expect((await call("GET", "/v1/account", api_key)).body.payout_address).toEqual({ address: ADDRESS, memo: null });
     expect(await list(api_key)).toHaveLength(2);
     expect((await call("GET", "/v1/webhook_endpoints", api_key)).body.data).toHaveLength(1);
+  });
+
+  test("a signed-in owner changes the payout address and the webhooks, but not the API keys", async () => {
+    const page = browser(api, google);
+    await page.owner("owner-without-a-key");
+    expect((await page.call("PUT", "/v1/account/payout_address", { address: ADDRESS })).status).toBe(200);
+    const endpoint = await page.call("POST", "/v1/webhook_endpoints", { url: "https://example.com/hooks" });
+    expect(endpoint.status).toBe(201);
+    expect((await page.call("GET", "/v1/webhook_endpoints")).body.data).toHaveLength(1);
+    expect((await page.call("DELETE", `/v1/webhook_endpoints/${endpoint.body.id}`)).status).toBeLessThan(300);
+
+    const refused: [string, string, unknown?][] = [
+      ["POST", "/v1/api_keys", { name: "x", scope: "owner" }],
+      ["GET", "/v1/api_keys"],
+      ["POST", "/v1/api_keys/key_x/revoke"],
+    ];
+    for (const [method, path, body] of refused) {
+      const res = await page.call(method, path, body);
+      expect([method, path, res.status, res.body.error?.code]).toEqual([method, path, 403, "insufficient_scope"]);
+    }
   });
 
   test("a revoked key stops working at once, and revoking it again changes nothing", async () => {

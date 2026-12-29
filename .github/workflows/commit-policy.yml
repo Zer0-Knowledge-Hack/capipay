@@ -29,10 +29,11 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
         run: bash scripts/verify-commit-policy.sh "$BASE_SHA" "$HEAD_SHA"
 
-  # Tests of this change's own copy of the policy and the gate (issue-gate.yml runs the base branch's copy).
+  # Tests of this change's own copy of the policy and the scripts (their workflows run the base branch's copy).
   policy-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: bash scripts/tests/verify-commit-policy.test.sh
       - run: node --test .github/scripts/issue-gate.test.js
+      - run: node --test .github/scripts/auto-assign.test.js
