@@ -28,6 +28,8 @@ export interface TickResult extends WatcherState {
 export interface TickDeps {
   source: PaymentSource;
   process(page: PaymentPage): Promise<unknown>;
+  /** How far the database says the network was read. Asked only when there is no cursor. */
+  watermark(): Promise<Date | null>;
 }
 
 /**
@@ -36,7 +38,8 @@ export interface TickDeps {
  */
 export async function runTick(deps: TickDeps, state: WatcherState): Promise<TickResult> {
   try {
-    const page = await deps.source.fetchPayments(state.cursor, PAGE_SIZE);
+    const since = state.cursor === null ? await deps.watermark() : null;
+    const page = await deps.source.fetchPayments(state.cursor, PAGE_SIZE, since);
     await deps.process(page);
     // A full page of raw records means more may be waiting, even if most were not payments to us.
     const read = page.rawCount ?? page.payments.length;
@@ -78,7 +81,8 @@ async function liveTick(env: Bindings, state: WatcherState, gate: ReturnType<typ
     const source = createHorizonSource({ network: STELLAR_TESTNET, horizonUrl: config.horizonUrl, account: config.receivingAccount });
     const payments = createPaymentRepository(sql);
     const record = (page: PaymentPage) => processPage({ network: STELLAR_TESTNET, payments, accepted: ACCEPTED_TOKENS }, page);
-    return await runTick({ source, process: (page) => gate(page, record) }, state);
+    const watermark = () => payments.readWatermark(STELLAR_TESTNET);
+    return await runTick({ source, process: (page) => gate(page, record), watermark }, state);
   } finally {
     await sql.end();
   }
@@ -103,11 +107,26 @@ export class PaymentWatcher {
     this.tick = overrides.tick ?? ((s) => liveTick(env, s, gate));
   }
 
-  /** `/ensure` (from the cron) starts the alarm loop if it is not running. */
+  /** `/ensure` (from the cron) starts the alarm loop if it is not running. `/cursor` (from the admin) moves it back. */
   async fetch(request: Request): Promise<Response> {
-    if (new URL(request.url).pathname !== "/ensure") return new Response("not found", { status: 404 });
+    const { pathname } = new URL(request.url);
+    if (pathname === "/cursor") return this.moveCursor(((await request.json()) as { cursor: string }).cursor);
+    if (pathname !== "/ensure") return new Response("not found", { status: 404 });
     if ((await this.state.storage.getAlarm()) === null) await this.state.storage.setAlarm(this.now());
     return Response.json({ ok: true });
+  }
+
+  /** Only back: reading again records nothing twice, while moving forward would skip payments. */
+  private async moveCursor(cursor: string): Promise<Response> {
+    const { storage } = this.state;
+    const previous = ((await storage.get("cursor")) as string | undefined) ?? null;
+    if (previous !== null && BigInt(cursor) > BigInt(previous)) {
+      const error = { code: "cursor_ahead", message: `The cursor can only move back, and it is at ${previous}` };
+      return Response.json({ error }, { status: 409 });
+    }
+    await storage.put("cursor", cursor);
+    console.warn(`watcher cursor moved by an admin from ${previous} to ${cursor}`);
+    return Response.json({ previous, cursor });
   }
 
   async alarm(): Promise<void> {
@@ -122,7 +141,8 @@ export class PaymentWatcher {
       if (next.cursor === null && next.failures === 0) {
         console.error("watcher cursor is missing after a successful tick: payments may be skipped");
       }
-      await storage.put("cursor", next.cursor);
+      // The cursor may have been moved while the tick was running: then the move wins.
+      if ((((await storage.get("cursor")) as string | undefined) ?? null) === cursor) await storage.put("cursor", next.cursor);
       await storage.put("failures", next.failures);
       delayMs = next.delayMs;
     } catch (error) {

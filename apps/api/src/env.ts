@@ -27,7 +27,7 @@ export interface Bindings {
 /** The namespace binding of a Durable Object with an alarm loop, as far as the Worker uses it. */
 export interface AlarmNamespace {
   idFromName(name: string): unknown;
-  get(id: unknown): { fetch(url: string): Promise<Response> };
+  get(id: unknown): { fetch(url: string, init?: RequestInit): Promise<Response> };
 }
 
 export interface Config {
@@ -51,6 +51,8 @@ export interface Config {
   apiKeyLimiter: RateLimiter;
   /** Horizon for the watcher. Testnet unless HORIZON_URL says otherwise. */
   horizonUrl: string;
+  /** The watcher's Durable Object, to move its cursor. */
+  paymentWatcher: AlarmNamespace | undefined;
 }
 
 const DEFAULT_HORIZON_URL = "https://horizon-testnet.stellar.org";
@@ -87,5 +89,6 @@ export function parseEnv(bindings: Bindings): Config {
     checkoutLimiter: limiter(bindings.CHECKOUT_LIMITER, "CHECKOUT_LIMITER"),
     apiKeyLimiter: limiter(bindings.API_KEY_LIMITER, "API_KEY_LIMITER"),
     horizonUrl: parseHorizonUrl(bindings.HORIZON_URL ?? DEFAULT_HORIZON_URL),
+    paymentWatcher: bindings.PAYMENT_WATCHER,
   };
 }

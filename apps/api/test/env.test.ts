@@ -30,6 +30,7 @@ describe("parseEnv", () => {
       checkoutLimiter,
       apiKeyLimiter,
       horizonUrl: "https://horizon-testnet.stellar.org",
+      paymentWatcher: undefined,
     });
   });
 

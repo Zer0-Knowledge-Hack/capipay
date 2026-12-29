@@ -55,6 +55,13 @@ const record = z.object({
 
 const payments = z.object({ _embedded: z.object({ records: z.array(record) }) });
 
+const positions = z.object({ _embedded: z.object({ records: z.array(z.object({ paging_token: z.string(), created_at: z.string() })) }) });
+
+/** The largest page Horizon returns. */
+const SEARCH_LIMIT = 200;
+/** A paging token holds the ledger sequence above this many bits. */
+const LEDGER_SHIFT = 32n;
+
 const effects = z.object({
   _embedded: z.object({
     records: z.array(z.object({ type: z.string(), account: z.string().optional(), amount: z.string().optional() })),
@@ -182,11 +189,37 @@ export function createHorizonSource(options: HorizonOptions): PaymentSource {
     return null;
   }
 
+  /**
+   * The cursor just before the first payment settled at or after `since`. Horizon cannot be asked by time, so this
+   * walks back from the newest record. With nothing older, it is the start of the account's history.
+   */
+  async function cursorBefore(since: Date): Promise<string> {
+    let from = "";
+    for (;;) {
+      const path = `/accounts/${options.account}/payments?order=desc&limit=${SEARCH_LIMIT}${from}`;
+      const records = (await get(path, positions))._embedded.records;
+      const older = records.find((r) => new Date(r.created_at) < since);
+      if (older) return older.paging_token;
+      if (records.length < SEARCH_LIMIT) return "0";
+      from = `&cursor=${records.at(-1)!.paging_token}`;
+    }
+  }
+
+  /** A cursor past the newest ledger reads empty pages forever, as after a network reset or with another Horizon. */
+  function assertNotAhead(cursor: string, newestLedgerToken: string): void {
+    if (BigInt(cursor) >> LEDGER_SHIFT <= BigInt(newestLedgerToken) >> LEDGER_SHIFT) return;
+    throw new PaymentSourceError(
+      `The cursor ${cursor} is ahead of the newest ledger: the network was reset or Horizon changed. A maintainer must move the cursor back`,
+      null,
+    );
+  }
+
   return {
-    async fetchPayments(cursor, limit) {
+    async fetchPayments(cursor, limit, since = null) {
       // The newest ledger is read first: once the page below is not full, every payment up to it has been seen.
       const ledger = await latestLedger(horizon);
-      const start = cursor ?? ledger.paging_token;
+      if (cursor !== null) assertNotAhead(cursor, ledger.paging_token);
+      const start = cursor ?? (since === null ? ledger.paging_token : await cursorBefore(since));
       const query = `cursor=${encodeURIComponent(start)}&order=asc&limit=${limit}&join=transactions`;
       const records = (await get(`/accounts/${options.account}/payments?${query}`, payments))._embedded.records;
       const incoming: IncomingPayment[] = [];

@@ -9,6 +9,7 @@ import { createRepository } from "./repository";
 import { createSessionRepository } from "./session-repository";
 import { mountSessionRoutes } from "./session-routes";
 import { mountRoutes } from "./routes";
+import { mountWatcherRoutes } from "./watcher-routes";
 import { createWebhookRepository } from "./webhook-repository";
 import { mountWebhookRoutes } from "./webhook-routes";
 
@@ -21,6 +22,7 @@ export function buildApp(config: Config, sql: Sql): Hono<AppEnv> {
   });
   return createApp((app) => {
     mountRoutes(app, { merchant, adminToken: config.adminToken, repository: accounts });
+    mountWatcherRoutes(app, { adminToken: config.adminToken, watcher: config.paymentWatcher });
     const links = createPaymentLinkRepository(sql);
     mountLinkRoutes(app, { merchant, accounts, links });
     const sessions = createSessionRepository(sql);

@@ -26,6 +26,7 @@ export function useApi(limits: { openLink?: number; checkout?: number; openIp?: 
     checkoutLimiter,
     apiKeyLimiter,
     horizonUrl: "https://horizon.test",
+    paymentWatcher: undefined,
   };
   const app = () => buildApp(config, db.sql());
 
