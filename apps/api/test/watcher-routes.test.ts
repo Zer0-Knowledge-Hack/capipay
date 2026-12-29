@@ -29,6 +29,10 @@ function app(answer = () => Response.json({ previous: "500", cursor: "100" }), b
     linkSessionLimiter: limiter,
     checkoutLimiter: limiter,
     apiKeyLimiter: limiter,
+    signInLimiter: limiter,
+    memberLimiter: limiter,
+    googleClientId: null,
+    pinSecret: null,
     horizonUrl: "https://horizon.test",
     paymentWatcher: bound ? watcher : undefined,
   };
