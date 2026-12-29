@@ -147,11 +147,11 @@ curl -s -X POST https://capipay-testnet.pages.dev/v1/watcher/cursor \
   -d '{"cursor":"<paging token>"}'
 ```
 
-The answer shows where it was (`previous`). Take the new value from the `paging_token` of a payment to the receiving account on Horizon, and it reads the payments after that one. `0` reads the whole history of the account. A lost cursor needs no action: the watcher starts again from the watermark. If it keeps failing to, for example after a very long outage, set `0`: with no cursor, it is the only value accepted.
+The answer shows where it was (`previous`). Take the new value from the `paging_token` of a payment to the receiving account on Horizon, and it reads the payments after that one. `0` reads the whole history of the account. A lost cursor needs no action: the watcher starts again from the watermark. If Horizon cannot answer for old ledgers, set `0`: with no cursor, it is the only value accepted.
 
 ## After a testnet reset
 
-Stellar resets testnet a few times a year. Accounts, balances and history are deleted, and ledger numbers start again. The log then shows `ahead of the newest ledger`, the watermark stops, and no session expires.
+Stellar resets testnet a few times a year. Accounts, balances and history are deleted, and ledger numbers start again. The log then shows `the network was reset or Horizon changed`, the watermark stops, and no session expires.
 
 1. [Stop payouts](#stop-payouts-in-an-emergency). A payout left as `pending` or `submitted` would be sent on the new network.
 2. Create the receiving account again with the same secret, so its address does not change: fund it with Friendbot and add the USDC trustline. Merchants need their accounts and trustlines again too.
