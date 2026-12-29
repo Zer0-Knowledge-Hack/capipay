@@ -17,6 +17,8 @@ import { mountPublicRoutes } from "./public-routes";
 import { createRepository } from "./repository";
 import { createSessionRepository } from "./session-repository";
 import { mountSessionRoutes } from "./session-routes";
+import { createReportRepository } from "./report-repository";
+import { mountReportRoutes } from "./report-routes";
 import { mountRoutes } from "./routes";
 import { mountWatcherRoutes } from "./watcher-routes";
 import { createTeamRepository } from "./team-repository";
@@ -83,6 +85,7 @@ export function buildApp(config: Config, sql: Sql, keys: GoogleKeys = googleKeys
     mountCatalogRoutes(app, { merchant, manager, staff, catalog });
     mountSessionRoutes(app, { staff, accounts, links, sessions, catalog });
     mountWebhookRoutes(app, { merchant, webhooks: createWebhookRepository(sql) });
+    mountReportRoutes(app, { merchant, manager, staff, reports: createReportRepository(sql) });
     mountPublicRoutes(app, {
       links,
       sessions,
