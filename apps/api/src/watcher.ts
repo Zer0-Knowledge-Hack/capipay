@@ -116,12 +116,16 @@ export class PaymentWatcher {
     return Response.json({ ok: true });
   }
 
-  /** Only back: reading again records nothing twice, while moving forward would skip payments. */
+  /**
+   * Only back: reading again records nothing twice, while moving forward would skip payments. With no cursor there
+   * is nothing to compare with, so only `0`, the whole history, is sure to skip nothing.
+   */
   private async moveCursor(cursor: string): Promise<Response> {
     const { storage } = this.state;
     const previous = ((await storage.get("cursor")) as string | undefined) ?? null;
-    if (previous !== null && BigInt(cursor) > BigInt(previous)) {
-      const error = { code: "cursor_ahead", message: `The cursor can only move back, and it is at ${previous}` };
+    if (BigInt(cursor) > BigInt(previous ?? 0)) {
+      const message = previous === null ? "there is no cursor, so only 0 is accepted" : `it is at ${previous}`;
+      const error = { code: "cursor_ahead", message: `The cursor can only move back, and ${message}` };
       return Response.json({ error }, { status: 409 });
     }
     await storage.put("cursor", cursor);

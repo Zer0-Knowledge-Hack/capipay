@@ -147,7 +147,7 @@ curl -s -X POST https://capipay-testnet.pages.dev/v1/watcher/cursor \
   -d '{"cursor":"<paging token>"}'
 ```
 
-The answer shows where it was (`previous`). Take the new value from the `paging_token` of a payment to the receiving account on Horizon, and it reads the payments after that one. `0` reads the whole history of the account. A lost cursor needs no action: the watcher starts again from the watermark.
+The answer shows where it was (`previous`). Take the new value from the `paging_token` of a payment to the receiving account on Horizon, and it reads the payments after that one. `0` reads the whole history of the account. A lost cursor needs no action: the watcher starts again from the watermark. If it keeps failing to, for example after a very long outage, set `0`: with no cursor, it is the only value accepted.
 
 ## After a testnet reset
 

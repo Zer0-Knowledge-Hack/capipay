@@ -281,6 +281,15 @@ describe("moving the watcher's cursor", () => {
     expect(s.data.get("cursor")).toBe("500");
   });
 
+  test("with no cursor, only accepts 0: any other one could skip payments after the watermark", async () => {
+    const s = fakeState();
+    const watcher = new PaymentWatcher(s.state, {}, { tick: idle });
+    expect((await move(watcher, "100")).status).toBe(409);
+    expect(s.data.get("cursor")).toBeUndefined();
+    expect(await (await move(watcher, "0")).json()).toEqual({ previous: null, cursor: "0" });
+    expect(s.data.get("cursor")).toBe("0");
+  });
+
   test("a tick that was running does not undo the move", async () => {
     const s = fakeState({ cursor: "500" });
     const watcher: PaymentWatcher = new PaymentWatcher(s.state, {}, {
