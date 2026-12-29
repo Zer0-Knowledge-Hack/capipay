@@ -2,6 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { planOf, run, checkCheckout } = require('./deploy.js');
 
 const plan = (...targets) => ({
@@ -60,8 +64,58 @@ test('compares with the last deployment that went well, so a skipped or failed o
   assert.equal(asked[0].branch, 'main');
   // A manual run may deploy a single app: it says nothing about the others.
   assert.equal(asked[0].event, 'push');
-  // Without renames, a file that leaves an app counts as a change of that app.
-  assert.ok(calls.includes('git diff --name-only --no-renames -z last head'), calls.join('\n'));
+  assert.ok(calls.some((call) => call.endsWith(' last..head')), calls.join('\n'));
+});
+
+test('in a real repository, every commit since that deployment counts, even one that was reverted', async (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' });
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
+    fs.writeFileSync(path.join(cwd, file), text);
+  };
+  const commit = () => {
+    git('add', '-A');
+    git('commit', '-q', '--no-gpg-sign', '-m', 'test: change');
+    return git('rev-parse', 'HEAD').trim();
+  };
+  const planBetween = async (last, sha) => {
+    const out = {};
+    await run({
+      context: { eventName: 'push', sha, repo: {}, payload: {} },
+      core: { setOutput: (k, v) => (out[k] = v), setFailed: assert.fail, info() {} },
+      github: { rest: { actions: { listWorkflowRuns: async () => ({ data: { workflow_runs: [{ head_sha: last }] } }) } } },
+      exec: { getExecOutput: async (_, args) => ({ exitCode: 0, stdout: git(...args) }) },
+    });
+    return out;
+  };
+
+  git('init', '-q', '-b', 'main');
+  write('apps/checkout/a ñ.ts', 'good');
+  write('apps/landing/b.ts', 'good');
+  const good = commit();
+  assert.deepEqual(await planBetween(good, good), plan());
+
+  // Its deployment published it and then failed: the revert has to publish the good version again.
+  write('apps/checkout/a ñ.ts', 'bad');
+  commit();
+  write('apps/checkout/a ñ.ts', 'good');
+  const reverted = commit();
+  assert.deepEqual(await planBetween(good, reverted), plan('checkout'));
+
+  // A file that moves to another app changes both.
+  git('mv', 'apps/landing/b.ts', 'apps/checkout/b.ts');
+  assert.deepEqual(await planBetween(reverted, commit()), plan('landing', 'checkout'));
+
+  // The same through a merge commit.
+  const before = git('rev-parse', 'HEAD').trim();
+  git('checkout', '-q', '-b', 'side');
+  write('apps/landing/c.ts', 'new');
+  commit();
+  git('checkout', '-q', 'main');
+  git('merge', '-q', '--no-ff', '--no-gpg-sign', '-m', 'test: merge', 'side');
+  assert.deepEqual(await planBetween(before, git('rev-parse', 'HEAD').trim()), plan('landing'));
 });
 
 test('the first run deploys everything', async () => {
