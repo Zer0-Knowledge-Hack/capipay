@@ -3,14 +3,19 @@
 // Decides which apps a push to `main` deploys, and checks the checkout afterwards.
 // Run by deploy.yml. Rules: docs/runbooks/testnet-deployment.md. Node 20+, no dependencies.
 
+// What the apps of the root workspace share.
+const SHARED = ['packages/', 'package.json', 'bun.lock'];
 // What each target is built from. A path that ends in "/" is a folder.
 const TARGETS = {
   landing: ['apps/landing/'],
-  checkout: ['apps/checkout/', 'packages/', 'package.json', 'bun.lock'],
+  api: ['apps/api/', ...SHARED],
+  api_gateway: ['apps/api/gateway/'],
+  checkout: ['apps/checkout/', ...SHARED],
   checkout_gateway: ['apps/checkout/gateway/'],
 };
 const APPS = {
   landing: ['landing'],
+  api: ['api', 'api_gateway'],
   checkout: ['checkout', 'checkout_gateway'],
   all: Object.keys(TARGETS),
 };

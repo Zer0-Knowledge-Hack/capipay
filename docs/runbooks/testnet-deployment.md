@@ -17,6 +17,31 @@ How a maintainer deploys `apps/api`, `apps/checkout` and `apps/merchant` for the
 - Secrets live outside the repository, in `~/.capipay`. Never print a connection string: it contains the password.
 - Deploy from an up-to-date `main`.
 
+## Automatic deployment
+
+The `Deploy` workflow deploys the API when a change in `apps/api`, or in a package it uses, reaches `main`: tests, migrations, Worker, and then the public address if it changed. It ends when `/health` answers and the watcher reads past the deployment. The checkout is deployed after the API, and not at all if the API fails.
+
+The code that is live must keep working with the new schema: it runs between the migrations and the new Worker.
+
+It needs three secrets in the `production` environment of GitHub: `CLOUDFLARE_API_TOKEN` (it must be able to edit Workers and Pages), `CLOUDFLARE_ACCOUNT_ID`, and `TESTNET_DATABASE_URL`, the connection string of step 1.
+
+To deploy it again, open **Actions → Deploy → Run workflow** on `main` and choose `api`.
+
+### If a run stops before the migrations
+
+Nothing changed: neither the database nor the API.
+
+- **`... needs manual steps`:** do what the message says, or what this runbook says about that migration. Then start a run by hand with its file name in `approved_migrations`. To mark a new migration, add a line `-- Manual steps: <what to do first>` to it.
+- **`The database has migrations that this version does not`:** someone deployed a branch that is not on `main`. Merge that branch first. Deploying `main` would put an older API back. For the same reason, a revert must keep the migration files that were already applied.
+
+### If a run stops later
+
+- **A migration fails:** all of them are undone, and the Worker is not deployed. Fix the migration.
+- **The Worker is not deployed:** the old one runs with the new schema. Fix the cause and start a run.
+- **The last check fails:** the new version is live. See [If a check fails](#if-a-check-fails).
+
+The next steps, 1 to 4, are the same by hand: to set it up, or if the workflow cannot run.
+
 ## 1. Apply the migrations
 
 Use the owner role and the direct address, the one without `-pooler`:
@@ -77,7 +102,7 @@ bunx wrangler pages deploy --branch main
 
 ## Deploy the checkout
 
-The page where a buyer pays. The `Deploy` workflow deploys it when a change in `apps/checkout`, or in a package it uses, reaches `main`. If the change needs a new version of the API, **deploy the API before merging it**: the workflow does not deploy the API yet.
+The page where a buyer pays. The `Deploy` workflow deploys it when a change in `apps/checkout`, or in a package it uses, reaches `main`.
 
 To deploy it again, open **Actions → Deploy → Run workflow** on `main` and choose `checkout`. If a run fails, fix the cause and start a new one the same way: until one goes well, every push to `main` tries again.
 
@@ -135,6 +160,8 @@ bunx wrangler tail capipay-api                 # terminal 1
 bunx wrangler secret delete PAYOUT_SECRET      # terminal 2
 ```
 
+Also stop the automatic deployments: `gh workflow disable deploy.yml`. A merge during the stop would deploy new code.
+
 Wrangler asks you to confirm: answer yes. This deploys at once. Payments are still detected, and new payouts wait as `pending`.
 
 1. **Check that it stopped.** The log shows `PAYOUT_SECRET is not set: payouts are waiting` once. It took 26 seconds when we tried it, but Cloudflare can take up to 5 minutes. Until then, the old version may still be sending. If it keeps sending, [activate the running version again](#if-it-keeps-sending). If you missed the line, check that `bunx wrangler secret list` no longer shows `PAYOUT_SECRET`, and keep the log open for 5 minutes. A quiet database proves nothing: a running sender can wait up to an hour before it tries a payout again.
@@ -159,6 +186,8 @@ Once the cause is fixed and deployed:
 ```bash
 bunx wrangler secret put PAYOUT_SECRET
 ```
+
+Turn the automatic deployments on too: `gh workflow enable deploy.yml`.
 
 The sender starts within a minute or two and sends **every** pending payout. If one of them must not be sent, do not start it: there is no tool to hold a single payout yet (#78). It first checks on Stellar what happened to a `submitted` one, so it does not pay it again.
 

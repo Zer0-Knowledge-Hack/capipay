@@ -10,6 +10,8 @@ const { planOf, run, checkCheckout } = require('./deploy.js');
 
 const plan = (...targets) => ({
   landing: targets.includes('landing'),
+  api: targets.includes('api'),
+  api_gateway: targets.includes('api_gateway'),
   checkout: targets.includes('checkout'),
   checkout_gateway: targets.includes('checkout_gateway'),
 });
@@ -17,18 +19,20 @@ const plan = (...targets) => ({
 test('only what changed is deployed', () => {
   assert.deepEqual(planOf(['apps/landing/src/App.tsx']), plan('landing'));
   assert.deepEqual(planOf(['apps/checkout/src/App.tsx']), plan('checkout'));
-  assert.deepEqual(planOf(['apps/api/src/index.ts', 'docs/product-definition.md', '.github/workflows/deploy.yml']), plan());
+  assert.deepEqual(planOf(['apps/api/src/index.ts', 'apps/api/migrations/0017_a.sql']), plan('api'));
+  assert.deepEqual(planOf(['docs/product-definition.md', '.github/workflows/deploy.yml']), plan());
   assert.deepEqual(planOf(['apps/landing-old/a.ts', 'docs/apps/checkout/a.md']), plan());
   assert.deepEqual(planOf([]), plan());
 });
 
-test('a change in what the checkout is built from deploys the checkout, not the landing', () => {
+test('a change in what the API and the checkout share deploys both, not the landing', () => {
   for (const file of ['packages/domain/src/money.ts', 'bun.lock', 'package.json']) {
-    assert.deepEqual(planOf([file]), plan('checkout'), file);
+    assert.deepEqual(planOf([file]), plan('api', 'checkout'), file);
   }
 });
 
-test('the address of the checkout is deployed only when it changes', () => {
+test('the address of an app is deployed only when it changes', () => {
+  assert.deepEqual(planOf(['apps/api/gateway/wrangler.jsonc']), plan('api', 'api_gateway'));
   assert.deepEqual(planOf(['apps/checkout/gateway/public/_worker.js']), plan('checkout', 'checkout_gateway'));
 });
 
@@ -119,7 +123,7 @@ test('in a real repository, every commit since that deployment counts, even one 
 });
 
 test('the first run deploys everything', async () => {
-  assert.deepEqual((await runWith({ last: null })).out, plan('landing', 'checkout', 'checkout_gateway'));
+  assert.deepEqual((await runWith({ last: null })).out, plan('landing', 'api', 'api_gateway', 'checkout', 'checkout_gateway'));
 });
 
 test('running an old run again does not put an old version back', async () => {
@@ -133,8 +137,8 @@ test('by hand, the chosen app is deployed without looking at what changed', asyn
   assert.deepEqual(landing.out, plan('landing'));
   assert.deepEqual(landing.calls, []);
   assert.deepEqual((await runWith({ event: 'workflow_dispatch', app: 'checkout' })).out, plan('checkout', 'checkout_gateway'));
-  assert.deepEqual((await runWith({ event: 'workflow_dispatch', app: 'all' })).out, plan('landing', 'checkout', 'checkout_gateway'));
-  const unknown = await runWith({ event: 'workflow_dispatch', app: 'api' });
+  assert.deepEqual((await runWith({ event: 'workflow_dispatch', app: 'all' })).out, plan('landing', 'api', 'api_gateway', 'checkout', 'checkout_gateway'));
+  const unknown = await runWith({ event: 'workflow_dispatch', app: 'nope' });
   assert.deepEqual(unknown.out, {});
   assert.equal(unknown.failed.length, 1);
 });
