@@ -6,6 +6,8 @@ import { DISPATCH_LIMIT, dispatchWebhooks } from "./webhook-delivery";
 
 /** A full batch was queued, so more may be due. */
 const NEXT_MS = 250;
+/** Nothing was due. Each run is a database query, and Hyperdrive allows 100,000 a day for free. */
+const IDLE_MS = 15_000;
 
 export interface DispatcherOverrides {
   /** Returns how many deliveries it queued. */
@@ -23,7 +25,7 @@ async function liveTick(env: Bindings): Promise<number> {
   }
 }
 
-/** Puts due webhook deliveries on the queue: a single Durable Object whose alarm runs every ~5 s. */
+/** Puts due webhook deliveries on the queue: a single Durable Object whose alarm runs every ~5 s, or ~15 s while nothing is due. */
 export class WebhookDispatcher {
   private readonly tick: () => Promise<number>;
   private readonly now: () => number;
@@ -50,7 +52,8 @@ export class WebhookDispatcher {
     try {
       const failures = ((await storage.get("failures")) as number | undefined) ?? 0;
       try {
-        delayMs = (await this.tick()) >= DISPATCH_LIMIT ? NEXT_MS : POLL_MS;
+        const queued = await this.tick();
+        delayMs = queued >= DISPATCH_LIMIT ? NEXT_MS : queued > 0 ? POLL_MS : IDLE_MS;
         if (failures > 0) await storage.put("failures", 0);
       } catch (error) {
         console.error(`webhook dispatch failed (${failures + 1} in a row)`, error);
