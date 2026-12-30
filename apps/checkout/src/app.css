@@ -24,6 +24,8 @@ footer a { color: inherit; font-weight: 700; }
 
 .card { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface-raised); }
 .summary { display: grid; gap: 12px; }
+.summary > * { min-width: 0; }
+.summary h1 { overflow-wrap: anywhere; }
 .summary [role="status"] { display: grid; gap: 6px; }
 .label { font: 800 0.8125rem/1.2 var(--font-text); letter-spacing: 1.5px; text-transform: uppercase; color: var(--brand-text); }
 .amount { font: 700 2.25rem/1.1 var(--font-titles); overflow-wrap: anywhere; }
