@@ -5,6 +5,7 @@ import type { FailureReason } from "../src/api";
 import { DICTS, LANGS } from "../src/i18n";
 import { FailurePage, SessionPage } from "../src/pages";
 import type { PublicSession } from "../src/session";
+import type { ExtensionStatus } from "../src/attempts";
 import { INSTRUCTIONS, NOW, session } from "./fixtures";
 
 const render = (s: PublicSession, { now = NOW, offline = false, lang = "en" as (typeof LANGS)[number], restart = undefined as string | undefined } = {}) =>
@@ -51,6 +52,56 @@ describe("a session that can be paid", () => {
       expect(render(session(), { lang })).toContain(`>${t.openWallet}</a><p class="note computer-only">${t.openWalletHelp}</p>`);
     });
   }
+
+  const withWallets = (status: ExtensionStatus, wallets = ["Varial"], lang: (typeof LANGS)[number] = "en") =>
+    renderToStaticMarkup(<SessionPage t={DICTS[lang]} session={session()} now={NOW} offline={false} extension={{ status, wallets, pay() {} }} />);
+
+  for (const lang of LANGS) {
+    test(`with a wallet in this browser, its button is above the QR code and the link stays (${lang})`, () => {
+      const t = DICTS[lang];
+      const html = withWallets("idle", ["Rabet"], lang);
+      expect(html).toContain(`<button type="button" class="button">${t.extension.pay}</button>`);
+      // The page belongs to no wallet: names are only for choosing between several.
+      expect(html).not.toMatch(/Varial|Freighter|Rabet/);
+      expect(html).toContain(t.extension.help);
+      // The browser inside a wallet app also has one, and its buyer may prefer the link (#98).
+      expect(html).toContain(`>${t.openWallet}</a><p class="note computer-only">${t.openWalletHelp}</p>`);
+      // Above the QR code, which fills the screen of a laptop.
+      expect(html.indexOf(t.extension.pay)).toBeLessThan(html.indexOf(t.scan));
+      // Paying by hand stays on the page.
+      expect(html).toContain(INSTRUCTIONS.muxed_destination);
+    });
+  }
+
+  test("with several wallets, the buyer chooses one after pressing the button", () => {
+    const wallets = ["Varial", "Rabet"];
+    const idle = withWallets("idle", wallets);
+    expect(idle).toContain(DICTS.en.extension.helpMany);
+    expect(idle).not.toContain(">Rabet<");
+    const choosing = withWallets("choosing", wallets);
+    expect(choosing).toContain(DICTS.en.extension.choose);
+    for (const name of wallets) expect(choosing).toContain(`<button type="button" class="button">${name}</button>`);
+    expect(choosing).not.toContain(DICTS.en.extension.pay);
+  });
+
+  test("the buyer cannot press again while a payment may be on its way", () => {
+    for (const status of ["paying", "sent", "unconfirmed"] as const) {
+      const html = withWallets(status);
+      expect(html).toContain(`<button type="button" class="button" disabled="">`);
+      expect(html).toContain(DICTS.en.extension[status]);
+      expect(html).not.toContain(DICTS.en.openWallet);
+    }
+  });
+
+  test("when nothing was sent, the page says it and the buyer can try again or pay by hand", () => {
+    for (const status of ["declined", "wrong_network", "no_funds", "failed"] as const) {
+      const html = withWallets(status);
+      expect(html).toContain(`<button type="button" class="button">`);
+      expect(html).toContain(DICTS.en.extension[status]);
+      expect(html).toContain(DICTS.en.openWallet);
+      expect(DICTS.en.extension[status]).toContain("copy the address below");
+    }
+  });
 
   test("that help is hidden unless the main pointer is a mouse, so phones do not show it", async () => {
     const css = await Bun.file(new URL("../src/app.css", import.meta.url)).text();

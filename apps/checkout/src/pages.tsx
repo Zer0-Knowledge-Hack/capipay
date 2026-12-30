@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
 import type { FailureReason } from "./api";
+import { isBusy } from "./attempts";
 import type { Dict } from "./i18n";
 import { StateOrnament } from "./ornaments";
 import { formatRemaining, viewOf, type Instructions, type PublicSession } from "./session";
+import type { ExtensionPay } from "./use-extension-pay";
 
 function QrCode({ text, label }: { text: string; label: string }) {
   const { data, size } = encode(text, { ecc: "L", border: 0 });
@@ -48,15 +50,41 @@ function CopyRow({ t, label, value, copyValue = value, note }: { t: Dict; label:
   );
 }
 
-function PayDetails({ t, instructions }: { t: Dict; instructions: Instructions }) {
+/** Pays from a wallet extension of this browser, which opens on its own with the payment ready to approve. */
+function ExtensionButton({ t, extension: { status, wallets, pay } }: { t: Dict; extension: ExtensionPay }) {
+  if (status === "choosing") {
+    return (
+      <>
+        <p className="note" role="status">{t.extension.choose}</p>
+        {wallets.map((name) => <button key={name} type="button" className="button" onClick={() => pay(name)}>{name}</button>)}
+      </>
+    );
+  }
+  const help = wallets.length > 1 ? t.extension.helpMany : t.extension.help;
+  const text = status === "idle" ? help : t.extension[status];
+  return (
+    <>
+      <button type="button" className="button" onClick={() => pay()} disabled={isBusy(status)}>{t.extension.pay}</button>
+      <p className="note" role="status">{text}</p>
+    </>
+  );
+}
+
+function PayDetails({ t, instructions, extension }: { t: Dict; instructions: Instructions; extension: ExtensionPay | null }) {
   const { amount, asset_code: asset, asset_issuer: issuer, destination, muxed_destination: muxed, memo, network, sep7_uri: uri } = instructions;
   return (
     <>
       <section className="card scan">
+        {extension && <ExtensionButton t={t} extension={extension} />}
         <h2>{t.scan}</h2>
         <QrCode text={uri} label={t.qrLabel} />
-        <a className="button" href={uri}>{t.openWallet}</a>
-        <p className="note computer-only">{t.openWalletHelp}</p>
+        {/* Not while a payment may be on its way: this would make another one. */}
+        {!(extension && isBusy(extension.status)) && (
+          <>
+            <a className="button" href={uri}>{t.openWallet}</a>
+            <p className="note computer-only">{t.openWalletHelp}</p>
+          </>
+        )}
       </section>
       <section className="card">
         <h2>{t.manual}</h2>
@@ -92,9 +120,11 @@ export interface SessionPageProps {
   offline: boolean;
   /** The payment link this session came from, if the page knows it. */
   restartHref?: string | undefined;
+  /** Paying from a wallet extension of this browser, if it has one that can. */
+  extension?: ExtensionPay | null;
 }
 
-export function SessionPage({ t, session, now, offline, restartHref }: SessionPageProps) {
+export function SessionPage({ t, session, now, offline, restartHref, extension = null }: SessionPageProps) {
   const view = viewOf(session, now);
   const amount = `${session.amount} ${session.currency}`;
   const paid = `${session.paid_total} ${session.currency}`;
@@ -123,7 +153,7 @@ export function SessionPage({ t, session, now, offline, restartHref }: SessionPa
         {offline && <p className="note offline" role="alert">{t.offline}</p>}
         {view === "expired" && nothingPaid && restartHref && <a className="button" href={restartHref}>{t.restart}</a>}
       </section>
-      {instructions && <PayDetails t={t} instructions={instructions} />}
+      {instructions && <PayDetails t={t} instructions={instructions} extension={extension} />}
     </>
   );
 }
