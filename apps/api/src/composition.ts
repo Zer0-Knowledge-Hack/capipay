@@ -8,6 +8,8 @@ import { mountLinkRoutes } from "./link-routes";
 import { createMemberRepository } from "./member-repository";
 import { mountMemberRoutes } from "./member-routes";
 import { beforeSignIn as signInGate, hasSessionCookie, requireMember, requireOwner } from "./member-session";
+import { createPayoutListRepository } from "./payout-list-repository";
+import { mountPayoutRoutes } from "./payout-routes";
 import { createPinHasher } from "./pin";
 import { mountPublicRoutes } from "./public-routes";
 import { createRepository } from "./repository";
@@ -54,6 +56,7 @@ export function buildApp(config: Config, sql: Sql, keys: GoogleKeys = googleKeys
     mountWatcherRoutes(app, { adminToken: config.adminToken, watcher: config.paymentWatcher });
     const links = createPaymentLinkRepository(sql);
     mountLinkRoutes(app, { merchant, accounts, links });
+    mountPayoutRoutes(app, { merchant, payouts: createPayoutListRepository(sql) });
     const sessions = createSessionRepository(sql);
     mountSessionRoutes(app, { merchant, accounts, links, sessions });
     mountWebhookRoutes(app, { merchant, webhooks: createWebhookRepository(sql) });
