@@ -2,7 +2,7 @@
 
 CapiPay is an API-first crypto payment gateway for stablecoins. It starts with USDC on Stellar and, once Stellar is complete, grows to USDC and USDT on the main networks. LATAM merchants can accept payments and **automate their business flows when a payment happens**, with no forged receipts, no manual bank checks and no paperwork to get started. The verified status of a payment is the source of truth, not a screenshot.
 
-> Status: core payment flow (backend sprint 1) built for Stellar testnet and merged; not deployed. Last updated: 2026-12-26.
+> Status: live on **Stellar testnet**: payment links, public shops with a cart, the hosted checkout, automatic payouts, signed webhooks and the merchant app. Not yet: refunds, identity checks, push notifications, other networks and mainnet. Nothing moves real funds yet. Last updated: 2026-12-30.
 > Decisions marked **Decided** were confirmed by the founder. Items marked **Proposed** are recommendations still awaiting explicit approval.
 
 ## Quick path (happy path)
