@@ -41,9 +41,11 @@ const filters = {
 };
 const status = z.enum(SESSION_STATUSES).optional();
 // Strict: an option that is not used would give an answer to another question.
-const reportQuery = z.strictObject({ ...filters, scope: z.enum(["account", "brand"]).default("account") });
-const exportQuery = z.strictObject({ ...filters, status });
-const salesQuery = z.strictObject({ ...filters, status, cursor: id.optional(), limit: z.coerce.number().int().min(1).max(100).default(PAGE) });
+export const reportQuery = z.strictObject({ ...filters, scope: z.enum(["account", "brand"]).default("account") });
+export const exportQuery = z.strictObject({ ...filters, status });
+export const salesQuery = z.strictObject({ ...filters, status, cursor: id.optional(), limit: z.coerce.number().int().min(1).max(100).default(PAGE) });
+
+export const brandTokenBody = z.object({ token: z.string().refine(isTokenFormat, "Not a valid invitation") });
 
 interface Filters {
   from: string;
@@ -214,7 +216,7 @@ export function mountReportRoutes(app: Hono<AppEnv>, { merchant, manager, staff,
 
   const invitationGone = () => new ApiError(404, "not_found", "This invitation does not work anymore, ask for another one");
   const readInvitation = async (c: Context<AppEnv>) => {
-    const { token } = await readJson(c, z.object({ token: z.string().refine(isTokenFormat, "Not a valid invitation") }));
+    const { token } = await readJson(c, brandTokenBody);
     const hash = await sha256Hex(token);
     const brand = await reports.findBrandInvitation(c.get("accountId"), hash);
     if (!brand) throw invitationGone();

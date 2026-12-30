@@ -20,12 +20,21 @@ const name = z.string().trim().min(1).max(100);
 
 const country = z.string().min(1).nullable();
 
-const payoutBody = z.object({
+export const payoutBody = z.object({
   address: z.string(),
   memo: z
     .object({ type: z.enum(["id", "text"]), value: z.string() })
     .nullable()
     .optional(),
+});
+
+export const createStoreBody = z.object({ name, country: country.optional() });
+
+export const updateStoreBody = z.object({
+  name: name.optional(),
+  country: country.optional(),
+  description: z.string().trim().max(200).optional(),
+  shop_enabled: z.boolean().optional(),
 });
 
 const accountJson = (account: Account) => ({
@@ -78,7 +87,7 @@ export function mountRoutes(app: Hono<AppEnv>, { merchant, staff, adminToken, re
   });
 
   app.post("/v1/stores", merchant, async (c) => {
-    const body = await readJson(c, z.object({ name, country: country.optional() }));
+    const body = await readJson(c, createStoreBody);
     const store = await repository.createStore({
       id: newId("store"),
       accountId: c.get("accountId"),
@@ -89,15 +98,7 @@ export function mountRoutes(app: Hono<AppEnv>, { merchant, staff, adminToken, re
   });
 
   app.patch("/v1/stores/:id", merchant, async (c) => {
-    const body = await readJson(
-      c,
-      z.object({
-        name: name.optional(),
-        country: country.optional(),
-        description: z.string().trim().max(200).optional(),
-        shop_enabled: z.boolean().optional(),
-      }),
-    );
+    const body = await readJson(c, updateStoreBody);
     if (body.country) parseCountry(body.country);
     if (body.shop_enabled) await assertCanReceive(repository, c.get("accountId"));
     const { shop_enabled: shopEnabled, ...changes } = body;

@@ -21,12 +21,12 @@ export interface SessionRouteDeps {
   now?: () => Date;
 }
 
-const createBody = z
+export const createSessionBody = z
   .object({
     amount: z.string().optional(),
     items: cartBody.optional(),
     store_id: z.string().nullable().optional(),
-    session_ttl_seconds: z.number().optional(),
+    session_ttl_seconds: z.number().optional().meta({ description: "How long the buyer has to pay: from 300 to 86400 seconds." }),
   })
   .refine((body) => (body.amount === undefined) !== (body.items === undefined), "Send an amount or items, and not both");
 
@@ -45,7 +45,7 @@ export function mountSessionRoutes(app: Hono<AppEnv>, deps: SessionRouteDeps): v
   app.post("/v1/checkout_sessions", staff, async (c) => {
     const accountId = c.get("accountId");
     const key = idempotencyKey(c);
-    const body = await readJson(c, createBody);
+    const body = await readJson(c, createSessionBody);
     const typed = body.amount === undefined ? null : parsePaymentAmount(body.amount);
     const ttlSeconds = validateSessionTtl(body.session_ttl_seconds);
     const requested = body.store_id ?? null;

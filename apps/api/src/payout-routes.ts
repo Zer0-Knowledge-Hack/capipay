@@ -11,8 +11,8 @@ export interface PayoutRouteDeps {
   payouts: PayoutListRepository;
 }
 
-const DEFAULT_LIMIT = 20;
-const MAX_LIMIT = 100;
+export const DEFAULT_LIMIT = 20;
+export const MAX_LIMIT = 100;
 const PAYOUT_ID = /^po_[a-z2-7]+$/;
 
 const AGAIN = "The payout is tried again automatically, usually within an hour.";

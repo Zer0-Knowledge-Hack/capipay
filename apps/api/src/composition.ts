@@ -10,6 +10,7 @@ import { mountLinkRoutes } from "./link-routes";
 import { createMemberRepository, type Role } from "./member-repository";
 import { mountMemberRoutes } from "./member-routes";
 import { beforeSignIn as signInGate, hasSessionCookie, requireMember, requireRole } from "./member-session";
+import { mountOpenApiRoute } from "./openapi-routes";
 import { createPayoutListRepository } from "./payout-list-repository";
 import { mountPayoutRoutes } from "./payout-routes";
 import { createPinHasher } from "./pin";
@@ -61,6 +62,7 @@ export function buildApp(config: Config, sql: Sql, keys: GoogleKeys = googleKeys
   const staff = allow("owner", "manager", "cashier");
   const clientId = config.googleClientId;
   return createApp((app) => {
+    mountOpenApiRoute(app);
     mountMemberRoutes(app, {
       beforeSignIn,
       signedIn,
