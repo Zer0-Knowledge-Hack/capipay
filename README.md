@@ -166,7 +166,7 @@ curl -X POST localhost:8787/v1/public/payment_links/$LINK_ID/sessions   # instru
 
 This is enough to use the API. To detect a real payment and pay the merchant, you need your own testnet accounts: follow [the testnet payments runbook](docs/runbooks/testnet-payments.md).
 
-Register a webhook endpoint (public `https` only). The response is the only one that carries its signing secret, and `GET` and `DELETE /v1/webhook_endpoints` list and remove endpoints. An account holds at most 10; an eleventh is rejected with `webhook_endpoint_limit`. Status changes are recorded as pending deliveries; sending them is not built yet.
+Register a webhook endpoint (public `https` only, not on CapiPay's own hosts). The response is the only one that carries its signing secret, and `GET` and `DELETE /v1/webhook_endpoints` list and remove endpoints. An account holds at most 10; an eleventh is rejected with `webhook_endpoint_limit`. Each status change is sent to every endpoint, with retries, and `GET /v1/webhook_endpoints/{id}/deliveries` shows each attempt. Delivery rules, local testing and resending: [webhooks runbook](docs/runbooks/webhooks.md).
 
 ```bash
 curl -X POST localhost:8787/v1/webhook_endpoints -H "authorization: Bearer $API_KEY" \
