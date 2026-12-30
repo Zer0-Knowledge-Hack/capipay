@@ -118,13 +118,8 @@ export function mountTeamRoutes(app: Hono<AppEnv>, { beforeSignIn, signedIn, own
     const body = await readJson(c, z.object({ token, pin: newPin }));
     const tokenHash = await sha256Hex(body.token);
     const memberId = await team.invitedMemberId(tokenHash);
-    let member = memberId === null ? null : await team.accept(tokenHash, await hash(memberId, body.pin));
-    if (!member) {
-      member = await team.justAccepted(tokenHash);
-      if (!member) throw invitationGone();
-      // It has a PIN now, so this counts as any other try.
-      await checkPin(member.id, body.pin);
-    }
+    const member = memberId === null ? null : await team.accept(tokenHash, await hash(memberId, body.pin));
+    if (!member) throw invitationGone();
     await openSession(c, members, member, "invitation");
     return c.json(profileJson(member), 201);
   });

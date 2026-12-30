@@ -36,7 +36,7 @@ describe.skipIf(!hasDatabase)("invitations", () => {
     expect([seen.status, seen.body]).toEqual([200, { account: { name: "Cafe Lima" }, name: "Beto", role: "cashier" }]);
 
     const both = await Promise.all([PIN, "508172"].map((pin) => open().call("POST", "/v1/auth/invitation/accept", { token: body.token, pin })));
-    expect(both.map((r) => r.status).sort()).toEqual([201, 401]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 404]);
     expect(both.find((r) => r.status === 201)!.body.member).toMatchObject({ name: "Beto", role: "cashier", email: null, store_ids: [storeId] });
     expect((await counter.call("POST", "/v1/auth/invitation", { token: body.token })).status).toBe(404);
   });
@@ -46,8 +46,7 @@ describe.skipIf(!hasDatabase)("invitations", () => {
     const accept = (pin: string) => open().call("POST", "/v1/auth/invitation/accept", { token, pin });
     const again = await accept(PIN);
     expect([again.status, again.body.member.id]).toEqual([201, beto.id]);
-    for (let i = 0; i < 5; i++) expect(code(await accept("508172"))).toEqual([401, "wrong_pin"]);
-    expect(code(await accept(PIN))).toEqual([429, "pin_locked"]);
+    expect((await accept("508172")).status).toBe(404);
     await api.db.sql()`update member_invitations set accepted_at = clock_timestamp() - interval '10 minutes' where member_id = ${beto.id}`;
     expect((await accept(PIN)).status).toBe(404);
   });
