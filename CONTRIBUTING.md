@@ -164,11 +164,11 @@ The `Issue gate` check reads the `- [ ]` checkboxes under **Acceptance criteria*
 | Workflow | Runs | Checks |
 | --- | --- | --- |
 | `CI` | Every PR, push to `main` and merge queue run | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`, build of `apps/checkout` and `apps/merchant`. `landing`: typecheck and build of `apps/landing` |
-| `Commit policy` | Every PR, push to `main` and merge queue run | `verify`: Conventional Commit subjects, no AI `Co-Authored-By` trailers or AI attribution. `policy-tests`: tests of the policy script, the issue gate and auto-assignment |
+| `Commit policy` | Every PR, push to `main` and merge queue run | `verify`: Conventional Commit subjects, no AI `Co-Authored-By` trailers or AI attribution. `policy-tests`: tests of the policy script, the issue gate, auto-assignment and the deployment plan |
 | `Secrets` | Every PR, push to `main` and merge queue run | Gitleaks 8.30.1 with the Stellar seed rule |
 | `Issue gate` | Every PR to `main` | `issue-gate`: `Closes #N` needs every acceptance criterion of #N ticked; code changes need an issue reference |
 | `Auto assign` | Opened, edited or reopened PRs to `main` | `auto-assign`: assigns the author and flags overlaps; not a required check |
-| `Deploy landing` | Pushes to `main` that touch `apps/landing` or the workflow, and manual runs | Typecheck, build and deploy to Cloudflare Pages |
+| `Deploy` | Every push to `main`, and manual runs from `main` | Deploys to testnet the apps that changed since the last deployment that went well: `landing`, `api` (with its migrations), `checkout` and `merchant`, each after its own typecheck, tests and build. A migration marked `-- Manual steps:` waits for a person ([runbook](docs/runbooks/testnet-deployment.md#automatic-deployment)) |
 
 ### Required `main` protection (repository admin)
 

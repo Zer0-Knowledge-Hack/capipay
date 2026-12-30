@@ -93,3 +93,44 @@ describe.skipIf(!hasDatabase)("migrate", () => {
     expect(await sql`select 1 from schema_migrations where name = ${next.name}`).toHaveLength(1);
   });
 });
+
+describe.skipIf(!hasDatabase)("migrate for a deployment", () => {
+  const db = useTestDatabase();
+  const plain = { name: "9100_plain.sql", sql: "create table plain (id int);" };
+  const manual = { name: "9200_manual.sql", sql: "-- A comment.\n-- Manual steps: stop the Worker first.\ncreate table manual (id int);" };
+  const tables = async () => {
+    const [row] = await db.sql()`select to_regclass('plain') is not null as plain, to_regclass('manual') is not null as manual`;
+    return { ...row };
+  };
+
+  test("a migration with manual steps stops everything until it is approved by name", async () => {
+    const sql = db.sql();
+    const all = [...(await loadMigrations()), plain, manual];
+    await expect(migrate(sql, all, { approved: [] })).rejects.toThrow("9200_manual.sql needs manual steps: stop the Worker first.");
+    await expect(migrate(sql, all, { approved: ["9100_plain.sql"] })).rejects.toThrow("9200_manual.sql");
+    expect(await tables()).toEqual({ plain: false, manual: false });
+
+    expect(await migrate(sql, all, { approved: ["9200_manual.sql"] })).toEqual(["9100_plain.sql", "9200_manual.sql"]);
+    // Once applied, it asks for nothing.
+    expect(await migrate(sql, all, { approved: [] })).toEqual([]);
+  });
+
+  test("the mark is enough, wherever the steps are written", async () => {
+    const all = await loadMigrations();
+    for (const mark of ["-- Manual steps:", "-- Manual steps:   ", "--manual steps", "  -- MANUAL STEPS:\r"]) {
+      const next = { name: "9050_mark.sql", sql: `${mark}\n-- Stop the Worker first.\ncreate table marked (id int);` };
+      await expect(migrate(db.sql(), [...all, plain, manual, next], { approved: [] })).rejects.toThrow("9050_mark.sql needs manual steps: see the file");
+    }
+  });
+
+  test("a database that is ahead of the code is not touched", async () => {
+    const sql = db.sql();
+    const next = { name: "9300_next.sql", sql: "create table next_one (id int);" };
+    // It has 9100 and 9200, which this list does not know.
+    await expect(migrate(sql, [...(await loadMigrations()), next], { approved: [] })).rejects.toThrow(
+      "The database has migrations that this version does not: 9100_plain.sql, 9200_manual.sql",
+    );
+    const [row] = await sql`select to_regclass('next_one') as t`;
+    expect(row?.t).toBeNull();
+  });
+});

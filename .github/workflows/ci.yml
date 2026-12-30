@@ -43,14 +43,14 @@ jobs:
           bun-version: 1.4.2
 
       # The root workspace holds the backend packages. apps/landing keeps its own
-      # lockfile and is checked by the deploy-landing workflow.
+      # lockfile and is checked by the job below.
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run test
       - run: bun run --filter @capipay/checkout build
       - run: bun run --filter @capipay/merchant build
 
-  # The landing keeps its own lockfile. Deploy landing only runs on main, so check it here on PRs too.
+  # The landing keeps its own lockfile. The deployment only runs on main, so check it here on PRs too.
   landing:
     runs-on: ubuntu-latest
     defaults:

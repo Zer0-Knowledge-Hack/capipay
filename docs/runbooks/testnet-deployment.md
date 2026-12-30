@@ -17,6 +17,31 @@ How a maintainer deploys `apps/api`, `apps/checkout` and `apps/merchant` for the
 - Secrets live outside the repository, in `~/.capipay`. Never print a connection string: it contains the password.
 - Deploy from an up-to-date `main`.
 
+## Automatic deployment
+
+The `Deploy` workflow deploys the API when a change in `apps/api`, or in a package it uses, reaches `main`: tests, migrations, Worker, and then the public address if it changed. It ends when `/health` answers and the watcher reads past the deployment. The checkout and the merchant app are deployed after the API, and not at all if the API fails.
+
+The code that is live must keep working with the new schema: it runs between the migrations and the new Worker.
+
+It needs three secrets in the `production` environment of GitHub: `CLOUDFLARE_API_TOKEN` (it must be able to edit Workers, Pages and Queues), `CLOUDFLARE_ACCOUNT_ID`, and `TESTNET_DATABASE_URL`, the connection string of step 1.
+
+To deploy it again, open **Actions → Deploy → Run workflow** on `main` and choose `api`. It also deploys any other app with changes that wait to be deployed. If a merge arrives while it waits, GitHub cancels it: start it again.
+
+### If a run stops before the migrations
+
+Nothing changed: neither the database nor the API.
+
+- **`... needs manual steps`:** do what the message says, or what this runbook says about that migration. Then start a run by hand with its file name in `approved_migrations`. To mark a new migration, add a line `-- Manual steps: <what to do first>` to it.
+- **`The database has migrations that this version does not`:** someone deployed a branch that is not on `main`. Merge that branch first. Deploying `main` would put an older API back. For the same reason, a revert must keep the migration files that were already applied.
+
+### If a run stops later
+
+- **A migration fails:** all of them are undone, and the Worker is not deployed. Fix the migration.
+- **The Worker is not deployed:** the old one runs with the new schema. Fix the cause and start a run.
+- **The last check fails:** the new version is live. See [If a check fails](#if-a-check-fails).
+
+The next steps, 1 to 4, are the same by hand: to set it up, or if the workflow cannot run.
+
 ## 1. Apply the migrations
 
 Use the owner role and the direct address, the one without `-pooler`:
@@ -77,7 +102,11 @@ bunx wrangler pages deploy --branch main
 
 ## Deploy the checkout
 
-The page where a buyer pays. It needs the API deployed first. From `apps/checkout`:
+The page where a buyer pays. The `Deploy` workflow deploys it when a change in `apps/checkout`, or in a package it uses, reaches `main`.
+
+To deploy it again, open **Actions → Deploy → Run workflow** on `main` and choose `checkout`. If a run fails, fix the cause and start a new one the same way: until one goes well, every push to `main` tries again.
+
+To deploy it by hand, if the workflow cannot run, from `apps/checkout`:
 
 ```bash
 bun run build
@@ -105,13 +134,15 @@ Check it:
 
 3. Pay the session from the page with a testnet wallet. The page changes to paid without reloading.
 
-To go back to the version before, run `bunx wrangler rollback` in `apps/checkout`. It changes only the page: the API, the payments and the payouts are not touched.
+To go back to the version before, run `bunx wrangler rollback` in `apps/checkout`. It changes only the page: the API, the payments and the payouts are not touched. Then revert the change on `main`: the next deployment of the checkout puts the version of `main` back.
 
 ## Deploy the merchant app
 
 The page where a business signs in, charges and manages its stores and team. It needs the API deployed first, with `GOOGLE_CLIENT_ID` (the ID of a Google web client whose authorized origins include `https://capipay-app.pages.dev`) and the secret `PIN_SECRET`. Without them, signing in answers `503` and the rest of the API works as before.
 
-The steps are the ones of the checkout, from `apps/merchant`. The first time, create its Pages project: `bunx wrangler pages project create capipay-app --production-branch main --force`.
+The `Deploy` workflow deploys it when a change in `apps/merchant`, or in a package it uses, reaches `main`. To deploy it again, choose `merchant` in **Run workflow**.
+
+By hand, the steps are the ones of the checkout, from `apps/merchant`. The first time, create its Pages project: `bunx wrangler pages project create capipay-app --production-branch main --force`.
 
 Check it:
 
@@ -130,6 +161,8 @@ Use this when payouts go out wrong: a wrong amount, a wrong address, or twice. F
 bunx wrangler tail capipay-api                 # terminal 1
 bunx wrangler secret delete PAYOUT_SECRET      # terminal 2
 ```
+
+Also stop the automatic deployments: `gh workflow disable deploy.yml`. A merge during the stop would deploy new code. That does not stop a run that already started: look for one with `gh run list --workflow deploy.yml` and cancel it with `gh run cancel <id>`.
 
 Wrangler asks you to confirm: answer yes. This deploys at once. Payments are still detected, and new payouts wait as `pending`.
 
@@ -155,6 +188,8 @@ Once the cause is fixed and deployed:
 ```bash
 bunx wrangler secret put PAYOUT_SECRET
 ```
+
+Turn the automatic deployments on too: `gh workflow enable deploy.yml`.
 
 The sender starts within a minute or two and sends **every** pending payout. If one of them must not be sent, do not start it: there is no tool to hold a single payout yet (#78). It first checks on Stellar what happened to a `submitted` one, so it does not pay it again.
 
