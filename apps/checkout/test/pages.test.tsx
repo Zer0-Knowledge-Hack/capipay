@@ -128,7 +128,7 @@ describe("a session that can be paid", () => {
   test("that help is hidden unless the main pointer is a mouse, so phones do not show it", async () => {
     const css = await Bun.file(new URL("../src/app.css", import.meta.url)).text();
     expect(css).toMatch(
-      /^\.computer-only \{ display: none; \}\s+@media \(hover: hover\) and \(pointer: fine\) \{ \.computer-only \{ display: block; \} \}/m,
+      /^\.computer-only \{\s*display: none;\s*\}\s+@media \(hover: hover\) and \(pointer: fine\) \{\s*\.computer-only \{\s*display: block;\s*\}\s*\}/m,
     );
   });
 
