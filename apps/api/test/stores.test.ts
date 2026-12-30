@@ -99,44 +99,6 @@ describe.skipIf(!hasDatabase)("people at their stores", () => {
   });
 });
 
-describe.skipIf(!hasDatabase)("the monthly limit", () => {
-  /** Records a sale as already collected, as the settlement does. */
-  async function collect(accountId: string, sessionId: string, usdc: number, at = "now()") {
-    const gross = String(usdc * 10_000_000);
-    await api.db.sql().unsafe(`
-      insert into payouts (id, session_id, account_id, network, asset, gross, fee, net, created_at)
-      values ('po_${crypto.randomUUID()}', '${sessionId}', '${accountId}', 'stellar:testnet', 'USDC:G', ${gross}, 0, ${gross}, ${at})`);
-  }
-
-  test("stops new sales, from the API and from a link, and leaves the open ones alone", async () => {
-    const { api_key, account } = await api.newMerchant();
-    const create = (amount: string) => api.call("POST", "/v1/checkout_sessions", api_key, { amount });
-    const link = (await api.call("POST", "/v1/payment_links", api_key, { name: "x", amount: "1.00" })).body;
-    const open = (await api.call("POST", `/v1/public/payment_links/${link.id}/sessions`)).body;
-    const sale = (await create("1.00")).body;
-    expect((await create("300.0000001")).status).toBe(422);
-    await collect(account.id, sale.id, 299.5);
-    expect((await api.call("GET", "/v1/account", api_key)).body).toMatchObject({ monthly_limit: "300.00", collected_this_month: "299.50" });
-    expect((await create("0.50")).status).toBe(201);
-    expect(code(await create("0.51"))).toEqual([422, "monthly_limit_reached"]);
-    expect(code(await api.call("POST", `/v1/public/payment_links/${link.id}/sessions`))).toEqual([422, "monthly_limit_reached"]);
-    expect((await api.call("GET", `/v1/public/checkout_sessions/${open.id}`)).body.instructions).not.toBeNull();
-    const other = await api.newMerchant();
-    expect((await api.call("POST", "/v1/checkout_sessions", other.api_key, { amount: "1.00" })).status).toBe(201);
-  });
-
-  test("starts again each month, and an account can have none", async () => {
-    const { api_key, account } = await api.newMerchant();
-    const create = (amount: string) => api.call("POST", "/v1/checkout_sessions", api_key, { amount });
-    const sale = (await create("1.00")).body;
-    await collect(account.id, sale.id, 300, "date_trunc('month', now() at time zone 'utc') at time zone 'utc' - interval '1 second'");
-    expect((await create("300.00")).status).toBe(201);
-    await api.db.sql()`update accounts set monthly_limit = null where id = ${account.id}`;
-    expect((await create("5000.00")).status).toBe(201);
-    expect((await api.call("GET", "/v1/account", api_key)).body.monthly_limit).toBeNull();
-  });
-});
-
 describe.skipIf(!hasDatabase)("0017 keeps existing sales", () => {
   const db = useTestDatabase("0017");
 

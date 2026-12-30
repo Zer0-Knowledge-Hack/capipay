@@ -1,4 +1,4 @@
-import { formatUsdc, parseCountry, parsePayoutDestination } from "@capipay/domain";
+import { parseCountry, parsePayoutDestination } from "@capipay/domain";
 import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { ApiError, canSeeStore, readJson, requireAdmin, type AppEnv } from "./app";
@@ -31,8 +31,6 @@ const accountJson = (account: Account) => ({
   id: account.id,
   name: account.name,
   payout_address: account.payoutDestinations[STELLAR_TESTNET] ?? null,
-  monthly_limit: account.monthlyLimit === null ? null : formatUsdc(account.monthlyLimit),
-  collected_this_month: formatUsdc(account.collectedThisMonth),
   created_at: account.createdAt.toISOString(),
 });
 

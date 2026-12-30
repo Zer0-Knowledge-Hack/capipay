@@ -1,6 +1,5 @@
 import type { SessionReference, SessionStatus } from "@capipay/domain";
 import type { Sql } from "postgres";
-import { collectedThisMonth } from "./repository";
 import { recordSessionEvent } from "./session-events";
 
 export interface CheckoutSession {
@@ -51,22 +50,8 @@ export class SessionConflict extends Error {
   }
 }
 
-/**
- * The sale and what was already collected this month go over the limit. Sales still open are not counted: anybody can
- * open one from a link without paying, and that would stop the merchant from selling. So the total can end a bit higher.
- */
-export class MonthlyLimitReached extends Error {
-  constructor() {
-    super("monthly limit reached");
-    this.name = "MonthlyLimitReached";
-  }
-}
-
 export interface SessionRepository {
-  /**
-   * Inserts the session in `created` with its first event. Throws SessionConflict on a taken payment reference or key,
-   * and MonthlyLimitReached when the amount does not fit in what the account can still collect this month.
-   */
+  /** Inserts the session in `created` with its first event. Throws SessionConflict on a taken payment reference or key. */
   createSession(session: NewCheckoutSession): Promise<CheckoutSession>;
   getSession(accountId: string, id: string): Promise<CheckoutSession | null>;
   /** Any account's session: for the public checkout, which must never expose who owns it. */
@@ -138,22 +123,17 @@ export function createSessionRepository(sql: Sql): SessionRepository {
             insert into checkout_sessions (
               id, account_id, store_id, payment_link_id, created_by, amount, status, expires_at,
               idempotency_key, idempotency_fingerprint, created_at, updated_at
-            )
-            select
-              ${s.id}, a.id, ${s.storeId}, ${s.paymentLinkId}, ${s.createdBy}, ${s.amount.toString()}::bigint,
-              'created', ${s.expiresAt}::timestamptz, ${s.idempotency?.key ?? null}, ${s.idempotency?.fingerprint ?? null},
-              ${s.createdAt}::timestamptz, ${s.createdAt}::timestamptz
-            from accounts a
-            where a.id = ${s.accountId}
-              and (a.monthly_limit is null or ${s.amount.toString()}::bigint + ${collectedThisMonth(sql, s.accountId)} <= a.monthly_limit)
-            returning *
+            ) values (
+              ${s.id}, ${s.accountId}, ${s.storeId}, ${s.paymentLinkId}, ${s.createdBy}, ${s.amount.toString()},
+              'created', ${s.expiresAt}, ${s.idempotency?.key ?? null}, ${s.idempotency?.fingerprint ?? null},
+              ${s.createdAt}, ${s.createdAt}
+            ) returning *
           `;
-          if (!row) throw new MonthlyLimitReached();
           for (const r of s.references) {
             await tx`insert into session_references (session_id, network, type, value) values (${s.id}, ${r.network}, ${r.type}, ${r.value})`;
           }
           await recordSessionEvent(tx, s.id, null, "created", s.createdAt);
-          return toSession({ ...row, payment_references: s.references });
+          return toSession({ ...row!, payment_references: s.references });
         });
       } catch (error) {
         const kind = conflictKind(error);

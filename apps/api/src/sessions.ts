@@ -1,8 +1,7 @@
 import { expiresAt, formatUsdc, generateMemoId, memoReference, type RandomBytes } from "@capipay/domain";
-import { ApiError } from "./app";
 import { newId, randomBytes } from "./auth";
 import { STELLAR_TESTNET, stellarMemo } from "./networks";
-import { MonthlyLimitReached, SessionConflict, type CheckoutSession, type SessionEvent, type SessionRepository } from "./session-repository";
+import { SessionConflict, type CheckoutSession, type SessionEvent, type SessionRepository } from "./session-repository";
 
 /** A random 63-bit memo collides with odds near 2^-63; a few retries are plenty. */
 const REFERENCE_ATTEMPTS = 5;
@@ -42,9 +41,6 @@ export async function insertSession(deps: SessionServiceDeps, input: SessionInpu
         idempotency: input.idempotency,
       });
     } catch (error) {
-      if (error instanceof MonthlyLimitReached) {
-        throw new ApiError(422, "monthly_limit_reached", "This business has reached what it can collect this month");
-      }
       if (!(error instanceof SessionConflict && error.kind === "reference")) throw error;
     }
   }

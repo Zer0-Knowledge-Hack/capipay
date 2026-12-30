@@ -40,8 +40,3 @@ alter table checkout_sessions
   alter column store_id set not null,
   -- The person who made the charge. Null for a payment link or an API key.
   add column created_by text references members (id);
-
--- What an account can collect in a calendar month (UTC), in 7-decimal units. Null: no limit.
-alter table accounts add column monthly_limit bigint default 3000000000 check (monthly_limit >= 0);
-
-create index payouts_account_created_at_idx on payouts (account_id, created_at);

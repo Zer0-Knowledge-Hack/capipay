@@ -6,9 +6,6 @@ export interface Account {
   name: string;
   /** Where the merchant is paid out on each network it has set up. */
   payoutDestinations: Partial<Record<NetworkId, PayoutDestination>>;
-  /** What it can collect in a calendar month (UTC). Null: no limit. */
-  monthlyLimit: bigint | null;
-  collectedThisMonth: bigint;
   createdAt: Date;
 }
 
@@ -39,8 +36,6 @@ export interface Repository {
 interface AccountRow {
   id: string;
   name: string;
-  monthly_limit: string | null;
-  collected: string;
   created_at: Date;
 }
 
@@ -60,12 +55,6 @@ interface StoreRow {
   created_at: Date;
 }
 
-/** What the account `accountId` has collected this month: the sales already settled. */
-export const collectedThisMonth = (sql: Sql, accountId: string) => sql`
-  (select coalesce(sum(gross), 0) from payouts
-   where account_id = ${accountId} and created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc')
-`;
-
 function toAccount(row: AccountRow, payouts: PayoutRow[]): Account {
   const payoutDestinations: Account["payoutDestinations"] = {};
   for (const p of payouts) {
@@ -76,8 +65,6 @@ function toAccount(row: AccountRow, payouts: PayoutRow[]): Account {
     id: row.id,
     name: row.name,
     payoutDestinations,
-    monthlyLimit: row.monthly_limit === null ? null : BigInt(row.monthly_limit),
-    collectedThisMonth: BigInt(row.collected),
     createdAt: row.created_at,
   };
 }
@@ -93,7 +80,7 @@ const toStore = (row: StoreRow): Store => ({
 
 export function createRepository(sql: Sql): Repository {
   async function getAccount(id: string): Promise<Account | null> {
-    const [row] = await sql<AccountRow[]>`select *, ${collectedThisMonth(sql, id)} as collected from accounts where id = ${id}`;
+    const [row] = await sql<AccountRow[]>`select * from accounts where id = ${id}`;
     if (!row) return null;
     return toAccount(row, await sql<PayoutRow[]>`select network, address, memo_type, memo from payout_destinations where account_id = ${id}`);
   }
@@ -101,7 +88,7 @@ export function createRepository(sql: Sql): Repository {
   return {
     async createAccount({ id, name, apiKeyId, keyHash }) {
       return sql.begin(async (tx) => {
-        const [row] = await tx<AccountRow[]>`insert into accounts (id, name) values (${id}, ${name}) returning *, 0 as collected`;
+        const [row] = await tx<AccountRow[]>`insert into accounts (id, name) values (${id}, ${name}) returning *`;
         await tx`insert into api_keys (id, account_id, key_hash) values (${apiKeyId}, ${id}, ${keyHash})`;
         return toAccount(row!, []);
       });
