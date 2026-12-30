@@ -1,5 +1,6 @@
 import { isValidAccountId } from "@capipay/domain";
 import { z } from "zod";
+import type { QueueBinding } from "./webhook-queue";
 
 /** The Workers Rate Limiting binding: `success` is false once the key is over its limit. */
 export interface RateLimiter {
@@ -26,6 +27,8 @@ export interface Bindings {
   PAYOUT_SENDER?: AlarmNamespace | undefined;
   /** Secret seed of RECEIVING_ACCOUNT. Left out of `Config`: only the payout sender reads it. */
   PAYOUT_SECRET?: string | undefined;
+  WEBHOOK_QUEUE?: QueueBinding | undefined;
+  WEBHOOK_DISPATCHER?: AlarmNamespace | undefined;
 }
 
 /** The namespace binding of a Durable Object with an alarm loop, as far as the Worker uses it. */
