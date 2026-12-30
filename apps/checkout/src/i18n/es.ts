@@ -9,6 +9,7 @@ export const es: Dict = {
   scan: "Escanéalo con una wallet de Stellar",
   qrLabel: "Código QR con los datos del pago",
   openWallet: "Abrir en mi wallet",
+  openWalletHelp: "¿No se abrió nada? En una computadora, copia la dirección de abajo y envía el pago desde tu wallet.",
   manual: "O envíalo tú mismo",
   assetIssuer: "Emisor del activo",
   sendExactly: (amount) => `Envía ${amount}`,
