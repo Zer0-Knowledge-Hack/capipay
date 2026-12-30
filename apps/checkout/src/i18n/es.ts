@@ -66,6 +66,10 @@ export const es: Dict = {
   },
   expiredShort: (paid) => `Recibimos ${paid} antes de que terminara el tiempo. Contacta al vendedor y no envíes nada más.`,
   shop: {
+    testnet: "Tienda de prueba: sin dinero real",
+    emptyCart: "Tu carrito está vacío. Agrega algo para empezar.",
+    categories: "Categorías",
+    buyingAt: "Estás comprando en",
     title: "Tienda",
     intro: "Elige lo que quieres y paga todo junto.",
     empty: "Todavía no hay nada a la venta.",

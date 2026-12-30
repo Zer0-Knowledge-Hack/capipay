@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { ApiFailure, type Api, type FailureReason } from "./api";
 import { linesOf, parseCart, toItems, totalOf, type Cart, type Shop } from "./cart";
-import type { Dict } from "./i18n";
-import { CartLines, ProductPicker } from "./picker";
+import type { Dict, Lang } from "./i18n";
+import { CartLines, categoriesOf, ProductPicker, shelfId } from "./picker";
 import type { PublicSession } from "./session";
 
 const key = (shopId: string) => `capipay.cart.${shopId}`;
@@ -25,10 +25,29 @@ export const forgetCart = (shopId: string): void => saveCart(shopId, {});
 
 const reasonOf = (error: unknown): FailureReason => (error instanceof ApiFailure ? error.reason : "unavailable");
 
-export function ShopPage({ t, api, shopId, onSession, onFailure }: {
+/** Who sells: the first thing a buyer needs to know. */
+export function ShopIdentity({ t, lang, shop: { store, products } }: { t: Dict; lang: Lang; shop: Shop }) {
+  const place = store.country && new Intl.DisplayNames([lang], { type: "region" }).of(store.country);
+  const about = [store.business !== store.name && store.business, place].filter(Boolean).join(" · ");
+  return (
+    <section className="identity">
+      <span className="avatar" aria-hidden="true">{[...store.name.trim()][0]?.toUpperCase()}</span>
+      <div>
+        <h1>{store.name}</h1>
+        {about && <p className="note">{about}</p>}
+      </div>
+      <p className="about-store">{store.description || (products.length === 0 ? t.shop.empty : t.shop.intro)}</p>
+      <p className="tag">{t.shop.testnet}</p>
+    </section>
+  );
+}
+
+export function ShopPage({ t, lang, api, shopId, onOpen, onSession, onFailure }: {
   t: Dict;
+  lang: Lang;
   api: Api;
   shopId: string;
+  onOpen: (store: Shop["store"]) => void;
   onSession: (session: PublicSession) => void;
   /** The shop could not be opened at all. */
   onFailure: (reason: FailureReason) => void;
@@ -41,7 +60,7 @@ export function ShopPage({ t, api, shopId, onSession, onFailure }: {
 
   useEffect(() => {
     let left = false;
-    api.getShop(shopId).then((next) => !left && setShop(next), (error: unknown) => !left && onFailure(reasonOf(error)));
+    api.getShop(shopId).then((next) => !left && (setShop(next), onOpen(next.store)), (error: unknown) => !left && onFailure(reasonOf(error)));
     return () => void (left = true);
   }, [shopId]);
 
@@ -72,23 +91,34 @@ export function ShopPage({ t, api, shopId, onSession, onFailure }: {
     }
   };
   const s = t.shop;
+  const categories = categoriesOf(shop.products);
   return (
     <>
-      <section className="card summary">
-        {shop.store.business !== shop.store.name && <p className="label">{shop.store.business}</p>}
-        <h1>{shop.store.name}</h1>
-        <p>{shop.products.length === 0 ? s.empty : s.intro}</p>
-      </section>
-      <ProductPicker t={s} products={shop.products} cart={cart} onChange={change} />
-      {problem && <p className="card note offline" role="alert">{s.problems[problem as keyof typeof s.problems] ?? s.problems.unavailable}</p>}
-      {count > 0 && (
-        <section className="card cart" aria-label={s.cart}>
-          <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}><span>{s.cartOf(count)}</span><span>{open ? s.hide : s.see}</span></button>
-          {open && <CartLines t={s} lines={lines} cart={cart} onChange={change} />}
-          <p className="total"><span>{s.total}</span><span>{total} USDC</span></p>
-          <button type="button" className="button" disabled={busy} onClick={() => void pay()}>{s.pay}</button>
-        </section>
+      <ShopIdentity t={t} lang={lang} shop={shop} />
+      {categories.length > 1 && (
+        <div className="categories" role="group" aria-label={s.categories}>
+          {categories.map((category, i) => (
+            <button key={category ?? ""} type="button" onClick={() => document.getElementById(shelfId(i))?.scrollIntoView({ behavior: "smooth" })}>{category ?? s.otherProducts}</button>
+          ))}
+        </div>
       )}
+      <div className="counter">
+        <div className="shelves"><ProductPicker t={s} products={shop.products} cart={cart} onChange={change} /></div>
+        {shop.products.length > 0 && (
+          <section className={`card cart ${count === 0 ? "cart--empty" : ""} ${open ? "cart--open" : ""}`} aria-label={s.cart}>
+            <h2>{s.cartOf(count)}</h2>
+            {count === 0 ? <p className="note">{s.emptyCart}</p> : (
+              <>
+                <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}><span>{s.cartOf(count)}</span><span>{open ? s.hide : s.see}</span></button>
+                <CartLines t={s} lines={lines} cart={cart} onChange={change} />
+                {problem && <p className="note offline" role="alert">{s.problems[problem as keyof typeof s.problems] ?? s.problems.unavailable}</p>}
+                <p className="total"><span>{s.total}</span><span>{total} USDC</span></p>
+                <button type="button" className="button" disabled={busy} onClick={() => void pay()}>{s.pay}</button>
+              </>
+            )}
+          </section>
+        )}
+      </div>
     </>
   );
 }

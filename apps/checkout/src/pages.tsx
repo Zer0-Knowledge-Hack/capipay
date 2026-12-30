@@ -123,11 +123,13 @@ export interface SessionPageProps {
   /** The payment link this session came from, if the page knows it. */
   restartHref?: string | undefined;
   fromShop?: boolean;
+  /** The shop of the cart. The API never tells a buyer who a payment is for. */
+  seller?: string | undefined;
   /** Paying from a wallet extension of this browser, if it has one that can. */
   extension?: ExtensionPay | null;
 }
 
-export function SessionPage({ t, session, now, offline, restartHref, fromShop = false, extension = null }: SessionPageProps) {
+export function SessionPage({ t, session, now, offline, restartHref, fromShop = false, seller, extension = null }: SessionPageProps) {
   const view = viewOf(session, now);
   const amount = `${session.amount} ${session.currency}`;
   const paid = `${session.paid_total} ${session.currency}`;
@@ -140,6 +142,7 @@ export function SessionPage({ t, session, now, offline, restartHref, fromShop = 
     <>
       <section className="card summary">
         <StateOrnament view={view} />
+        {seller && <p className="note seller">{t.shop.buyingAt} <strong>{seller}</strong></p>}
         {/* Announced when the state changes. The countdown stays out of it. */}
         <div role="status">
           {copy.title === copy.label ? <h1 className="label">{copy.label}</h1> : <><p className="label">{copy.label}</p><h1>{copy.title}</h1></>}

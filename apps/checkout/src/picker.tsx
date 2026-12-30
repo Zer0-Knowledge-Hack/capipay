@@ -27,13 +27,18 @@ const Price = ({ variant }: { variant: Variant }) => (
 
 const fullName = (product: Product, variant: Variant) => (variant.name ? `${product.name} ${variant.name}` : product.name);
 
+/** What has no category goes last. */
+export const categoriesOf = (products: Product[]): (string | null)[] =>
+  [...new Set(products.map((p) => p.category))].sort((a, b) => Number(a === null) - Number(b === null));
+export const shelfId = (at: number): string => `shelf-${at}`;
+
 /** Products by category, each with its quantities. */
 export function ProductPicker({ t, products, cart, onChange }: { t: Text; products: Product[]; cart: Cart; onChange: (cart: Cart) => void }) {
-  const categories = [...new Set(products.map((p) => p.category))].sort((a, b) => Number(a === null) - Number(b === null));
+  const categories = categoriesOf(products);
   return (
     <>
-      {categories.map((category) => (
-        <section key={category ?? ""} className="shelf">
+      {categories.map((category, i) => (
+        <section key={category ?? ""} id={shelfId(i)} className="shelf">
           {categories.length > 1 && <h2>{category ?? t.otherProducts}</h2>}
           {products.filter((p) => p.category === category).map((product) => (
             <article key={product.id} className="card product">

@@ -20,6 +20,7 @@ header select {
 }
 main { position: relative; flex: 1; width: min(100% - 32px, 448px); margin: -64px auto 24px; display: grid; gap: 16px; align-content: start; }
 footer { padding: 16px; text-align: center; font-size: 15px; color: var(--ink-muted); }
+footer a { color: inherit; font-weight: 700; }
 
 .card { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface-raised); }
 .summary { display: grid; gap: 12px; }

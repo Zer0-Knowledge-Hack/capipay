@@ -64,6 +64,10 @@ export const en = {
   },
   expiredShort: (paid: string) => `We received ${paid} before the time was over. Contact the seller, and do not send anything else.`,
   shop: {
+    testnet: "Test shop: no real money",
+    emptyCart: "Your cart is empty. Add something to start.",
+    categories: "Categories",
+    buyingAt: "You are buying at",
     title: "Shop",
     intro: "Choose what you want and pay it all together.",
     empty: "There is nothing for sale yet.",
