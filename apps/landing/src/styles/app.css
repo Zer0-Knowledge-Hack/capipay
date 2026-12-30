@@ -641,6 +641,12 @@ a {
   text-decoration: none;
 }
 
+.site-footer__links {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
 .site-footer a:hover {
   text-decoration: underline;
 }

@@ -9,7 +9,7 @@ export const ptBR: Dict = {
   },
   header: {
     skip: "Pular para o conteúdo",
-    nav: { how: "Como funciona", pricing: "Preços", developers: "Desenvolvedores" },
+    nav: { how: "Como funciona", pricing: "Preços", developers: "Desenvolvedores", docs: "Documentação" },
     navLabel: "Principal",
     languageLabel: "Idioma",
     cta: "Testar na testnet",
@@ -78,7 +78,7 @@ export const ptBR: Dict = {
     title: "Uma API. O mesmo motor que os links usam.",
     text: "Crie sessões de checkout no seu SaaS e consulte o status delas. Os links de pagamento usam esta mesma API pública. Os webhooks assinados estão em desenvolvimento.",
     codeLabel: "Exemplo ilustrativo",
-    cta: "Ver o código",
+    cta: "Ler a documentação",
   },
   pricing: {
     eyebrow: "Preços",

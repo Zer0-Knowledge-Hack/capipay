@@ -9,7 +9,7 @@ export const es: Dict = {
   },
   header: {
     skip: "Saltar al contenido",
-    nav: { how: "Cómo funciona", pricing: "Precios", developers: "Desarrolladores" },
+    nav: { how: "Cómo funciona", pricing: "Precios", developers: "Desarrolladores", docs: "Documentación" },
     navLabel: "Principal",
     languageLabel: "Idioma",
     cta: "Probar en testnet",
@@ -78,7 +78,7 @@ export const es: Dict = {
     title: "Una API. El mismo motor que usan los links.",
     text: "Crea sesiones de checkout desde tu SaaS y consulta su estado. Los links de pago usan esta misma API pública. Los webhooks firmados están en desarrollo.",
     codeLabel: "Ejemplo ilustrativo",
-    cta: "Ver el código",
+    cta: "Leer la documentación",
   },
   pricing: {
     eyebrow: "Precios",

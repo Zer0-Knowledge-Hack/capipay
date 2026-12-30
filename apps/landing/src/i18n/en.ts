@@ -7,7 +7,7 @@ export const en = {
   },
   header: {
     skip: "Skip to content",
-    nav: { how: "How it works", pricing: "Pricing", developers: "Developers" },
+    nav: { how: "How it works", pricing: "Pricing", developers: "Developers", docs: "Docs" },
     navLabel: "Main",
     languageLabel: "Language",
     cta: "Try it on testnet",
@@ -76,7 +76,7 @@ export const en = {
     title: "One API. The same engine the links use.",
     text: "Create checkout sessions from your SaaS and ask for their status. The payment links run on this same public API. Signed webhooks are in progress.",
     codeLabel: "Illustrative example",
-    cta: "See the code",
+    cta: "Read the documentation",
   },
   pricing: {
     eyebrow: "Pricing",
