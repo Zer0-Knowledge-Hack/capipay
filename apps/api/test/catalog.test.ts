@@ -106,7 +106,7 @@ describe.skipIf(!hasDatabase)("the shop", () => {
     await at(large, { available: false });
     await api.call("PUT", `/v1/products/${latte.id}`, key, { ...LATTE, discount_percent: 10, variants: latte.variants });
     const page = await view();
-    expect(page.store).toEqual({ id: main, name: "Cafe Lima", business: "Cafe Lima", country: null });
+    expect(page.store).toEqual({ id: main, name: "Cafe Lima", business: "Cafe Lima", country: null, description: "" });
     expect(page.products).toEqual([{
       id: latte.id, name: "Latte", description: "With oat milk", category: "Coffee", photo_id: null, discount_percent: 10,
       variants: [{ id: small, name: "Small", price: "2.70", list_price: "3.00", max_quantity: 99 }],

@@ -60,6 +60,7 @@ export interface Shop {
   name: string;
   business: string;
   country: string | null;
+  description: string;
 }
 
 export type ProductWrite = "saved" | "exists" | "not_found" | "invalid_variant" | "too_many";
@@ -260,11 +261,11 @@ export function createCatalogRepository(sql: Sql): CatalogRepository {
     },
 
     async findShop(storeId) {
-      const [row] = await sql<{ id: string; account_id: string; name: string; business: string; country: string | null }[]>`
-        select s.id, s.account_id, s.name, s.country, a.name as business
+      const [row] = await sql<{ id: string; account_id: string; name: string; business: string; country: string | null; description: string }[]>`
+        select s.id, s.account_id, s.name, s.country, s.description, a.name as business
         from stores s join accounts a on a.id = s.account_id where s.id = ${storeId} and s.shop_enabled
       `;
-      return row ? { storeId: row.id, accountId: row.account_id, name: row.name, business: row.business, country: row.country } : null;
+      return row ? { storeId: row.id, accountId: row.account_id, name: row.name, business: row.business, country: row.country, description: row.description } : null;
     },
 
     async defaultStore(accountId) {

@@ -207,7 +207,7 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
     await enforce(deps.viewLimiter, `shop:${clientIp(c)}`);
     const shop = await findShop(c.req.param("id"));
     const offers = await catalog.listOffers(shop.accountId, shop.storeId);
-    return c.json({ store: { id: shop.storeId, name: shop.name, business: shop.business, country: shop.country }, products: offersJson(offers, now()) });
+    return c.json({ store: { id: shop.storeId, name: shop.name, business: shop.business, country: shop.country, description: shop.description }, products: offersJson(offers, now()) });
   });
 
   app.post("/v1/public/shops/:id/sessions", async (c) => {

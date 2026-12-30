@@ -49,6 +49,25 @@ describe.skipIf(!hasDatabase)("stores", () => {
   });
 });
 
+describe.skipIf(!hasDatabase)("the description of a store", () => {
+  test("is what its buyers read in the shop, and other changes keep it", async () => {
+    const { owner, storeId } = await business("ds-1");
+    expect((await owner.call("GET", "/v1/stores")).body.data[0].description).toBe("");
+    const changed = await owner.call("PATCH", `/v1/stores/${storeId}`, { description: "  Coffee from Los Yungas.  ", shop_enabled: true });
+    expect([changed.status, changed.body.description]).toEqual([200, "Coffee from Los Yungas."]);
+    await owner.call("PATCH", `/v1/stores/${storeId}`, { name: "Sur" });
+    const shop = await api.call("GET", `/v1/public/shops/${storeId}`);
+    expect(shop.body.store).toMatchObject({ name: "Sur", description: "Coffee from Los Yungas." });
+    expect((await owner.call("PATCH", `/v1/stores/${storeId}`, { description: "" })).body.description).toBe("");
+  });
+
+  test("has a limit", async () => {
+    const { owner, storeId } = await business("ds-2");
+    expect((await owner.call("PATCH", `/v1/stores/${storeId}`, { description: "x".repeat(200) })).status).toBe(200);
+    expect(code(await owner.call("PATCH", `/v1/stores/${storeId}`, { description: "x".repeat(201) }))).toEqual([400, "invalid_request"]);
+  });
+});
+
 describe.skipIf(!hasDatabase)("people at their stores", () => {
   test("a manager handles the links of their stores and no others", async () => {
     const { owner, manager, storeId, main } = await business("mg-1");

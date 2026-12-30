@@ -16,6 +16,8 @@ export interface Store {
   accountId: string;
   name: string;
   country: string | null;
+  /** What its buyers read in the public shop. Empty: nothing. */
+  description: string;
   /** Used for a sale that names no store. One per account. */
   isDefault: boolean;
   /** Anybody with its address can see what it sells and buy. */
@@ -32,7 +34,7 @@ export interface Repository {
   setPayoutDestination(accountId: string, network: NetworkId, destination: PayoutDestination): Promise<Account | null>;
   createStore(input: { id: string; accountId: string; name: string; country: string | null }): Promise<Store>;
   /** Changes only what is given. Null when the account has no such store. */
-  updateStore(accountId: string, id: string, changes: { name?: string | undefined; country?: string | null | undefined; shopEnabled?: boolean | undefined }): Promise<Store | null>;
+  updateStore(accountId: string, id: string, changes: { name?: string | undefined; country?: string | null | undefined; description?: string | undefined; shopEnabled?: boolean | undefined }): Promise<Store | null>;
   /** The default store first, then the oldest. */
   listStores(accountId: string): Promise<Store[]>;
 }
@@ -56,6 +58,7 @@ interface StoreRow {
   account_id: string;
   name: string;
   country: string | null;
+  description: string;
   is_default: boolean;
   shop_enabled: boolean;
   created_at: Date;
@@ -81,6 +84,7 @@ const toStore = (row: StoreRow): Store => ({
   accountId: row.account_id,
   name: row.name,
   country: row.country,
+  description: row.description,
   isDefault: row.is_default,
   shopEnabled: row.shop_enabled,
   createdAt: row.created_at,
@@ -134,11 +138,12 @@ export function createRepository(sql: Sql): Repository {
       return toStore(row!);
     },
 
-    async updateStore(accountId, id, { name, country, shopEnabled }) {
+    async updateStore(accountId, id, { name, country, description, shopEnabled }) {
       const [row] = await sql<StoreRow[]>`
         update stores set
           name = coalesce(${name ?? null}, name),
           country = case when ${country !== undefined} then ${country ?? null} else country end,
+          description = coalesce(${description ?? null}, description),
           shop_enabled = coalesce(${shopEnabled ?? null}, shop_enabled)
         where id = ${id} and account_id = ${accountId} returning *
       `;
