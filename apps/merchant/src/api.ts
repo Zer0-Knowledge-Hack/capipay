@@ -11,7 +11,7 @@ export interface Account {
   payout_address: { address: string; memo: Memo | null } | null;
   collected_this_month: string;
 }
-export interface Store { id: string; name: string; country: string | null; is_default: boolean; shop_enabled: boolean }
+export interface Store { id: string; name: string; country: string | null; description: string; is_default: boolean; shop_enabled: boolean }
 export interface Invitation { id: string; name: string; role: Role; store_ids: string[]; expires_at: string }
 export interface Team { members: Member[]; invitations: Invitation[] }
 export interface PaymentLink { id: string; store_id: string; name: string; amount: string; active: boolean }
@@ -118,7 +118,7 @@ export function createApi(send: (url: string, init: RequestInit) => Promise<Resp
     setPayout: (address: string, memo: Memo | null) => request<Account>("PUT", "account/payout_address", { address, memo }),
     stores: () => list<Store>("stores"),
     createStore: (name: string, country: string | null) => request<Store>("POST", "stores", { name, country }),
-    updateStore: (id: string, changes: { name?: string; country?: string | null; shop_enabled?: boolean }) => request<Store>("PATCH", `stores/${id}`, changes),
+    updateStore: (id: string, changes: { name?: string; country?: string | null; description?: string; shop_enabled?: boolean }) => request<Store>("PATCH", `stores/${id}`, changes),
     products: () => list<CatalogProduct>("products"),
     createProduct: (input: ProductInput, key: string) => request<CatalogProduct>("POST", "products", input, { "idempotency-key": key }),
     updateProduct: (id: string, input: ProductInput) => request<CatalogProduct>("PUT", `products/${id}`, input),

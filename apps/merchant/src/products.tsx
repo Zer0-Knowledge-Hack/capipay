@@ -17,7 +17,6 @@ export function Products({ role }: { role: Role }) {
   };
   return (
     <>
-      <h1>{t.nav.products}</h1>
       <p>{t.productsIntro}</p>
       <Loaded of={data}>
         {({ products, stores }) => {
@@ -27,11 +26,22 @@ export function Products({ role }: { role: Role }) {
               <datalist id="categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
               {role === "owner" && (editing === "new"
                 ? <Editor onDone={done} onCancel={() => setEditing(null)} />
-                : <button type="button" className="button" onClick={() => setEditing("new")}>{t.newProduct}</button>)}
+                : <button type="button" className="button button--fit" onClick={() => setEditing("new")}>{t.newProduct}</button>)}
               {products.length === 0 && editing !== "new" && <p className="note">{t.noProducts}</p>}
-              {products.map((p) => editing === p.id
-                ? <Editor key={p.id} product={p} onDone={done} onCancel={() => setEditing(null)} />
-                : <ProductCard key={p.id} product={p} stores={stores} onEdit={role === "owner" ? () => setEditing(p.id) : null} onChange={data.reload} />)}
+              {[...categories, null].map((category) => {
+                const those = products.filter((p) => p.category === category);
+                if (those.length === 0) return null;
+                return (
+                  <section key={category ?? ""} className="stack">
+                    {categories.length > 0 && <h2>{category ?? t.noCategory}</h2>}
+                    <div className="grid">
+                      {those.map((p) => editing === p.id
+                        ? <Editor key={p.id} product={p} onDone={done} onCancel={() => setEditing(null)} />
+                        : <ProductCard key={p.id} product={p} stores={stores} onEdit={role === "owner" ? () => setEditing(p.id) : null} onChange={data.reload} />)}
+                    </div>
+                  </section>
+                );
+              })}
             </>
           );
         }}
@@ -48,8 +58,7 @@ function ProductCard({ product, stores, onEdit, onChange }: { product: CatalogPr
       <div className="item">
         {product.photo_id && <img src={`/v1/public/product_photos/${product.photo_id}`} alt="" width="64" height="64" />}
         <div>
-          <h2>{product.name}</h2>
-          {product.category && <p className="note">{product.category}</p>}
+          <h3>{product.name}</h3>
           {product.variants.map((v) => <p key={v.id}>{v.name} <span className="data">{v.price} USDC</span></p>)}
           {product.discount_percent > 0 && <p className="note">{t.discountNow(product.discount_percent)}</p>}
         </div>

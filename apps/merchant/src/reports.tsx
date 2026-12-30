@@ -7,7 +7,7 @@ const EXPLORER = "https://stellar.expert/explorer/testnet/tx";
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const STATUSES: Sale["status"][] = ["paid", "pending", "partially_paid", "expired", "late_payment", "refunded", "partially_refunded"];
 
-const queryOf = (values: Record<string, string>) => new URLSearchParams(Object.entries({ ...values, tz: TIME_ZONE }).filter(([, value]) => value !== "")).toString();
+export const queryOf = (values: Record<string, string>) => new URLSearchParams(Object.entries({ ...values, tz: TIME_ZONE }).filter(([, value]) => value !== "")).toString();
 const country = (code: string, lang: string) => new Intl.DisplayNames(lang, { type: "region" }).of(code) ?? code;
 
 function usePeriod(first: Exclude<Preset, "custom">) {
@@ -75,7 +75,6 @@ export function Reports({ role }: { role: Role }) {
   const brand = filter.scope === "brand";
   return (
     <>
-      <h1>{t.nav.reports}</h1>
       <div className="filters">
         <PeriodFilter {...period} />
         {franchises > 0 && (
@@ -109,11 +108,13 @@ function Results({ report, brand, loading }: { report: Report; brand: boolean; l
       {totals.sales === 0 ? <p className="card">{t.noSales}</p> : (
         <>
           <Columns buckets={bucketsOf(report.by_day)} />
+          <div className="grid">
           <Ranking title={t.byBusiness} rows={named(report.by_business, "")} />
           <Ranking title={t.byStore} rows={named(report.by_store, "")} />
           <Ranking title={t.byCountry} rows={report.by_country.map((g) => ({ ...g, name: g.id === null ? t.noCountry : country(g.id, lang) }))} />
           <Ranking title={t.byPerson} rows={named(report.by_member, t.online)} />
           <Ranking title={t.topProducts} least={1} rows={report.top_products.map((p) => ({ ...p, sales: null, name: `${p.quantity} × ${p.name}` }))} />
+          </div>
         </>
       )}
     </div>
@@ -218,7 +219,6 @@ export function Sales({ role }: { role: Role }) {
   const query = queryOf({ ...period.period, store_id: store, status });
   return (
     <>
-      <h1>{t.nav.sales}</h1>
       <div className="filters">
         <PeriodFilter {...period} />
         {(stores.data?.length ?? 0) > 1 && <Choice label={t.store} value={store} onChange={setStore} options={[["", t.allOfThem], ...stores.data!.map((s): [string, string] => [s.id, s.name])]} />}
@@ -247,7 +247,7 @@ function SaleList({ query }: { query: string }) {
         return (
           <>
             {page.data.length === 0 && <p className="card">{t.noSales}</p>}
-            {[...page.data, ...(more?.data ?? [])].map((sale) => <SaleCard key={sale.id} sale={sale} />)}
+            {page.data.length > 0 && <section className="card"><SaleRows sales={[...page.data, ...(more?.data ?? [])]} /></section>}
             <Failure code={failure} />
             {cursor !== null && <button type="button" className="button button--quiet" disabled={busy} onClick={() => void load()}>{t.more}</button>}
           </>
@@ -263,18 +263,39 @@ function useTime() {
   return (iso: string) => time.format(new Date(iso));
 }
 
-function SaleCard({ sale }: { sale: SaleRow }) {
-  const { t } = useText();
-  const time = useTime();
-  const [open, setOpen] = useState(false);
+/** One line per sale, under the day it was made. A line opens the story of its sale. */
+export function SaleRows({ sales }: { sales: SaleRow[] }) {
+  const { lang } = useText();
+  const day = new Intl.DateTimeFormat(lang, { weekday: "long", day: "numeric", month: "long" });
+  const days = [...new Set(sales.map((sale) => dayOf(new Date(sale.created_at))))];
   return (
-    <section className="card">
-      <div className="split"><h2 className="data">{sale.amount} USDC</h2><span className={sale.status === "paid" ? "good" : "note"}>{t.statuses[sale.status]}</span></div>
-      <p className="note">{[time(sale.created_at), sale.store_name, sale.member_name ?? t.online].join(" · ")}</p>
-      {sale.items && <p>{sale.items.map((i) => `${i.quantity} × ${[i.name, i.variant_name].filter(Boolean).join(" ")}`).join(", ")}</p>}
-      <div className="actions"><button type="button" className="small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t.hide : t.details}</button></div>
+    <>
+      {days.map((date) => {
+        const those = sales.filter((sale) => dayOf(new Date(sale.created_at)) === date);
+        return (
+          <div key={date} className="day">
+            <h3 className="label">{day.format(new Date(those[0]!.created_at))}</h3>
+            <div className="rows">{those.map((sale) => <SaleLine key={sale.id} sale={sale} />)}</div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function SaleLine({ sale }: { sale: SaleRow }) {
+  const { t, lang } = useText();
+  const [open, setOpen] = useState(false);
+  const hour = new Intl.DateTimeFormat(lang, { timeStyle: "short" }).format(new Date(sale.created_at));
+  const what = sale.items?.map((i) => `${i.quantity} × ${[i.name, i.variant_name].filter(Boolean).join(" ")}`).join(", ") ?? t.anAmount;
+  return (
+    <div className="line">
+      <button type="button" className="sale" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="what"><strong>{what}</strong><small>{[hour, sale.store_name, sale.member_name ?? t.online].join(" · ")}</small></span>
+        <span className="money"><strong className="data">{sale.amount} USDC</strong><span className={`status status--${sale.status}`}>{t.statuses[sale.status]}</span></span>
+      </button>
       {open && <Story id={sale.id} />}
-    </section>
+    </div>
   );
 }
 

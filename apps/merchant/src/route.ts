@@ -1,14 +1,28 @@
 import type { Role } from "./api";
 
-export type Page = "home" | "reports" | "sales" | "charge" | "products" | "links" | "stores" | "team" | "account";
+export type Page = "home" | "charge" | "links" | "sales" | "reports" | "products" | "stores" | "team" | "wallet" | "account";
+export type Section = "home" | "charge" | "sales" | "products" | "settings";
 
+/** The menu. Pages that are used together share a section, and are its tabs. */
+const SECTIONS: Record<Section, Page[]> = {
+  home: ["home"],
+  charge: ["charge", "links"],
+  sales: ["sales", "reports"],
+  products: ["products"],
+  settings: ["stores", "team", "wallet", "account"],
+};
+
+/** The first page of a role is the one it lands on. */
 const PAGES: Record<Role, Page[]> = {
-  owner: ["home", "charge", "sales", "reports", "products", "links", "stores", "team", "account"],
-  manager: ["charge", "sales", "reports", "products", "links", "account"],
+  owner: ["home", "charge", "links", "sales", "reports", "products", "stores", "team", "wallet", "account"],
+  manager: ["charge", "links", "sales", "reports", "products", "account"],
   cashier: ["charge", "sales", "account"],
 };
 
-export const pagesFor = (role: Role): Page[] => PAGES[role];
+export const tabsOf = (section: Section, role: Role): Page[] => SECTIONS[section].filter((page) => PAGES[role].includes(page));
+export const sectionsFor = (role: Role): Section[] => (Object.keys(SECTIONS) as Section[]).filter((section) => tabsOf(section, role).length > 0);
+export const sectionOf = (page: Page): Section => sectionsFor("owner").find((section) => SECTIONS[section].includes(page))!;
+export const pathOf = (page: Page): string => (page === "home" ? "/" : `/${page}`);
 
 /** The page of a path, or the first one of the role when it has no such page. */
 export function pageOf(path: string, role: Role): Page {

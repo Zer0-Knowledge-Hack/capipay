@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type Account, type Member, type Memo, type Role, type Store, type Team } from "./api";
 import { BrandCard } from "./brand";
 import { CHECKOUT } from "./sell";
-import { Failure, Field, Form, Loaded, PinField, Shown, useAction, useLoad, useText } from "./ui";
+import { Copy, Failure, Field, Form, Loaded, PinField, Shown, useAction, useLoad, useText } from "./ui";
 import { checkWallet, createWallet, type WalletState } from "./wallet";
 
 /** Latin America first, then the other countries where Latin Americans sell most. The API accepts every ISO code. */
@@ -27,16 +27,22 @@ function CountrySelect({ value, onChange }: { value: string | null; onChange: (c
 export function Stores() {
   const { t } = useText();
   const stores = useLoad(api.stores);
-  const [adding, setAdding] = useState(0);
+  const [editing, setEditing] = useState<string | null>(null);
+  const done = async () => {
+    await stores.reload();
+    setEditing(null);
+  };
+  const form = { onDone: done, onUnsure: stores.reload, onCancel: () => setEditing(null) };
   return (
     <>
-      <h1>{t.nav.stores}</h1>
       <p>{t.storesIntro}</p>
       <Loaded of={stores}>
         {(all) => (
           <>
-            {all.map((store) => <StoreForm key={store.id} store={store} onDone={stores.reload} />)}
-            <StoreForm key={`new-${adding}`} onDone={async () => (await stores.reload(), setAdding(adding + 1))} />
+            {editing === "new" ? <StoreForm {...form} /> : <button type="button" className="button button--fit" onClick={() => setEditing("new")}>{t.addStore}</button>}
+            {all.map((store) => editing === store.id
+              ? <StoreForm key={store.id} store={store} {...form} />
+              : <StoreCard key={store.id} store={store} onEdit={() => setEditing(store.id)} onChange={stores.reload} />)}
           </>
         )}
       </Loaded>
@@ -45,28 +51,49 @@ export function Stores() {
   );
 }
 
-function StoreForm({ store, onDone }: { store?: Store; onDone: () => Promise<void> }) {
+function StoreCard({ store, onEdit, onChange }: { store: Store; onEdit: () => void; onChange: () => Promise<void> }) {
+  const { t, lang } = useText();
+  const place = store.country ? new Intl.DisplayNames([lang], { type: "region" }).of(store.country) : t.noCountry;
+  return (
+    <section className="card">
+      <div className="split">
+        <div><h2>{store.name}</h2><p className="note">{[place, store.is_default && t.mainStore].filter(Boolean).join(" · ")}</p></div>
+        <button type="button" className="small" onClick={onEdit}>{t.edit}</button>
+      </div>
+      {store.description && <p>{store.description}</p>}
+      <PublicShop store={store} onChange={onChange} />
+    </section>
+  );
+}
+
+function StoreForm({ store, onDone, onUnsure, onCancel }: { store?: Store; onDone: () => Promise<void>; onUnsure: () => Promise<void>; onCancel: () => void }) {
   const { t } = useText();
   const [name, setName] = useState(store?.name ?? "");
   const [country, setCountry] = useState(store?.country ?? null);
-  const { busy, failure, run } = useAction(onDone);
-  const changed = store ? name.trim() !== store.name || country !== store.country : true;
+  const [description, setDescription] = useState(store?.description ?? "");
+  const { busy, failure, run } = useAction(onUnsure);
   const save = () => run(async () => {
-    if (store) await api.updateStore(store.id, { name: name.trim(), country });
+    if (store) await api.updateStore(store.id, { name: name.trim(), country, description: description.trim() });
     else await api.createStore(name.trim(), country);
     await onDone();
   });
   return (
     <section className="card">
       <h2>{store ? store.name : t.addStore}</h2>
-      {store?.is_default && <p className="note">{t.mainStore}</p>}
       <Form onSubmit={() => void save()}>
         <Field label={t.name} value={name} onChange={setName} />
         <CountrySelect value={country} onChange={setCountry} />
+        {store && (
+          <label className="field">
+            <span>{t.storeDescription}</span>
+            <textarea value={description} maxLength={200} rows={3} onChange={(event) => setDescription(event.target.value)} />
+            <small>{t.storeDescriptionHelp}</small>
+          </label>
+        )}
         <Failure code={failure} />
-        {changed && <button className="button" disabled={busy || !name.trim()}>{store ? t.save : t.addStore}</button>}
+        <button className="button" disabled={busy || !name.trim()}>{store ? t.save : t.addStore}</button>
       </Form>
-      {store && <PublicShop store={store} onChange={onDone} />}
+      <button type="button" className="text" disabled={busy} onClick={onCancel}>{t.cancel}</button>
     </section>
   );
 }
@@ -75,10 +102,12 @@ function PublicShop({ store, onChange }: { store: Store; onChange: () => Promise
   const { t } = useText();
   const { busy, failure, run } = useAction(onChange);
   const toggle = () => run(async () => (await api.updateStore(store.id, { shop_enabled: !store.shop_enabled }), await onChange()));
+  const url = `${CHECKOUT}/shop/${store.id}`;
   return (
-    <div className="stack">
-      <label className="check"><input type="checkbox" checked={store.shop_enabled} disabled={busy} onChange={() => void toggle()} />{t.shopOpen}</label>
-      {store.shop_enabled ? <><p className="note">{t.shopShare}</p><Shown text={`${CHECKOUT}/shop/${store.id}`} /></> : <p className="note">{t.shopClosed}</p>}
+    <div className="inset">
+      <label className="check"><input type="checkbox" checked={store.shop_enabled} disabled={busy} onChange={() => void toggle()} /><strong>{t.shopOpen}</strong></label>
+      <p className="note">{store.shop_enabled ? t.shopShare : t.shopClosed}</p>
+      {store.shop_enabled && <div className="actions"><Copy text={url} label={t.copyLink} /><a className="small" href={url} target="_blank" rel="noreferrer">{t.openShop}</a></div>}
       <Failure code={failure} />
     </div>
   );
@@ -91,16 +120,18 @@ export function People() {
     return { team, stores };
   });
   const [link, setLink] = useState<{ name: string; url: string } | null>(null);
-  const show = (name: string, token: string) => setLink({ name, url: `${location.origin}/join#${token}` });
+  const [inviting, setInviting] = useState(false);
+  const show = (name: string, token: string) => (setLink({ name, url: `${location.origin}/join#${token}` }), window.scrollTo(0, 0));
   return (
     <>
-      <h1>{t.nav.team}</h1>
       <p>{t.teamIntro}</p>
       {link && <section className="card card--notice" role="status"><p>{t.inviteReady(link.name)}</p><Shown text={link.url} /></section>}
       <Loaded of={data}>
         {({ team, stores }) => (
           <>
-            <Invite stores={stores} onUnsure={data.reload} onInvited={async (name, token) => (show(name, token), await data.reload())} />
+            {inviting
+              ? <Invite stores={stores} onUnsure={data.reload} onInvited={async (name, token) => (show(name, token), setInviting(false), await data.reload())} onCancel={() => setInviting(false)} />
+              : <button type="button" className="button button--fit" onClick={() => setInviting(true)}>{t.inviteTitle}</button>}
             <PeopleList team={team} stores={stores} onChange={data.reload} onLink={show} />
           </>
         )}
@@ -109,7 +140,7 @@ export function People() {
   );
 }
 
-function Invite({ stores, onUnsure, onInvited }: { stores: Store[]; onUnsure: () => Promise<void>; onInvited: (name: string, token: string) => Promise<void> }) {
+function Invite({ stores, onUnsure, onInvited, onCancel }: { stores: Store[]; onUnsure: () => Promise<void>; onInvited: (name: string, token: string) => Promise<void>; onCancel: () => void }) {
   const { t } = useText();
   const [name, setName] = useState("");
   const [role, setRole] = useState<Exclude<Role, "owner">>("cashier");
@@ -118,7 +149,6 @@ function Invite({ stores, onUnsure, onInvited }: { stores: Store[]; onUnsure: ()
   const invite = () => run(async () => {
     const { token } = await api.invite(name.trim(), role, chosen);
     await onInvited(name.trim(), token);
-    setName("");
   });
   const toggle = (id: string) => setChosen(chosen.includes(id) ? chosen.filter((s) => s !== id) : [...chosen, id]);
   return (
@@ -143,6 +173,7 @@ function Invite({ stores, onUnsure, onInvited }: { stores: Store[]; onUnsure: ()
         <Failure code={failure} />
         <button className="button" disabled={busy || !name.trim() || chosen.length === 0}>{t.invite}</button>
       </Form>
+      <button type="button" className="text" disabled={busy} onClick={onCancel}>{t.cancel}</button>
     </section>
   );
 }
@@ -157,27 +188,29 @@ function PeopleList(props: { team: Team; stores: Store[]; onChange: () => Promis
   return (
     <>
       <Failure code={failure} />
-      {team.members.map((m) => (
-        <section key={m.id} className="card">
-          <div className="split"><h2>{m.name}</h2><span className="note">{t.roles[m.role]}</span></div>
-          <p className="note">{m.email ?? where(m.store_ids)}</p>
-          {m.role !== "owner" && (
-            <div className="actions">
-              <button type="button" className="small" disabled={busy} onClick={() => reset(m)}>{t.reset}</button>
-              <button type="button" className="small" disabled={busy} onClick={() => remove(m)}>{t.remove}</button>
-            </div>
-          )}
-        </section>
-      ))}
-      {team.invitations.map((i) => (
-        <section key={i.id} className="card">
-          <div className="split"><h2>{i.name}</h2><span className="note">{t.pending}</span></div>
-          <p className="note">{t.roles[i.role]} · {where(i.store_ids)}</p>
-          <div className="actions">
-            <button type="button" className="small" disabled={busy} onClick={() => void run(async () => (await api.cancelInvitation(i.id), await onChange()))}>{t.cancelInvite}</button>
+      <section className="card rows">
+        {team.members.map((m) => (
+          <div key={m.id} className="line">
+            <div className="split"><h3>{m.name}</h3><span className="note">{t.roles[m.role]}</span></div>
+            <p className="note">{m.email ?? where(m.store_ids)}</p>
+            {m.role !== "owner" && (
+              <div className="actions">
+                <button type="button" className="small" disabled={busy} onClick={() => reset(m)}>{t.reset}</button>
+                <button type="button" className="small" disabled={busy} onClick={() => remove(m)}>{t.remove}</button>
+              </div>
+            )}
           </div>
-        </section>
-      ))}
+        ))}
+        {team.invitations.map((i) => (
+          <div key={i.id} className="line">
+            <div className="split"><h3>{i.name}</h3><span className="status">{t.pending}</span></div>
+            <p className="note">{t.roles[i.role]} · {where(i.store_ids)}</p>
+            <div className="actions">
+              <button type="button" className="small" disabled={busy} onClick={() => void run(async () => (await api.cancelInvitation(i.id), await onChange()))}>{t.cancelInvite}</button>
+            </div>
+          </div>
+        ))}
+      </section>
     </>
   );
 }
@@ -187,8 +220,6 @@ export function AccountPage({ member, onMember, onLeave }: { member: Member; onM
   const { busy, failure, run } = useAction();
   return (
     <>
-      <h1>{t.nav.account}</h1>
-      {member.role === "owner" && <Wallet />}
       <PinCard member={member} onDone={() => onMember({ ...member, has_pin: true })} />
       <section className="card">
         <Failure code={failure} />
@@ -230,7 +261,7 @@ function PinCard({ member, onDone }: { member: Member; onDone: () => void }) {
   );
 }
 
-function Wallet() {
+export function Wallet() {
   const { t } = useText();
   const account = useLoad(api.account);
   return (

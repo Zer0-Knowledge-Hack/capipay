@@ -120,11 +120,11 @@ export function StoreSelect({ stores, value, onChange }: { stores: Store[]; valu
   );
 }
 
-export function Copy({ text }: { text: string }) {
+export function Copy({ text, label }: { text: string; label?: string }) {
   const { t } = useText();
   const [done, setDone] = useState(false);
   const copy = () => navigator.clipboard.writeText(text).then(() => (setDone(true), window.setTimeout(() => setDone(false), 2000)), () => {});
-  return <button type="button" className="small" onClick={copy}>{done ? t.copied : t.copy}</button>;
+  return <button type="button" className="small" onClick={copy}>{done ? t.copied : (label ?? t.copy)}</button>;
 }
 
 export const Shown = ({ text }: { text: string }) => <div className="shown"><code className="data">{text}</code><Copy text={text} /></div>;

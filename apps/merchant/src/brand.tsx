@@ -6,7 +6,7 @@ import { Failure, Loaded, Shown, useAction, useLoad, useText } from "./ui";
 export function BrandCard() {
   const { t } = useText();
   const data = useLoad(api.brand);
-  return <section className="card"><h2>{t.brandTitle}</h2><Loaded of={data}>{(brand) => <Links brand={brand} onChange={data.reload} />}</Loaded></section>;
+  return <details className="card"><summary>{t.brandTitle}</summary><div className="stack"><Loaded of={data}>{(brand) => <Links brand={brand} onChange={data.reload} />}</Loaded></div></details>;
 }
 
 function Links({ brand: { brand, franchises }, onChange }: { brand: Brand; onChange: () => Promise<void> }) {
