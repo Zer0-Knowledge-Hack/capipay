@@ -594,6 +594,10 @@ a {
 }
 
 /* Testnet */
+.testnet__code {
+  margin-top: 20px;
+}
+
 .testnet__inner {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
