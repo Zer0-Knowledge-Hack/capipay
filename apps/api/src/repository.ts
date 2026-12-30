@@ -18,6 +18,8 @@ export interface Store {
   country: string | null;
   /** Used for a sale that names no store. One per account. */
   isDefault: boolean;
+  /** Anybody with its address can see what it sells and buy. */
+  shopEnabled: boolean;
   createdAt: Date;
 }
 
@@ -30,7 +32,7 @@ export interface Repository {
   setPayoutDestination(accountId: string, network: NetworkId, destination: PayoutDestination): Promise<Account | null>;
   createStore(input: { id: string; accountId: string; name: string; country: string | null }): Promise<Store>;
   /** Changes only what is given. Null when the account has no such store. */
-  updateStore(accountId: string, id: string, changes: { name?: string | undefined; country?: string | null | undefined }): Promise<Store | null>;
+  updateStore(accountId: string, id: string, changes: { name?: string | undefined; country?: string | null | undefined; shopEnabled?: boolean | undefined }): Promise<Store | null>;
   /** The default store first, then the oldest. */
   listStores(accountId: string): Promise<Store[]>;
 }
@@ -55,6 +57,7 @@ interface StoreRow {
   name: string;
   country: string | null;
   is_default: boolean;
+  shop_enabled: boolean;
   created_at: Date;
 }
 
@@ -79,6 +82,7 @@ const toStore = (row: StoreRow): Store => ({
   name: row.name,
   country: row.country,
   isDefault: row.is_default,
+  shopEnabled: row.shop_enabled,
   createdAt: row.created_at,
 });
 
@@ -130,11 +134,12 @@ export function createRepository(sql: Sql): Repository {
       return toStore(row!);
     },
 
-    async updateStore(accountId, id, { name, country }) {
+    async updateStore(accountId, id, { name, country, shopEnabled }) {
       const [row] = await sql<StoreRow[]>`
         update stores set
           name = coalesce(${name ?? null}, name),
-          country = case when ${country !== undefined} then ${country ?? null} else country end
+          country = case when ${country !== undefined} then ${country ?? null} else country end,
+          shop_enabled = coalesce(${shopEnabled ?? null}, shop_enabled)
         where id = ${id} and account_id = ${accountId} returning *
       `;
       return row ? toStore(row) : null;

@@ -8,8 +8,11 @@ export const useText = () => useContext(Text);
 
 const codeOf = (error: unknown) => (error instanceof ApiFailure ? error.code : "other");
 
-/** Runs one action at a time and keeps the reason when it fails. */
-export function useAction() {
+/**
+ * Runs one action at a time and keeps the reason when it fails. `onUnsure` runs when there was no answer: the change
+ * may have been made, so the screen loads again before anybody repeats it.
+ */
+export function useAction(onUnsure?: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const run = async (action: () => Promise<unknown>): Promise<boolean> => {
@@ -21,6 +24,7 @@ export function useAction() {
       return true;
     } catch (error) {
       setFailure(codeOf(error));
+      if (["offline", "internal_error", "stock_changed"].includes(codeOf(error))) await onUnsure?.();
       return false;
     } finally {
       setBusy(false);
@@ -50,13 +54,18 @@ export function Failure({ code }: { code: string | null }) {
 /** The screen once it is loaded, or why it is not. */
 export function Loaded<T>({ of, children }: { of: ReturnType<typeof useLoad<T>>; children: (data: T) => ReactNode }) {
   const { t } = useText();
-  if (of.data !== null) return <>{children(of.data)}</>;
-  if (of.failure === null) return <p className="note" role="status">{t.loading}</p>;
+  if (of.data === null && of.failure === null) return <p className="note" role="status">{t.loading}</p>;
   return (
-    <section className="card">
-      <Failure code={of.failure} />
-      <button type="button" className="button" onClick={() => void of.reload()}>{t.retry}</button>
-    </section>
+    <>
+      {of.failure !== null && (
+        <section className="card">
+          {of.data !== null && <p>{t.old}</p>}
+          <Failure code={of.failure} />
+          <button type="button" className="button" onClick={() => void of.reload()}>{t.retry}</button>
+        </section>
+      )}
+      {of.data !== null && children(of.data)}
+    </>
   );
 }
 

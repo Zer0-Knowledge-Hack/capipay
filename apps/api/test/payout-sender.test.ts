@@ -164,6 +164,7 @@ const liveEnv = (account: Keypair, databaseUrl: string): Bindings => ({
   API_KEY_LIMITER: limiter,
   SIGN_IN_LIMITER: limiter,
   MEMBER_LIMITER: limiter,
+  PHOTO_LIMITER: limiter,
 });
 
 test("with a key that is not the receiving account's, the loop backs off and never logs the key", async () => {

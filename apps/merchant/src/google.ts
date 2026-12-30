@@ -12,11 +12,13 @@ function load(): Promise<GoogleId> {
   loading ??= new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
-    script.onload = () => (window.google ? resolve(window.google.accounts.id) : reject(new Error("Google did not load")));
-    script.onerror = () => {
+    const fail = () => {
       loading = null;
       reject(new Error("Google did not load"));
     };
+    // A blocker can answer with an empty script, which loads and does nothing.
+    script.onload = () => (window.google ? resolve(window.google.accounts.id) : fail());
+    script.onerror = fail;
     document.head.append(script);
   });
   return loading;

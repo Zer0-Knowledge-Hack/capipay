@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ApiError, canSeeStore, readJson, requireAdmin, type AppEnv } from "./app";
 import { generateApiKey, hashApiKey, newId } from "./auth";
 import { STELLAR_TESTNET } from "./networks";
+import { assertCanReceive } from "./link-routes";
 import type { Account, Repository, Store } from "./repository";
 
 export interface RouteDeps {
@@ -41,6 +42,7 @@ const storeJson = (store: Store) => ({
   name: store.name,
   country: store.country,
   is_default: store.isDefault,
+  shop_enabled: store.shopEnabled,
   created_at: store.createdAt.toISOString(),
 });
 
@@ -86,9 +88,11 @@ export function mountRoutes(app: Hono<AppEnv>, { merchant, staff, adminToken, re
   });
 
   app.patch("/v1/stores/:id", merchant, async (c) => {
-    const body = await readJson(c, z.object({ name: name.optional(), country: country.optional() }));
+    const body = await readJson(c, z.object({ name: name.optional(), country: country.optional(), shop_enabled: z.boolean().optional() }));
     if (body.country) parseCountry(body.country);
-    const store = await repository.updateStore(c.get("accountId"), c.req.param("id"), body);
+    if (body.shop_enabled) await assertCanReceive(repository, c.get("accountId"));
+    const { shop_enabled: shopEnabled, ...changes } = body;
+    const store = await repository.updateStore(c.get("accountId"), c.req.param("id"), { ...changes, shopEnabled });
     if (!store) throw new ApiError(404, "not_found", "Store not found");
     return c.json(storeJson(store));
   });

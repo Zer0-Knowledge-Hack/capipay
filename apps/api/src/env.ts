@@ -20,6 +20,7 @@ export interface Bindings {
   API_KEY_LIMITER?: RateLimiter | undefined;
   SIGN_IN_LIMITER?: RateLimiter | undefined;
   MEMBER_LIMITER?: RateLimiter | undefined;
+  PHOTO_LIMITER?: RateLimiter | undefined;
   GOOGLE_CLIENT_ID?: string | undefined;
   PIN_SECRET?: string | undefined;
   HORIZON_URL?: string | undefined;
@@ -60,6 +61,8 @@ export interface Config {
   signInLimiter: RateLimiter;
   /** Requests of a signed-in member: 120 a minute per IP. One screen makes several, and a store shares one IP. */
   memberLimiter: RateLimiter;
+  /** Photos of products: 300 a minute per IP. One shop page asks for many. */
+  photoLimiter: RateLimiter;
   /** The public ID of the Google client. Null when it is not set: nobody can sign in, and API keys keep working. */
   googleClientId: string | null;
   /** Keys the hashes of the PINs. Null when it is missing or shorter than 32 characters: nobody can use a PIN. */
@@ -106,6 +109,7 @@ export function parseEnv(bindings: Bindings): Config {
     apiKeyLimiter: limiter(bindings.API_KEY_LIMITER, "API_KEY_LIMITER"),
     signInLimiter: limiter(bindings.SIGN_IN_LIMITER, "SIGN_IN_LIMITER"),
     memberLimiter: limiter(bindings.MEMBER_LIMITER, "MEMBER_LIMITER"),
+    photoLimiter: limiter(bindings.PHOTO_LIMITER, "PHOTO_LIMITER"),
     googleClientId: bindings.GOOGLE_CLIENT_ID || null,
     pinSecret: (bindings.PIN_SECRET?.length ?? 0) >= MIN_SECRET_LENGTH ? bindings.PIN_SECRET! : null,
     horizonUrl: parseHorizonUrl(bindings.HORIZON_URL ?? DEFAULT_HORIZON_URL),

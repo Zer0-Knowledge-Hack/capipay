@@ -62,7 +62,7 @@ describe.skipIf(!hasDatabase)("public checkout", () => {
       const res = await open(link.id);
       const text = JSON.stringify(res.body);
       expect(text).not.toContain(account.id);
-      expect(Object.keys(res.body).sort()).toEqual(["amount", "currency", "expires_at", "id", "instructions", "paid_total", "status"]);
+      expect(Object.keys(res.body).sort()).toEqual(["amount", "currency", "expires_at", "id", "instructions", "items", "paid_total", "status"]);
     });
 
     test("is 404 for an unknown link and 410 for a deactivated one", async () => {

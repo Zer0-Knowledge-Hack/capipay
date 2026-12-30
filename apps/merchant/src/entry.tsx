@@ -76,7 +76,10 @@ function Google({ onEnter }: { onEnter: Enter }) {
   const [attempt, setAttempt] = useState(0);
   const { busy, failure, setFailure, run } = useAction();
 
+  const signingUp = credential !== null;
   useEffect(() => {
+    // Another start would replace the nonce that the credential was made for.
+    if (signingUp) return;
     let left = false;
     const send = async (answer: string) => {
       try {
@@ -97,14 +100,24 @@ function Google({ onEnter }: { onEnter: Enter }) {
       (error: unknown) => !left && setFailure(error instanceof ApiFailure ? error.code : "other"),
     );
     return () => void (left = true);
-  }, [lang, attempt]);
+  }, [lang, attempt, signingUp]);
+
+  const signUp = async () => {
+    try {
+      onEnter(await api.google(credential!, business.trim()));
+    } catch (error) {
+      // The credential lasts a few minutes. The name stays for the next try.
+      if (error instanceof ApiFailure && error.code === "unauthorized") setCredential(null);
+      throw error;
+    }
+  };
 
   if (credential !== null) {
     return (
       <section className="card">
         <h1>{t.signUpTitle}</h1>
         <p>{t.signUpIntro}</p>
-        <Form onSubmit={() => void run(async () => onEnter(await api.google(credential, business.trim())))}>
+        <Form onSubmit={() => void run(signUp)}>
           <Field label={t.businessName} value={business} onChange={setBusiness} autoComplete="organization" />
           <Failure code={failure} />
           <button className="button" disabled={busy || !business.trim()}>{t.createAccount}</button>

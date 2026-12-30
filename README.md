@@ -11,17 +11,19 @@
 
 ---
 
-CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products accept **USDC on Stellar** through payment links or an API. Every payment is verified on-chain, so the status of a payment is the truth, not a screenshot. When a payment lands, the net amount is forwarded to the merchant's wallet automatically.
+CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products accept **USDC on Stellar** through an API, payment links or a public shop with a cart. Every payment is verified on-chain, so the status of a payment is the truth, not a screenshot. When a payment lands, the net amount is forwarded to the merchant's wallet automatically.
 
 > **Status:** the payment flow is live on **Stellar testnet**: a buyer pays, CapiPay detects it and the merchant receives the money minus 1%. Nothing in this repo moves real funds yet.
 
 | Works on testnet today | Not yet |
 |---|---|
 | The [hosted page](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa) where a buyer pays, in English, Spanish and Brazilian Portuguese | Webhooks: the code sends signed events with retries, but the testnet deployment does not have it yet |
-| Payment links and checkout sessions, through the API | Refunds, a merchant dashboard and identity checks |
+| Payment links and checkout sessions, through the API | Refunds and identity checks |
 | Payment detection, by memo or by a single `M…` address | Other networks, and mainnet |
 | Automatic payouts to the merchant, recorded in a double-entry ledger | |
 | Partial, late and excess payments are recognized | |
+| A [merchant app](https://capipay-app.pages.dev) with Google sign-in, stores, teams with roles, products, sales and reports | |
+| A [public shop](https://capipay-checkout.pages.dev/shop/store_7jdjgfg47ej3424fj57jifih7d) for each store, where the buyer pays the whole cart at once | |
 
 ## Try it
 
@@ -43,6 +45,8 @@ Then pay:
 3. Send exactly 0.50 **USDC** to it from your wallet. Check the asset: some wallets preselect XLM.
 4. Keep the page open. It changes to paid by itself in about 15 seconds.
 
+To see a cart, open the [demo shop](https://capipay-checkout.pages.dev/shop/store_7jdjgfg47ej3424fj57jifih7d), choose products and pay the total in the same way.
+
 To do the same through the public API, open a session. Its `instructions.muxed_destination` is the address to pay:
 
 ```bash
@@ -53,17 +57,18 @@ curl https://capipay-testnet.pages.dev/v1/public/checkout_sessions/$SESSION_ID  
 
 ## Proof on Stellar
 
-Real testnet transactions of the deployed API. Each buyer paid 0.50 USDC, and the merchant received 0.495.
+Real testnet transactions of the deployed API. The merchant receives what the buyer paid, minus 1%.
 
-| Buyer pays CapiPay | CapiPay pays the merchant |
-|---|---|
-| [`bbc1eb27…`](https://stellar.expert/explorer/testnet/tx/bbc1eb27d11a76e680353f4b88bff0e03fe0e28c242c68e10ea32a9949ab17ed) | [`29542943…`](https://stellar.expert/explorer/testnet/tx/2954294340347c87f22b3bc06bad9746004ed00f401e77e1331a7b168d52c035) |
-| [`b3ca204f…`](https://stellar.expert/explorer/testnet/tx/b3ca204fa617832bdb75cfabed892af4f24f1296af8a994fc23e57660a4fc36f) | [`c74e143f…`](https://stellar.expert/explorer/testnet/tx/c74e143f3fb7fc29f5cc67f70401dfcb4987c83828853b4a54fe954416522f7e) |
+| Sale | Buyer pays CapiPay | CapiPay pays the merchant |
+|---|---|---|
+| Payment link | 0.50 USDC: [`bbc1eb27…`](https://stellar.expert/explorer/testnet/tx/bbc1eb27d11a76e680353f4b88bff0e03fe0e28c242c68e10ea32a9949ab17ed) | 0.495 USDC: [`29542943…`](https://stellar.expert/explorer/testnet/tx/2954294340347c87f22b3bc06bad9746004ed00f401e77e1331a7b168d52c035) |
+| Payment link | 0.50 USDC: [`b3ca204f…`](https://stellar.expert/explorer/testnet/tx/b3ca204fa617832bdb75cfabed892af4f24f1296af8a994fc23e57660a4fc36f) | 0.495 USDC: [`c74e143f…`](https://stellar.expert/explorer/testnet/tx/c74e143f3fb7fc29f5cc67f70401dfcb4987c83828853b4a54fe954416522f7e) |
+| Cart of three drinks from a public shop | 1.62 USDC: [`a88e435f…`](https://stellar.expert/explorer/testnet/tx/a88e435f867eca5d816b1167793b0abba19e0e4b84a97abe0ba7f1e4d4b40fd0) | 1.6038 USDC: [`a3563645…`](https://stellar.expert/explorer/testnet/tx/a35636450ed96f1980c18df0e2e6aeb8c1fa92e2abec8d8294d159f1234e8fa6) |
 
 ## How it works
 
-1. **Create a payment link.** Set an amount in USDC and connect a payout wallet.
-2. **Share it.** Send it on WhatsApp, Instagram or your website. Each visit opens a checkout session with its own memo and expiry.
+1. **Create a payment link or add your products.** Set the prices in USDC and connect a payout wallet.
+2. **Share it.** Send the link of the payment or of your shop on WhatsApp, Instagram or your website. Each sale opens a checkout session with its own memo and expiry.
 3. **Get paid and keep going.** CapiPay detects the payment on Stellar, marks it `paid` and forwards the net amount to your wallet. It also sends your server a signed webhook, which the testnet deployment does not have yet.
 
 | | |
@@ -78,8 +83,9 @@ Real testnet transactions of the deployed API. Each buyer paid 0.50 USDC, and th
 | Path | What it is |
 |---|---|
 | [`packages/domain`](packages/domain) | Backend domain: money, memos, the session state machine and payment reconciliation. Pure TypeScript, no framework or SDK imports |
-| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, stores, Payment Links and Checkout Sessions, payment detection on Stellar, a double-entry ledger, automatic payouts and signed webhooks with retries |
-| [`apps/checkout`](apps/checkout) | Hosted checkout: the page a payment link opens, with the QR code and the live status |
+| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, sign-in and teams, stores, products and carts, Payment Links and Checkout Sessions, payment detection on Stellar, a double-entry ledger, automatic payouts and signed webhooks with retries |
+| [`apps/checkout`](apps/checkout) | Hosted checkout: the page a payment link opens, with the QR code and the live status, and the public shop of a store with its cart |
+| [`apps/merchant`](apps/merchant) | Merchant app: stores, team, products, charges and links, in English, Spanish and Brazilian Portuguese |
 | [`apps/landing`](apps/landing) | Marketing landing (static MVP, not functional) in English, Spanish and Brazilian Portuguese |
 | [`docs/product-definition.md`](docs/product-definition.md) | Product definition: flows, exception rules, pricing, architecture, sprint plan |
 | [`docs/brand/`](docs/brand) | Brand guide, design tokens, logo files and boards |
@@ -205,6 +211,15 @@ bun run preview   # the built Worker with its security headers, instead of the d
 
 `API_ORIGIN` points `bun run dev` to an API on another address.
 
+### Run the merchant app locally
+
+Sign-in needs `GOOGLE_CLIENT_ID` and `PIN_SECRET` in `apps/api/.dev.vars`. Create your own Google web client, with `http://localhost:5174` as an authorized origin. With the API running on port 8787:
+
+```bash
+cd apps/merchant
+bun run dev       # http://localhost:5174
+```
+
 Every env var is documented in [`apps/api/.dev.vars.example`](apps/api/.dev.vars.example); the rate limiting bindings are in [`apps/api/wrangler.jsonc`](apps/api/wrangler.jsonc).
 
 ## Stack
@@ -214,17 +229,12 @@ In use today:
 | Layer | Choice |
 |---|---|
 | Landing | React + Vite, on Cloudflare Pages |
-| Hosted checkout | React + Vite on Cloudflare Workers |
+| Hosted checkout and public shops | React + Vite on Cloudflare Workers |
+| Merchant app | React + Vite on Cloudflare Workers |
 | Backend | TypeScript and Hono on Cloudflare Workers, modular monolith (hexagonal) |
 | Database | PostgreSQL on Neon via Hyperdrive |
 | Payment watcher and payout sender | One Durable Object each, using Horizon |
 | Webhook delivery | Cloudflare Queues with retries, not on the testnet deployment yet |
-
-Planned:
-
-| Layer | Choice |
-|---|---|
-| Merchant app | React + Vite (PWA) |
 
 See [section 10 of the product definition](docs/product-definition.md#10-architecture-and-infrastructure) for the reasoning and cost model.
 

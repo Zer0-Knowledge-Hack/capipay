@@ -91,8 +91,11 @@ export const en = {
   },
   testnet: {
     title: "See it work on testnet.",
-    sub: "One command makes a real payment on Stellar testnet and shows each transaction. The steps are in the README.",
-    cta: "Open the repository",
+    sub: "Pay a test link, fill a cart in the demo shop or open your own store. Everything runs on Stellar testnet, with test money.",
+    pay: "Pay a test link",
+    shop: "Visit the demo shop",
+    app: "Open the merchant app",
+    cta: "For developers: run a payment with one command",
   },
   footer: {
     tagline: "USDC payments verified on Stellar · Made in Latin America",

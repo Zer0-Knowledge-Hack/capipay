@@ -13,6 +13,10 @@ import {
 } from "./Ornaments";
 
 const REPOSITORY = "https://github.com/Zer0-Knowledge-Hack/capipay";
+const CHECKOUT = "https://capipay-checkout.pages.dev";
+const DEMO_LINK = `${CHECKOUT}/pay/plink_wastndwklmg3dohbnddees7hwa`;
+const DEMO_SHOP = `${CHECKOUT}/shop/store_7jdjgfg47ej3424fj57jifih7d`;
+const MERCHANT_APP = "https://capipay-app.pages.dev";
 
 export function Hero() {
   const { t } = useI18n();
@@ -244,10 +248,19 @@ export function Testnet() {
           </h2>
           <p>{t.testnet.sub}</p>
           <div className="actions">
-            <a className="btn btn--primary" href={`${REPOSITORY}#how-to-run`}>
-              {t.testnet.cta}
+            <a className="btn btn--primary" href={DEMO_LINK}>
+              {t.testnet.pay}
+            </a>
+            <a className="btn btn--light" href={DEMO_SHOP}>
+              {t.testnet.shop}
+            </a>
+            <a className="btn btn--light" href={MERCHANT_APP}>
+              {t.testnet.app}
             </a>
           </div>
+          <p className="testnet__code">
+            <a href={`${REPOSITORY}#how-to-run`}>{t.testnet.cta}</a>
+          </p>
         </div>
         <SunReflection />
       </div>

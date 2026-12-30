@@ -31,6 +31,7 @@ function app(answer = () => Response.json({ previous: "500", cursor: "100" }), b
     apiKeyLimiter: limiter,
     signInLimiter: limiter,
     memberLimiter: limiter,
+    photoLimiter: limiter,
     googleClientId: null,
     pinSecret: null,
     horizonUrl: "https://horizon.test",

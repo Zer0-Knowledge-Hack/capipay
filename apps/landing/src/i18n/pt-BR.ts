@@ -93,8 +93,11 @@ export const ptBR: Dict = {
   },
   testnet: {
     title: "Veja funcionando na testnet.",
-    sub: "Um único comando faz um pagamento real na testnet da Stellar e mostra cada transação. Os passos estão no README.",
-    cta: "Abrir o repositório",
+    sub: "Pague um link de teste, encha um carrinho na loja de demonstração ou abra sua própria loja. Tudo funciona na testnet da Stellar, com dinheiro de teste.",
+    pay: "Pagar um link de teste",
+    shop: "Ver a loja de demonstração",
+    app: "Abrir o app para lojistas",
+    cta: "Para desenvolvedores: faça um pagamento com um único comando",
   },
   footer: {
     tagline: "Pagamentos em USDC verificados na Stellar · Feito na América Latina",

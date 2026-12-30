@@ -25,6 +25,21 @@ describe("api", () => {
     });
   }
 
+  test("the code of the API says why a cart was refused", async () => {
+    for (const [code, reason] of [["price_changed", "price_changed"], ["item_unavailable", "out_of_stock"], ["out_of_stock", "out_of_stock"], ["x", "unavailable"]] as const) {
+      await expect(answering(422, { error: { code } }).api.buy("store_a", [], "1.00", "key")).rejects.toMatchObject({ reason });
+    }
+  });
+
+  test("a shop needs a store and prices to be shown", async () => {
+    const store = { id: "store_a", name: "Centro", business: "Cafe Lima", country: null };
+    const shop = { store, products: [{ variants: [{ id: "v", price: "1.00", list_price: "1.00" }] }] };
+    expect(await answering(200, shop).api.getShop("store_a")).toEqual(shop as never);
+    for (const bad of [null, {}, { store }, { store, products: [{}] }, { store, products: [{ variants: [{ id: "v" }] }] }]) {
+      await expect(answering(200, bad).api.getShop("store_a")).rejects.toMatchObject({ reason: "unavailable" });
+    }
+  });
+
   test("a broken connection or an answer that is not a session is unavailable", async () => {
     const offline = createApi(async () => { throw new TypeError("offline"); }, () => NOW);
     await expect(offline.getSession(SESSION_ID)).rejects.toMatchObject({ reason: "unavailable" });

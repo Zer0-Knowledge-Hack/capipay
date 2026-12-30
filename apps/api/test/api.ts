@@ -42,6 +42,7 @@ export function useApi(limits: ApiOptions = {}) {
     apiKeyLimiter,
     signInLimiter: fakeLimiter(limits.signIn),
     memberLimiter: fakeLimiter(limits.member),
+    photoLimiter: fakeLimiter(),
     googleClientId: limits.googleClientId === undefined ? CLIENT_ID : limits.googleClientId,
     pinSecret: limits.pinSecret === undefined ? "p".repeat(32) : limits.pinSecret,
     horizonUrl: "https://horizon.test",
@@ -58,6 +59,10 @@ export function useApi(limits: ApiOptions = {}) {
     return { status: res.status, headers: res.headers, body: (await res.json()) as Json };
   }
 
+  /** For a body or an answer that is not JSON. */
+  const raw = async (method: string, path: string, headers: Record<string, string> = {}, body?: Uint8Array) =>
+    app().request(path, { method, headers, ...(body && { body: body as Uint8Array<ArrayBuffer> }) });
+
   async function newAccount(name = "Cafe Lima") {
     const res = await call("POST", "/v1/accounts", ADMIN, { name });
     expect(res.status).toBe(201);
@@ -71,5 +76,5 @@ export function useApi(limits: ApiOptions = {}) {
     return merchant;
   }
 
-  return { db, call, newAccount, newMerchant, openLinkLimiter, openIpLimiter, linkSessionLimiter, checkoutLimiter, apiKeyLimiter };
+  return { db, call, raw, newAccount, newMerchant, openLinkLimiter, openIpLimiter, linkSessionLimiter, checkoutLimiter, apiKeyLimiter };
 }

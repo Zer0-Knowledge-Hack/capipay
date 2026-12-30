@@ -1,8 +1,10 @@
+import { lineTotal } from "./cart";
 import { useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
 import type { FailureReason } from "./api";
 import { isBusy } from "./attempts";
 import type { Dict } from "./i18n";
+import "./shop.css";
 import { StateOrnament } from "./ornaments";
 import { formatRemaining, viewOf, type Instructions, type PublicSession } from "./session";
 import type { ExtensionPay } from "./use-extension-pay";
@@ -120,11 +122,12 @@ export interface SessionPageProps {
   offline: boolean;
   /** The payment link this session came from, if the page knows it. */
   restartHref?: string | undefined;
+  fromShop?: boolean;
   /** Paying from a wallet extension of this browser, if it has one that can. */
   extension?: ExtensionPay | null;
 }
 
-export function SessionPage({ t, session, now, offline, restartHref, extension = null }: SessionPageProps) {
+export function SessionPage({ t, session, now, offline, restartHref, fromShop = false, extension = null }: SessionPageProps) {
   const view = viewOf(session, now);
   const amount = `${session.amount} ${session.currency}`;
   const paid = `${session.paid_total} ${session.currency}`;
@@ -150,8 +153,16 @@ export function SessionPage({ t, session, now, offline, restartHref, extension =
           </p>
         )}
         {instructions && <p className="note">{t.keepOpen}</p>}
+        {session.items && (
+          <ul className="lines" aria-label={t.shop.cart}>
+            {session.items.map((item, i) => (
+              <li key={i}><span>{item.quantity} × {item.name} {item.variant_name}</span><span className="data">{lineTotal(item)}</span></li>
+            ))}
+          </ul>
+        )}
         {offline && <p className="note offline" role="alert">{t.offline}</p>}
         {view === "expired" && nothingPaid && restartHref && <a className="button" href={restartHref}>{t.restart}</a>}
+        {view === "paid" && fromShop && restartHref && <a className="button" href={restartHref}>{t.shop.again}</a>}
       </section>
       {instructions && <PayDetails t={t} instructions={instructions} extension={extension} />}
     </>
@@ -161,16 +172,19 @@ export function SessionPage({ t, session, now, offline, restartHref, extension =
 export interface FailurePageProps {
   t: Dict;
   reason: FailureReason;
-  kind: "link" | "session";
+  kind: "link" | "session" | "shop";
   onRetry(): void;
 }
 
 export function FailurePage({ t, reason, kind, onRetry }: FailurePageProps) {
-  const { linkNotFound, sessionNotFound, inactive, rateLimited, unavailable } = t.failures;
+  const { linkNotFound, sessionNotFound, shopNotFound, inactive, rateLimited, unavailable } = t.failures;
   const copy = {
-    not_found: kind === "link" ? linkNotFound : sessionNotFound,
+    not_found: { link: linkNotFound, session: sessionNotFound, shop: shopNotFound }[kind],
     link_inactive: inactive,
     rate_limited: rateLimited,
+    // These two only happen with a cart, and the shop page explains them.
+    price_changed: unavailable,
+    out_of_stock: unavailable,
     unavailable,
   }[reason];
   return (

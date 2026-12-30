@@ -1,44 +1,119 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { linesOf, toItems, totalOf, type Cart, type Product } from "../../checkout/src/cart";
+import { DICTS as CHECKOUT_TEXT } from "../../checkout/src/i18n";
+import { ProductPicker } from "../../checkout/src/picker";
 import { api, type PaymentLink, type Sale, type Store } from "./api";
 import { nextCheck } from "./follow";
 import { Copy, Failure, Field, Form, Loaded, Qr, StoreSelect, useAction, useLoad, useText } from "./ui";
 
-const CHECKOUT = (import.meta.env.VITE_CHECKOUT_ORIGIN as string | undefined) ?? "https://capipay-checkout.pages.dev";
+export const CHECKOUT = (import.meta.env.VITE_CHECKOUT_ORIGIN as string | undefined) ?? "https://capipay-checkout.pages.dev";
 
 const AmountField = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
   const { t } = useText();
   // Some keyboards only offer a comma.
-  return <Field label={t.amount} value={value} onChange={(text) => onChange(text.replace(",", "."))} inputMode="decimal" pattern="\d+(\.\d{1,7})?" placeholder="0.00" className="data amount" />;
+  return <Field label={t.amount} value={value} onChange={(text) => onChange(text.replace(",", "."))} inputMode="decimal" // Two decimals at most: "1.000" is a thousand for many people, and must never be read as one.
+    pattern="\d+(\.\d{1,2})?" placeholder="0.00" className="data amount" />;
 };
 
-export function Charge({ lastStore, onStore }: { lastStore: string | null; onStore: (id: string) => void }) {
+interface ChargeProps {
+  /** The sale in progress, from the URL. */
+  sale: string | null;
+  go: (path: string) => void;
+  lastStore: string | null;
+  onStore: (id: string) => void;
+}
+
+export function Charge({ sale, ...props }: ChargeProps) {
+  return sale === null ? <StartCharge {...props} /> : <FollowCharge id={sale} onAgain={() => props.go("/charge")} />;
+}
+
+function FollowCharge({ id, onAgain }: { id: string; onAgain: () => void }) {
+  const sale = useLoad(() => api.sale(id));
+  return <Loaded of={sale}>{(first) => <Waiting first={first} onAgain={onAgain} />}</Loaded>;
+}
+
+function StartCharge({ go, lastStore, onStore }: Omit<ChargeProps, "sale">) {
   const { t } = useText();
   const stores = useLoad(api.stores);
-  const [sale, setSale] = useState<Sale | null>(null);
-  if (sale) return <Waiting first={sale} onAgain={() => setSale(null)} />;
   return (
     <>
       <h1>{t.chargeTitle}</h1>
-      <Loaded of={stores}>{(all) => <NewCharge stores={all} lastStore={lastStore} onStore={onStore} onSale={setSale} />}</Loaded>
+      <Loaded of={stores}>{(all) => <NewCharge stores={all} lastStore={lastStore} onStore={onStore} onSale={(sale) => go(`/charge/${sale.id}`)} />}</Loaded>
     </>
   );
 }
 
 function NewCharge(props: { stores: Store[]; lastStore: string | null; onStore: (id: string) => void; onSale: (sale: Sale) => void }) {
-  const { t } = useText();
   const { stores, lastStore, onStore, onSale } = props;
-  const [amount, setAmount] = useState("");
   const [store, setStore] = useState(stores.find((s) => s.id === lastStore)?.id ?? stores[0]!.id);
+  const choose = (id: string) => {
+    setStore(id);
+    onStore(id);
+  };
+  return (
+    <>
+      <StoreSelect stores={stores} value={store} onChange={choose} />
+      <ChargeAt key={store} store={store} onSale={onSale} />
+    </>
+  );
+}
+
+function ChargeAt({ store, onSale }: { store: string; onSale: (sale: Sale) => void }) {
+  const { t } = useText();
+  const offers = useLoad(() => api.offers(store));
+  const [byAmount, setByAmount] = useState(false);
+  return (
+    <Loaded of={offers}>
+      {(products) => products.length === 0 ? <ChargeAmount store={store} onSale={onSale} /> : (
+        <>
+          <div className="tabs">
+            <button type="button" aria-pressed={!byAmount} onClick={() => setByAmount(false)}>{t.nav.products}</button>
+            <button type="button" aria-pressed={byAmount} onClick={() => setByAmount(true)}>{t.anAmount}</button>
+          </div>
+          {byAmount ? <ChargeAmount store={store} onSale={onSale} /> : <ChargeCart store={store} products={products} reload={offers.reload} onSale={onSale} />}
+        </>
+      )}
+    </Loaded>
+  );
+}
+
+function ChargeAmount({ store, onSale }: { store: string; onSale: (sale: Sale) => void }) {
+  const { t } = useText();
+  const [amount, setAmount] = useState("");
   const { busy, failure, run } = useAction();
+  const key = useMemo(() => crypto.randomUUID(), [amount]);
   return (
     <section className="card">
-      <Form onSubmit={() => void run(async () => onSale(await api.charge(amount, store)))}>
+      <Form onSubmit={() => void run(async () => onSale(await api.charge({ amount }, store, key)))}>
         <AmountField value={amount} onChange={setAmount} />
-        <StoreSelect stores={stores} value={store} onChange={(id) => (setStore(id), onStore(id))} />
         <Failure code={failure} />
         <button className="button" disabled={busy || !amount}>{t.chargeNow}</button>
       </Form>
     </section>
+  );
+}
+
+function ChargeCart({ store, products, reload, onSale }: { store: string; products: Product[]; reload: () => Promise<void>; onSale: (sale: Sale) => void }) {
+  const { t, lang } = useText();
+  const [cart, setCart] = useState<Cart>({});
+  const { busy, failure, run } = useAction();
+  const key = useMemo(() => crypto.randomUUID(), [cart]);
+  const lines = linesOf(products, cart);
+  const charge = async () => {
+    // Without stock, or with an item that is not sold anymore: show what there is now.
+    if (!(await run(async () => onSale(await api.charge({ items: toItems(lines) }, store, key))))) await reload();
+  };
+  return (
+    <>
+      <ProductPicker t={CHECKOUT_TEXT[lang].shop} products={products} cart={cart} onChange={setCart} />
+      <Failure code={failure} />
+      {lines.length > 0 && (
+        <section className="card cart">
+          <p className="total"><span>{t.total}</span><span>{totalOf(lines)} USDC</span></p>
+          <button type="button" className="button" disabled={busy} onClick={() => void charge()}>{t.chargeNow}</button>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -123,7 +198,7 @@ function NewLink({ stores, onDone }: { stores: Store[]; onDone: () => Promise<vo
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [store, setStore] = useState(stores[0]!.id);
-  const { busy, failure, run } = useAction();
+  const { busy, failure, run } = useAction(onDone);
   const create = () =>
     run(async () => {
       await api.createLink(name.trim(), amount, store);
@@ -146,7 +221,7 @@ function NewLink({ stores, onDone }: { stores: Store[]; onDone: () => Promise<vo
 
 function LinkCard({ link, store, onChange }: { link: PaymentLink; store: string | undefined; onChange: () => Promise<void> }) {
   const { t } = useText();
-  const { busy, failure, run } = useAction();
+  const { busy, failure, run } = useAction(onChange);
   const url = `${CHECKOUT}/pay/${link.id}`;
   const turnOff = () => window.confirm(t.turnOffSure(link.name)) && void run(async () => (await api.deactivateLink(link.id), await onChange()));
   return (

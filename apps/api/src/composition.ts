@@ -3,6 +3,8 @@ import type { Sql } from "postgres";
 import { createApp, requireApiKey, type AppEnv } from "./app";
 import type { Bindings, Config } from "./env";
 import { createGoogleIdentity, googleKeys, type GoogleKeys } from "./google";
+import { createCatalogRepository } from "./catalog-repository";
+import { mountCatalogRoutes } from "./catalog-routes";
 import { createPaymentLinkRepository } from "./link-repository";
 import { mountLinkRoutes } from "./link-routes";
 import { createMemberRepository, type Role } from "./member-repository";
@@ -77,11 +79,15 @@ export function buildApp(config: Config, sql: Sql, keys: GoogleKeys = googleKeys
     mountLinkRoutes(app, { manager, accounts, links });
     mountPayoutRoutes(app, { merchant, payouts: createPayoutListRepository(sql) });
     const sessions = createSessionRepository(sql);
-    mountSessionRoutes(app, { staff, accounts, links, sessions });
+    const catalog = createCatalogRepository(sql);
+    mountCatalogRoutes(app, { merchant, manager, staff, catalog });
+    mountSessionRoutes(app, { staff, accounts, links, sessions, catalog });
     mountWebhookRoutes(app, { merchant, webhooks: createWebhookRepository(sql) });
     mountPublicRoutes(app, {
       links,
       sessions,
+      catalog,
+      photoLimiter: config.photoLimiter,
       receivingAccount: config.receivingAccount,
       openLinkLimiter: config.openLinkLimiter,
       openIpLimiter: config.openIpLimiter,
