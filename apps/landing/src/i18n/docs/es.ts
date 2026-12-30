@@ -133,7 +133,6 @@ export const es: DocsDict = {
           id: "webhooks",
           title: "Webhooks",
           blocks: [
-            { note: "Los webhooks están escritos y probados, pero el despliegue de testnet todavía no los envía. Mientras tanto, consulta el estado de la sesión." },
             "Registra una dirección `https` pública con `POST /v1/webhook_endpoints`. La respuesta trae el secreto para verificar la firma, y se muestra una sola vez. Cada cambio de estado llega como una solicitud firmada:",
             { code: "event", label: "Cuerpo de un evento" },
             "Verifica la firma antes de confiar en él. El formato es [Standard Webhooks](https://www.standardwebhooks.com), así que sus librerías también sirven:",

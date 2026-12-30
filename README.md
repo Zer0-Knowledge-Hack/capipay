@@ -17,13 +17,14 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 
 | Works on testnet today | Not yet |
 |---|---|
-| The [hosted page](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa) where a buyer pays, in English, Spanish and Brazilian Portuguese | Webhooks: the code sends signed events with retries, but the testnet deployment does not have it yet |
-| Payment links and checkout sessions, through the API | Refunds and identity checks |
-| Payment detection, by memo or by a single `M…` address | Other networks, and mainnet |
+| The [hosted page](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa) where a buyer pays, in English, Spanish and Brazilian Portuguese | Refunds and identity checks |
+| Payment links and checkout sessions, through the API | Other networks, and mainnet |
+| Payment detection, by memo or by a single `M…` address | |
 | Automatic payouts to the merchant, recorded in a double-entry ledger | |
 | Partial, late and excess payments are recognized | |
+| Signed webhooks on each status change, with retries | |
 | A [merchant app](https://capipay-app.pages.dev) with Google sign-in, stores, teams with roles, products, sales and reports | |
-| A [public shop](https://capipay-checkout.pages.dev/shop/store_7jdjgfg47ej3424fj57jifih7d) for each store, where the buyer pays the whole cart at once | |
+| A [public shop](https://capipay-checkout.pages.dev/shop/store_3i6ifidagb7f43biaeihcj7b2b) for each store, where the buyer pays the whole cart at once | |
 
 ## Try it
 
@@ -45,7 +46,7 @@ Then pay:
 3. Send exactly 0.50 **USDC** to it from your wallet. Check the asset: some wallets preselect XLM.
 4. Keep the page open. It changes to paid by itself in about 15 seconds.
 
-To see a cart, open the [demo shop](https://capipay-checkout.pages.dev/shop/store_7jdjgfg47ej3424fj57jifih7d), choose products and pay the total in the same way.
+To see a cart, open the [demo shop](https://capipay-checkout.pages.dev/shop/store_3i6ifidagb7f43biaeihcj7b2b), choose products and pay the total in the same way.
 
 To do the same through the public API, open a session. Its `instructions.muxed_destination` is the address to pay:
 
@@ -69,7 +70,7 @@ Real testnet transactions of the deployed API. The merchant receives what the bu
 
 1. **Create a payment link or add your products.** Set the prices in USDC and connect a payout wallet.
 2. **Share it.** Send the link of the payment or of your shop on WhatsApp, Instagram or your website. Each sale opens a checkout session with its own memo and expiry.
-3. **Get paid and keep going.** CapiPay detects the payment on Stellar, marks it `paid` and forwards the net amount to your wallet. It also sends your server a signed webhook, which the testnet deployment does not have yet.
+3. **Get paid and keep going.** CapiPay detects the payment on Stellar, marks it `paid` and forwards the net amount to your wallet. It also sends your server a signed webhook.
 
 | | |
 |---|---|
@@ -234,7 +235,7 @@ In use today:
 | Backend | TypeScript and Hono on Cloudflare Workers, modular monolith (hexagonal) |
 | Database | PostgreSQL on Neon via Hyperdrive |
 | Payment watcher and payout sender | One Durable Object each, using Horizon |
-| Webhook delivery | Cloudflare Queues with retries, not on the testnet deployment yet |
+| Webhook delivery | Cloudflare Queues with retries |
 
 See [section 10 of the product definition](docs/product-definition.md#10-architecture-and-infrastructure) for the reasoning and cost model.
 

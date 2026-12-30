@@ -38,7 +38,7 @@ export const es: Dict = {
       },
       {
         title: "Tu negocio sigue solo",
-        text: "Cuando el pago se confirma, su estado cambia solo. Los webhooks firmados, para que tu sistema también continúe, están en desarrollo.",
+        text: "Cuando el pago se confirma, su estado cambia solo. Un webhook firmado avisa a tu sistema para que también continúe.",
       },
       {
         title: "Directo a tu wallet",
@@ -76,7 +76,7 @@ export const es: Dict = {
   developers: {
     eyebrow: "Para desarrolladores",
     title: "Una API. El mismo motor que usan los links.",
-    text: "Crea sesiones de checkout desde tu SaaS y consulta su estado. Los links de pago usan esta misma API pública. Los webhooks firmados están en desarrollo.",
+    text: "Crea sesiones de checkout desde tu SaaS y consulta su estado. Los links de pago usan esta misma API pública. Los webhooks firmados te avisan cada cambio de estado.",
     codeLabel: "Ejemplo ilustrativo",
     cta: "Leer la documentación",
   },

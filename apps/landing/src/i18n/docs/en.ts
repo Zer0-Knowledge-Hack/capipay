@@ -151,7 +151,6 @@ export const en: DocsDict = {
           id: "webhooks",
           title: "Webhooks",
           blocks: [
-            { note: "Webhooks are written and tested, but the testnet deployment does not send them yet. Until then, ask for the status of the session." },
             "Register a public `https` address with `POST /v1/webhook_endpoints`. The answer has the signing secret, and it is shown only once. Each status change then arrives as a signed request:",
             { code: "event", label: "Body of an event" },
             "Check the signature before you trust it. The format is [Standard Webhooks](https://www.standardwebhooks.com), so its libraries work too:",
