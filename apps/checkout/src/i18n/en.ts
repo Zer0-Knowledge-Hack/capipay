@@ -68,13 +68,21 @@ export const en = {
       text: () => "The time to pay is over, so do not send anything now. If you already paid, wait here a moment.",
     },
     paid: { label: "Paid", title: "Payment confirmed", text: () => "Your payment is verified on Stellar. You can close this page." },
-    expired: { label: "Expired", title: "This checkout expired", text: () => "Do not use its payment details anymore. If you already paid, contact the seller." },
+    expired: {
+      label: "Expired",
+      title: "This checkout expired",
+      text: () => "Do not use its payment details anymore. If you already paid, contact the seller.",
+    },
     late: {
       label: "Late payment",
       title: "Your payment arrived late",
       text: (paid: string, amount: string) => `We received ${paid} of ${amount} after the time was over. Contact the seller.`,
     },
-    refunded: { label: "Refunded", title: "This payment was refunded", text: () => "All or part of it was returned. Contact the seller for the details." },
+    refunded: {
+      label: "Refunded",
+      title: "This payment was refunded",
+      text: () => "All or part of it was returned. Contact the seller for the details.",
+    },
   },
   expiredShort: (paid: string) => `We received ${paid} before the time was over. Contact the seller, and do not send anything else.`,
   shop: {
@@ -107,11 +115,20 @@ export const en = {
     },
   },
   failures: {
-    linkIncomplete: { title: "This link is cut off", text: "It was copied wrong, or some characters are missing. Open it from the seller's message, or paste it here." },
-    linkNotFound: { title: "We cannot find this payment link", text: "The link is not in CapiPay. Check that it is the one the seller sent, or ask for a new one." },
+    linkIncomplete: {
+      title: "This link is cut off",
+      text: "It was copied wrong, or some characters are missing. Open it from the seller's message, or paste it here.",
+    },
+    linkNotFound: {
+      title: "We cannot find this payment link",
+      text: "The link is not in CapiPay. Check that it is the one the seller sent, or ask for a new one.",
+    },
     sessionNotFound: { title: "We cannot find this checkout", text: "Open the payment link again, or ask the seller for a new one." },
     shopNotFound: { title: "This shop is not open", text: "Check that the link is complete, or ask the seller." },
-    inactive: { title: "This payment link is not active", text: "The seller turned it off. Ask them for a new one, and do not send any money for this one." },
+    inactive: {
+      title: "This payment link is not active",
+      text: "The seller turned it off. Ask them for a new one, and do not send any money for this one.",
+    },
     rateLimited: { title: "Too many attempts", text: "For safety, wait a moment. Then you can go on." },
     noInternet: { title: "You have no internet", text: "This page will open by itself when the connection is back." },
     unavailable: { title: "We cannot open the checkout", text: "The problem may be ours. Wait a moment and try again." },

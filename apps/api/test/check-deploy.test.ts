@@ -15,7 +15,11 @@ const answers = <T>(...list: (T | Error)[]) => {
 describe("health", () => {
   const health = (...list: (Awaited<ReturnType<typeof fetch>> | Error)[]) => {
     const next = answers(...list);
-    return checkHealth({ url: "https://api.test", sleep, fetch: async (url) => (expect(url).toBe("https://api.test/health"), (await next()).clone()) });
+    return checkHealth({
+      url: "https://api.test",
+      sleep,
+      fetch: async (url) => (expect(url).toBe("https://api.test/health"), (await next()).clone()),
+    });
   };
 
   test("passes once the API answers, even after an error", async () => {

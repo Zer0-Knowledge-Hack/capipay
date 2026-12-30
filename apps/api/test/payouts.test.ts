@@ -58,16 +58,26 @@ describe.skipIf(!hasDatabase)("payout engine", () => {
     const s = (await call("POST", "/v1/checkout_sessions", api_key, { amount: "10.00" })).body;
     op += 1;
     const payment = {
-      network: STELLAR_TESTNET, operationId: `payout-${op}`, transactionHash: "tx", successful: true, asset: ACCEPTED_TOKENS[0]!.asset,
-      amount: 100_000_000n, reference: memoReference(BigInt(s.memo)), settledAt: new Date(),
+      network: STELLAR_TESTNET,
+      operationId: `payout-${op}`,
+      transactionHash: "tx",
+      successful: true,
+      asset: ACCEPTED_TOKENS[0]!.asset,
+      amount: 100_000_000n,
+      reference: memoReference(BigInt(s.memo)),
+      settledAt: new Date(),
     };
     await processPage(
       { network: STELLAR_TESTNET, payments: createPaymentRepository(db.sql()), accepted: ACCEPTED_TOKENS },
       { payments: [payment], nextCursor: "x", watermark: new Date(0) },
     );
     const read = async () => (await db.sql()`select id, status, attempts, last_error, next_attempt_at from payouts where session_id = ${s.id}`)[0]!;
-    const attempts = async () => (await db.sql()`select outcome from payout_attempts where payout_id = ${(await read()).id} order by created_at`).map((a) => a.outcome);
-    const owed = async () => (await db.sql()`select coalesce(-sum(amount), 0)::text as owed from ledger_entries where account = 'merchant_payable' and owner_id = ${account.id}`)[0]!.owed;
+    const attempts = async () =>
+      (await db.sql()`select outcome from payout_attempts where payout_id = ${(await read()).id} order by created_at`).map((a) => a.outcome);
+    const owed = async () =>
+      (
+        await db.sql()`select coalesce(-sum(amount), 0)::text as owed from ledger_entries where account = 'merchant_payable' and owner_id = ${account.id}`
+      )[0]!.owed;
     const dueNow = async () => void (await db.sql()`update payouts set next_attempt_at = now() where session_id = ${s.id}`);
     return { accountId: account.id as string, read, attempts, owed, dueNow };
   }

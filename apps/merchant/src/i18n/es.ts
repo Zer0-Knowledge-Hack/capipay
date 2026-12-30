@@ -13,7 +13,16 @@ export const es: Dict = {
   name: "Nombre",
   roles: { owner: "Dueño", manager: "Encargado", cashier: "Cajero" },
   nav: { home: "Inicio", charge: "Cobrar", sales: "Ventas", products: "Productos", settings: "Ajustes" },
-  tabs: { charge: "Cobrar ahora", links: "Links de pago", sales: "Todas las ventas", reports: "Reportes", stores: "Tiendas", team: "Equipo", wallet: "Tus cobros", account: "Tu acceso" },
+  tabs: {
+    charge: "Cobrar ahora",
+    links: "Links de pago",
+    sales: "Todas las ventas",
+    reports: "Reportes",
+    stores: "Tiendas",
+    team: "Equipo",
+    wallet: "Tus cobros",
+    account: "Tu acceso",
+  },
   menu: "Menú",
 
   welcome: "Cobra en USDC. Tu negocio sigue su ritmo.",
@@ -183,8 +192,14 @@ export const es: Dict = {
   online: "En línea",
   status: "Estado",
   statuses: {
-    created: "Creada", pending: "Esperando el pago", partially_paid: "Pagada en parte", paid: "Pagada", expired: "Vencida",
-    late_payment: "Pagada tarde", refunded: "Reembolsada", partially_refunded: "Reembolsada en parte",
+    created: "Creada",
+    pending: "Esperando el pago",
+    partially_paid: "Pagada en parte",
+    paid: "Pagada",
+    expired: "Vencida",
+    late_payment: "Pagada tarde",
+    refunded: "Reembolsada",
+    partially_refunded: "Reembolsada en parte",
   },
   download: "Descargar CSV",
   more: "Ver más",
@@ -202,7 +217,8 @@ export const es: Dict = {
   franchiseLink: "Envía este link al dueño. Funciona una sola vez, durante 7 días.",
   franchiseRemoveSure: (name) => `¿Quitar a ${name}? Ya no vas a ver sus totales.`,
   brandJoinTitle: (name) => `Únete a ${name}`,
-  brandJoinIntro: (name) => `${name} va a ver cuánto vendes en total, por tienda y por país. Nunca ve a tu equipo ni cada venta, y nunca toca tu dinero. Puedes salir cuando quieras.`,
+  brandJoinIntro: (name) =>
+    `${name} va a ver cuánto vendes en total, por tienda y por país. Nunca ve a tu equipo ni cada venta, y nunca toca tu dinero. Puedes salir cuando quieras.`,
   brandAccept: "Aceptar",
 
   errors: {

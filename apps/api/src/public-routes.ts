@@ -1,10 +1,4 @@
-import {
-  assertTransition,
-  buildPayUri,
-  formatUsdc,
-  isExpiredAt,
-  TESTNET_NETWORK_PASSPHRASE,
-} from "@capipay/domain";
+import { assertTransition, buildPayUri, formatUsdc, isExpiredAt, TESTNET_NETWORK_PASSPHRASE } from "@capipay/domain";
 import type { Hono } from "hono";
 import { ApiError, clientIp, enforce, type AppEnv } from "./app";
 import { itemsJson } from "./carts";
@@ -41,8 +35,7 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: PublicRouteDeps): voi
   /** What the buyer sees: status and, while the session can still be paid, how to pay what is due. */
   function publicJson(session: CheckoutSession) {
     const due = session.amount - session.paidTotal;
-    const payable =
-      (session.status === "pending" || session.status === "partially_paid") && !isExpiredAt(session.expiresAt, now()) && due > 0n;
+    const payable = (session.status === "pending" || session.status === "partially_paid") && !isExpiredAt(session.expiresAt, now()) && due > 0n;
     return {
       id: session.id,
       status: session.status,

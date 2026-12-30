@@ -39,9 +39,7 @@ export function mountWebhookRoutes(app: Hono<AppEnv>, { merchant, webhooks }: We
     return c.json({ ...endpointJson(endpoint), secret }, 201);
   });
 
-  app.get("/v1/webhook_endpoints", merchant, async (c) =>
-    c.json({ data: (await webhooks.listEndpoints(c.get("accountId"))).map(endpointJson) }),
-  );
+  app.get("/v1/webhook_endpoints", merchant, async (c) => c.json({ data: (await webhooks.listEndpoints(c.get("accountId"))).map(endpointJson) }));
 
   app.get("/v1/webhook_endpoints/:id/deliveries", merchant, async (c) => {
     const deliveries = await webhooks.listDeliveries(c.get("accountId"), c.req.param("id"));

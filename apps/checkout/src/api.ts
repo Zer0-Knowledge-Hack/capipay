@@ -42,7 +42,8 @@ function parseSession(body: unknown): PublicSession | null {
   if (!(SESSION_STATUSES as readonly string[]).includes(body.status!) || Number.isNaN(Date.parse(body.expires_at!))) return null;
   const { instructions } = body as { instructions?: unknown };
   if (instructions !== null) {
-    if (!hasStrings(instructions, ["network", "destination", "muxed_destination", "amount", "asset_code", "asset_issuer", "memo", "sep7_uri"])) return null;
+    if (!hasStrings(instructions, ["network", "destination", "muxed_destination", "amount", "asset_code", "asset_issuer", "memo", "sep7_uri"]))
+      return null;
     if (!instructions.sep7_uri!.startsWith("web+stellar:pay?")) return null;
   }
   return body as unknown as PublicSession;
@@ -67,7 +68,8 @@ export function createApi(
     let body: unknown;
     try {
       const init: RequestInit = { method, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) };
-      if (sent !== undefined) Object.assign(init, { headers: { "content-type": "application/json", ...(key && { "idempotency-key": key }) }, body: JSON.stringify(sent) });
+      if (sent !== undefined)
+        Object.assign(init, { headers: { "content-type": "application/json", ...(key && { "idempotency-key": key }) }, body: JSON.stringify(sent) });
       res = await send(`/v1/public/${path}`, init);
       body = res.ok ? await res.json() : await res.json().catch(() => null);
     } catch {

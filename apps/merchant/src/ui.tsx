@@ -43,7 +43,10 @@ export function useLoad<T>(load: () => Promise<T>, key = "") {
   const latest = useRef(0);
   const reload = async () => {
     const mine = ++latest.current;
-    const [data, code] = await load().then((value) => [value, null] as const, (error: unknown) => [null, codeOf(error)] as const);
+    const [data, code] = await load().then(
+      (value) => [value, null] as const,
+      (error: unknown) => [null, codeOf(error)] as const,
+    );
     // A slow answer never replaces a newer one.
     if (mine !== latest.current) return;
     if (code === null) setLoaded({ key, data: data as T });
@@ -55,7 +58,11 @@ export function useLoad<T>(load: () => Promise<T>, key = "") {
 
 export function Failure({ code }: { code: string | null }) {
   const { t } = useText();
-  return <p className="failure" role="alert">{code && errorText(t, code)}</p>;
+  return (
+    <p className="failure" role="alert">
+      {code && errorText(t, code)}
+    </p>
+  );
 }
 
 /** The screen once it is loaded, or why it is not. */
@@ -63,14 +70,21 @@ export function Loaded<T>({ of, children }: { of: ReturnType<typeof useLoad<T>>;
   const { t } = useText();
   // What belongs to other filters must not look like the answer to these.
   const data = of.stale && of.failure !== null ? null : of.data;
-  if (data === null && of.failure === null) return <p className="note" role="status">{t.loading}</p>;
+  if (data === null && of.failure === null)
+    return (
+      <p className="note" role="status">
+        {t.loading}
+      </p>
+    );
   return (
     <>
       {of.failure !== null && (
         <section className="card">
           {data !== null && <p>{t.old}</p>}
           <Failure code={of.failure} />
-          <button type="button" className="button" onClick={() => void of.reload()}>{t.retry}</button>
+          <button type="button" className="button" onClick={() => void of.reload()}>
+            {t.retry}
+          </button>
         </section>
       )}
       {data !== null && children(data)}
@@ -100,10 +114,30 @@ export function Field(props: { label: string; value: string; onChange: (value: s
 /** For a greeting: Google gives the full name. */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0]!;
 
-export const PinField = ({ label, value, onChange, current = false, autoFocus = false }: { label: string; value: string; onChange: (pin: string) => void; current?: boolean; autoFocus?: boolean }) => (
+export const PinField = ({
+  label,
+  value,
+  onChange,
+  current = false,
+  autoFocus = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (pin: string) => void;
+  current?: boolean;
+  autoFocus?: boolean;
+}) => (
   <Field
-    label={label} value={value} onChange={(text) => onChange(text.replace(/\D/g, "").slice(0, 6))} type="password" inputMode="numeric"
-    minLength={6} maxLength={6} autoComplete={current ? "current-password" : "new-password"} className="data pin" autoFocus={autoFocus}
+    label={label}
+    value={value}
+    onChange={(text) => onChange(text.replace(/\D/g, "").slice(0, 6))}
+    type="password"
+    inputMode="numeric"
+    minLength={6}
+    maxLength={6}
+    autoComplete={current ? "current-password" : "new-password"}
+    className="data pin"
+    autoFocus={autoFocus}
   />
 );
 
@@ -114,7 +148,11 @@ export function StoreSelect({ stores, value, onChange }: { stores: Store[]; valu
     <label className="field">
       <span>{t.store}</span>
       <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
+        {stores.map((store) => (
+          <option key={store.id} value={store.id}>
+            {store.name}
+          </option>
+        ))}
       </select>
     </label>
   );
@@ -123,11 +161,24 @@ export function StoreSelect({ stores, value, onChange }: { stores: Store[]; valu
 export function Copy({ text, label }: { text: string; label?: string }) {
   const { t } = useText();
   const [done, setDone] = useState(false);
-  const copy = () => navigator.clipboard.writeText(text).then(() => (setDone(true), window.setTimeout(() => setDone(false), 2000)), () => {});
-  return <button type="button" className="small" onClick={copy}>{done ? t.copied : (label ?? t.copy)}</button>;
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => (setDone(true), window.setTimeout(() => setDone(false), 2000)),
+      () => {},
+    );
+  return (
+    <button type="button" className="small" onClick={copy}>
+      {done ? t.copied : (label ?? t.copy)}
+    </button>
+  );
 }
 
-export const Shown = ({ text }: { text: string }) => <div className="shown"><code className="data">{text}</code><Copy text={text} /></div>;
+export const Shown = ({ text }: { text: string }) => (
+  <div className="shown">
+    <code className="data">{text}</code>
+    <Copy text={text} />
+  </div>
+);
 
 export function Qr({ text }: { text: string }) {
   return <img className="qr" alt="" src={`data:image/svg+xml,${encodeURIComponent(renderSVG(text, { border: 2 }))}`} />;

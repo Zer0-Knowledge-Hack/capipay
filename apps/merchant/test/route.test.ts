@@ -6,7 +6,12 @@ test("each role lands on a page that it can use", () => {
   expect([pageOf("/", "owner"), pageOf("/", "manager"), pageOf("/", "cashier")]).toEqual(["home", "charge", "charge"]);
   expect([pageOf("/team", "owner"), pageOf("/team", "manager"), pageOf("/links", "cashier")]).toEqual(["team", "charge", "charge"]);
   expect(pageOf("/nothing", "owner")).toBe("home");
-  expect([pageOf("/charge/cs_abc", "cashier"), chargeOf("/charge/cs_abc"), chargeOf("/charge"), chargeOf("/charge/x")]).toEqual(["charge", "cs_abc", null, null]);
+  expect([pageOf("/charge/cs_abc", "cashier"), chargeOf("/charge/cs_abc"), chargeOf("/charge"), chargeOf("/charge/x")]).toEqual([
+    "charge",
+    "cs_abc",
+    null,
+    null,
+  ]);
 });
 
 test("the menu has a few sections, and each role sees only its own", () => {
@@ -20,7 +25,13 @@ test("related pages share a section", () => {
   expect(tabsOf("settings", "owner")).toEqual(["stores", "team", "wallet", "account"]);
   expect([tabsOf("settings", "cashier"), tabsOf("sales", "cashier")]).toEqual([["account"], ["sales"]]);
   // Old addresses still open their page.
-  expect(["/links", "/reports", "/stores", "/team", "/account"].map((path) => pageOf(path, "owner"))).toEqual(["links", "reports", "stores", "team", "account"]);
+  expect(["/links", "/reports", "/stores", "/team", "/account"].map((path) => pageOf(path, "owner"))).toEqual([
+    "links",
+    "reports",
+    "stores",
+    "team",
+    "account",
+  ]);
 });
 
 test("an invitation is read only from its own page", () => {

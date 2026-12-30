@@ -11,5 +11,18 @@ const SHAPES: Record<Section, ReactNode> = {
 };
 
 export const Icon = ({ of }: { of: Section }) => (
-  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{SHAPES[of]}</svg>
+  <svg
+    viewBox="0 0 24 24"
+    width="24"
+    height="24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    focusable="false"
+  >
+    {SHAPES[of]}
+  </svg>
 );

@@ -101,8 +101,7 @@ export interface WebhookRequest {
 
 /** `responseStatus` is null exactly when `error` says why there was no answer. */
 export type WebhookResponse =
-  | { responseStatus: number; error: null }
-  | { responseStatus: null; error: "timeout" | "connection_failed" | "invalid_url" };
+  { responseStatus: number; error: null } | { responseStatus: null; error: "timeout" | "connection_failed" | "invalid_url" };
 
 export interface WebhookSender {
   send(request: WebhookRequest): Promise<WebhookResponse>;

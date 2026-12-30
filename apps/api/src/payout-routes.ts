@@ -88,8 +88,7 @@ export function mountPayoutRoutes(app: Hono<AppEnv>, { merchant, payouts }: Payo
     const limit = parseLimit(c.req.query("limit"));
     const after = c.req.query("starting_after") ?? null;
     // One more than asked for tells whether another page follows.
-    const found =
-      after === null || PAYOUT_ID.test(after) ? await payouts.listPayouts(c.get("accountId"), { limit: limit + 1, after }) : null;
+    const found = after === null || PAYOUT_ID.test(after) ? await payouts.listPayouts(c.get("accountId"), { limit: limit + 1, after }) : null;
     if (!found) throw new ApiError(400, "invalid_request", "starting_after must be the ID of one of your payouts");
     return c.json({ data: found.slice(0, limit).map(payoutJson), has_more: found.length > limit });
   });

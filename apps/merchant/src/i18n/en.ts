@@ -10,7 +10,16 @@ export const en = {
   name: "Name",
   roles: { owner: "Owner", manager: "Manager", cashier: "Cashier" },
   nav: { home: "Home", charge: "Charge", sales: "Sales", products: "Products", settings: "Settings" },
-  tabs: { charge: "Charge now", links: "Payment links", sales: "All sales", reports: "Reports", stores: "Stores", team: "Team", wallet: "Getting paid", account: "Your access" },
+  tabs: {
+    charge: "Charge now",
+    links: "Payment links",
+    sales: "All sales",
+    reports: "Reports",
+    stores: "Stores",
+    team: "Team",
+    wallet: "Getting paid",
+    account: "Your access",
+  },
   menu: "Menu",
 
   welcome: "Get paid in USDC. Your business keeps going.",
@@ -180,8 +189,14 @@ export const en = {
   online: "Online",
   status: "Status",
   statuses: {
-    created: "Created", pending: "Waiting for payment", partially_paid: "Partly paid", paid: "Paid", expired: "Expired",
-    late_payment: "Paid late", refunded: "Refunded", partially_refunded: "Partly refunded",
+    created: "Created",
+    pending: "Waiting for payment",
+    partially_paid: "Partly paid",
+    paid: "Paid",
+    expired: "Expired",
+    late_payment: "Paid late",
+    refunded: "Refunded",
+    partially_refunded: "Partly refunded",
   },
   download: "Download CSV",
   more: "See more",
@@ -199,7 +214,8 @@ export const en = {
   franchiseLink: "Send this link to the owner. It works once, for 7 days.",
   franchiseRemoveSure: (name: string) => `Remove ${name}? You will no longer see its totals.`,
   brandJoinTitle: (name: string) => `Join ${name}`,
-  brandJoinIntro: (name: string) => `${name} will see how much you sell in total, by store and by country. It never sees your people or each sale, and it never touches your money. You can leave at any time.`,
+  brandJoinIntro: (name: string) =>
+    `${name} will see how much you sell in total, by store and by country. It never sees your people or each sale, and it never touches your money. You can leave at any time.`,
   brandAccept: "Accept",
 
   errors: {

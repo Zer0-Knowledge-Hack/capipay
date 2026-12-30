@@ -171,18 +171,12 @@ describe("payments after the session closed", () => {
   test("a short late payment stays in late_payment and later ones add up", () => {
     const first = run(payment({ amount: parseUsdc("10.00"), settledAt: AFTER }), session({ status: "expired" }));
     expect(first).toMatchObject({ transitions: ["late_payment"], paidTotal: parseUsdc("10.00") });
-    const second = run(
-      payment({ amount: parseUsdc("8.00"), settledAt: AFTER }),
-      session({ status: "late_payment", paidTotal: parseUsdc("10.00") }),
-    );
+    const second = run(payment({ amount: parseUsdc("8.00"), settledAt: AFTER }), session({ status: "late_payment", paidTotal: parseUsdc("10.00") }));
     expect(second).toMatchObject({ transitions: ["paid"], paidTotal: parseUsdc("18.00") });
   });
 
   test("an expired partially paid session keeps what it received", () => {
-    const d = run(
-      payment({ amount: parseUsdc("5.00"), settledAt: AFTER }),
-      session({ status: "expired", paidTotal: parseUsdc("13.00") }),
-    );
+    const d = run(payment({ amount: parseUsdc("5.00"), settledAt: AFTER }), session({ status: "expired", paidTotal: parseUsdc("13.00") }));
     expect(d).toMatchObject({ transitions: ["late_payment", "paid"], paidTotal: parseUsdc("18.00") });
   });
 

@@ -2,8 +2,7 @@
 export const en = {
   meta: {
     title: "CapiPay · USDC payments verified on Stellar",
-    description:
-      "Payment links and an API in USDC on Stellar for Latin American merchants. Verified on-chain, straight to your wallet.",
+    description: "Payment links and an API in USDC on Stellar for Latin American merchants. Verified on-chain, straight to your wallet.",
   },
   header: {
     skip: "Skip to content",

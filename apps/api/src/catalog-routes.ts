@@ -5,7 +5,15 @@ import { z } from "zod";
 import { ApiError, canSeeStore, clientIp, enforce, readJson, type AppEnv } from "./app";
 import { newId, sha256Hex } from "./auth";
 import { cartBody, currentPrice, priceCart } from "./carts";
-import { MAX_PRODUCTS, type CatalogRepository, type Offer, type Product, type ProductInput, type ProductWrite, type StoreVariant } from "./catalog-repository";
+import {
+  MAX_PRODUCTS,
+  type CatalogRepository,
+  type Offer,
+  type Product,
+  type ProductInput,
+  type ProductWrite,
+  type StoreVariant,
+} from "./catalog-repository";
 import type { RateLimiter } from "./env";
 import type { CheckoutSession, SessionRepository } from "./session-repository";
 import { createOnce, idempotencyKey, insertSession } from "./sessions";
@@ -25,7 +33,10 @@ const productBody = z.object({
   category: z.string().trim().max(50).nullable().default(null),
   discount_percent: z.number().default(0),
   discount_ends_at: z.iso.datetime({ offset: true }).nullable().default(null),
-  variants: z.array(z.object({ id: z.string().optional(), name: z.string().trim().max(60), price: z.string() })).min(1).max(20),
+  variants: z
+    .array(z.object({ id: z.string().optional(), name: z.string().trim().max(60), price: z.string() }))
+    .min(1)
+    .max(20),
 });
 
 const settingsBody = z.object({
@@ -68,7 +79,10 @@ function imageType(data: Uint8Array): string | null {
 
 /** What a store sells now, as a buyer or a cashier sees it. */
 function offersJson(offers: Offer[], now: Date) {
-  const products = new Map<string, { id: string; name: string; description: string; category: string | null; photo_id: string | null; discount_percent: number; variants: object[] }>();
+  const products = new Map<
+    string,
+    { id: string; name: string; description: string; category: string | null; photo_id: string | null; discount_percent: number; variants: object[] }
+  >();
   for (const offer of offers) {
     const { percent, price } = currentPrice(offer, now);
     const { productId: id, name, description, category, photoId: photo_id } = offer;
@@ -207,7 +221,10 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
     await enforce(deps.viewLimiter, `shop:${clientIp(c)}`);
     const shop = await findShop(c.req.param("id"));
     const offers = await catalog.listOffers(shop.accountId, shop.storeId);
-    return c.json({ store: { id: shop.storeId, name: shop.name, business: shop.business, country: shop.country, description: shop.description }, products: offersJson(offers, now()) });
+    return c.json({
+      store: { id: shop.storeId, name: shop.name, business: shop.business, country: shop.country, description: shop.description },
+      products: offersJson(offers, now()),
+    });
   });
 
   app.post("/v1/public/shops/:id/sessions", async (c) => {
@@ -221,7 +238,8 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
     const { accountId, storeId } = shop;
     const key = idempotencyKey(c);
     // Its own space of keys: a buyer never reaches a sale that the merchant made with the same one.
-    const idempotency = key === undefined ? null : { key: `shop:${storeId}:${key}`, fingerprint: await sha256Hex(JSON.stringify([body.items, body.expected_total])) };
+    const idempotency =
+      key === undefined ? null : { key: `shop:${storeId}:${key}`, fingerprint: await sha256Hex(JSON.stringify([body.items, body.expected_total])) };
     const { session } = await createOnce({ sessions, now }, accountId, idempotency, async () => {
       const { amount, items } = await priceCart(catalog, { accountId, storeId, cart: body.items, now: now() });
       if (body.expected_total !== undefined && parseUsdc(body.expected_total) !== amount) {
@@ -252,7 +270,11 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
         "content-security-policy": "default-src 'none'",
       },
     });
-    if (cache) inBackground(c, cache.put(c.req.url, res.clone() as Response).catch(() => {}));
+    if (cache)
+      inBackground(
+        c,
+        cache.put(c.req.url, res.clone() as Response).catch(() => {}),
+      );
     return res;
   });
 }

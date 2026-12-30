@@ -44,7 +44,13 @@ test("sessionEventPayload describes the change with decimal amounts", () => {
 });
 
 describe("parseWebhookUrl", () => {
-  for (const url of ["https://example.com/hooks", "https://api.shop.pe:8443/a?b=1", "https://93.184.216.34/", "https://[2606:4700::1111]/", "https://[3fff:1000::1]/"]) {
+  for (const url of [
+    "https://example.com/hooks",
+    "https://api.shop.pe:8443/a?b=1",
+    "https://93.184.216.34/",
+    "https://[2606:4700::1111]/",
+    "https://[3fff:1000::1]/",
+  ]) {
     test(`accepts ${url}`, () => expect(parseWebhookUrl(url)).toBe(new URL(url).href));
   }
 
@@ -81,8 +87,16 @@ describe("parseWebhookUrl", () => {
   }
 
   const own = ["pay.example.com"];
-  for (const url of ["https://pay.example.com/a", "https://PAY.Example.COM/", "https://pay.example.com./", "https://pay.example.com:8443/", "https://preview.pay.example.com/", "https://a.b.pay.example.com./"]) {
-    test(`rejects the gateway's own ${url}`, () => expect(() => parseWebhookUrl(url, own)).toThrow(expect.objectContaining({ code: "invalid_webhook_url" })));
+  for (const url of [
+    "https://pay.example.com/a",
+    "https://PAY.Example.COM/",
+    "https://pay.example.com./",
+    "https://pay.example.com:8443/",
+    "https://preview.pay.example.com/",
+    "https://a.b.pay.example.com./",
+  ]) {
+    test(`rejects the gateway's own ${url}`, () =>
+      expect(() => parseWebhookUrl(url, own)).toThrow(expect.objectContaining({ code: "invalid_webhook_url" })));
   }
 
   for (const url of ["https://otherpay.example.com/", "https://pay.example.com.merchant.net/", "https://example.com/"]) {

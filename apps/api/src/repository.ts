@@ -34,7 +34,11 @@ export interface Repository {
   setPayoutDestination(accountId: string, network: NetworkId, destination: PayoutDestination): Promise<Account | null>;
   createStore(input: { id: string; accountId: string; name: string; country: string | null }): Promise<Store>;
   /** Changes only what is given. Null when the account has no such store. */
-  updateStore(accountId: string, id: string, changes: { name?: string | undefined; country?: string | null | undefined; description?: string | undefined; shopEnabled?: boolean | undefined }): Promise<Store | null>;
+  updateStore(
+    accountId: string,
+    id: string,
+    changes: { name?: string | undefined; country?: string | null | undefined; description?: string | undefined; shopEnabled?: boolean | undefined },
+  ): Promise<Store | null>;
   /** The default store first, then the oldest. */
   listStores(accountId: string): Promise<Store[]>;
 }

@@ -1,16 +1,6 @@
 import { useI18n } from "../i18n";
 import { Lockup } from "./Header";
-import {
-  Horizon,
-  LakePattern,
-  LineToSun,
-  MarkShape,
-  Ripples,
-  StatusIcon,
-  SunReflection,
-  WaterLine,
-  type PaymentStatus,
-} from "./Ornaments";
+import { Horizon, LakePattern, LineToSun, MarkShape, Ripples, StatusIcon, SunReflection, WaterLine, type PaymentStatus } from "./Ornaments";
 
 const REPOSITORY = "https://github.com/Zer0-Knowledge-Hack/capipay";
 const CHECKOUT = "https://capipay-checkout.pages.dev";

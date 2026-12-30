@@ -7,7 +7,15 @@ import { fakeGoogle } from "./google-keys";
 const google = await fakeGoogle();
 const api = useApi({ googleKeys: async () => [google.publicKey] });
 const code = (res: { status: number; body: any }) => [res.status, res.body.error?.code];
-const LATTE = { name: "Latte", description: "With oat milk", category: "Coffee", variants: [{ name: "Small", price: "4.00" }, { name: "Large", price: "5.00" }] };
+const LATTE = {
+  name: "Latte",
+  description: "With oat milk",
+  category: "Coffee",
+  variants: [
+    { name: "Small", price: "4.00" },
+    { name: "Large", price: "5.00" },
+  ],
+};
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 /** A merchant with one store open to the public and a latte in two sizes. */
@@ -27,10 +35,28 @@ async function shop() {
 describe.skipIf(!hasDatabase)("products", () => {
   test("keep their variants, and a change leaves the ones that stay with their ID", async () => {
     const { key, latte, small } = await shop();
-    expect(latte).toMatchObject({ name: "Latte", category: "Coffee", discount_percent: 0, photo_id: null, variants: [{ name: "Small", price: "4.00" }, { name: "Large", price: "5.00" }] });
-    const changed = await api.call("PUT", `/v1/products/${latte.id}`, key, { name: "Oat latte", variants: [{ name: "Giant", price: "6.00" }, { id: small, name: "Small", price: "4.20" }] });
+    expect(latte).toMatchObject({
+      name: "Latte",
+      category: "Coffee",
+      discount_percent: 0,
+      photo_id: null,
+      variants: [
+        { name: "Small", price: "4.00" },
+        { name: "Large", price: "5.00" },
+      ],
+    });
+    const changed = await api.call("PUT", `/v1/products/${latte.id}`, key, {
+      name: "Oat latte",
+      variants: [
+        { name: "Giant", price: "6.00" },
+        { id: small, name: "Small", price: "4.20" },
+      ],
+    });
     expect(changed.status).toBe(200);
-    expect(changed.body.variants.map((v: any) => [v.name, v.price])).toEqual([["Giant", "6.00"], ["Small", "4.20"]]);
+    expect(changed.body.variants.map((v: any) => [v.name, v.price])).toEqual([
+      ["Giant", "6.00"],
+      ["Small", "4.20"],
+    ]);
     expect(changed.body.variants[1].id).toBe(small);
     expect([changed.body.category, changed.body.description]).toEqual([null, ""]);
     expect((await api.call("GET", "/v1/products", key)).body.data).toEqual([changed.body]);
@@ -43,20 +69,32 @@ describe.skipIf(!hasDatabase)("products", () => {
     const b = await shop();
     expect((await api.call("PUT", `/v1/products/${a.latte.id}`, b.key, LATTE)).status).toBe(404);
     expect((await api.call("POST", `/v1/products/${a.latte.id}/archive`, b.key)).status).toBe(404);
-    expect(code(await api.call("PUT", `/v1/products/${b.latte.id}`, b.key, { ...LATTE, variants: [{ id: a.small, name: "x", price: "1.00" }] }))).toEqual([422, "invalid_variant"]);
+    expect(
+      code(await api.call("PUT", `/v1/products/${b.latte.id}`, b.key, { ...LATTE, variants: [{ id: a.small, name: "x", price: "1.00" }] })),
+    ).toEqual([422, "invalid_variant"]);
     expect((await api.call("PATCH", `/v1/stores/${b.main}/variants/${a.small}`, b.key, { stock: 1 })).status).toBe(404);
     expect((await api.call("PATCH", `/v1/stores/${a.main}/variants/${b.small}`, b.key, { stock: 1 })).status).toBe(404);
     expect(code(await api.call("POST", "/v1/products", a.key, { ...LATTE, discount_percent: 91 }))).toEqual([422, "invalid_discount"]);
-    for (const body of [{ ...LATTE, variants: [] }, { ...LATTE, name: " " }, { ...LATTE, variants: [{ name: "", price: 4 }] }]) {
+    for (const body of [
+      { ...LATTE, variants: [] },
+      { ...LATTE, name: " " },
+      { ...LATTE, variants: [{ name: "", price: 4 }] },
+    ]) {
       expect((await api.call("POST", "/v1/products", a.key, body)).status).toBe(400);
     }
-    expect(code(await api.call("POST", "/v1/products", a.key, { ...LATTE, variants: [{ name: "", price: "0.05" }] }))).toEqual([422, "invalid_amount"]);
+    expect(code(await api.call("POST", "/v1/products", a.key, { ...LATTE, variants: [{ name: "", price: "0.05" }] }))).toEqual([
+      422,
+      "invalid_amount",
+    ]);
     expect((await a.at(a.small, { stock: -1 })).status).toBe(400);
   });
 
   test("cannot name the same variant twice", async () => {
     const { key, latte, small } = await shop();
-    const twice = [{ id: small, name: "a", price: "1.00" }, { id: small, name: "b", price: "2.00" }];
+    const twice = [
+      { id: small, name: "a", price: "1.00" },
+      { id: small, name: "b", price: "2.00" },
+    ];
     expect(code(await api.call("PUT", `/v1/products/${latte.id}`, key, { ...LATTE, variants: twice }))).toEqual([422, "invalid_variant"]);
   });
 
@@ -107,15 +145,29 @@ describe.skipIf(!hasDatabase)("the shop", () => {
     await api.call("PUT", `/v1/products/${latte.id}`, key, { ...LATTE, discount_percent: 10, variants: latte.variants });
     const page = await view();
     expect(page.store).toEqual({ id: main, name: "Cafe Lima", business: "Cafe Lima", country: null, description: "" });
-    expect(page.products).toEqual([{
-      id: latte.id, name: "Latte", description: "With oat milk", category: "Coffee", photo_id: null, discount_percent: 10,
-      variants: [{ id: small, name: "Small", price: "2.70", list_price: "3.00", max_quantity: 99 }],
-    }]);
-    await api.call("PUT", `/v1/products/${latte.id}`, key, { ...LATTE, discount_percent: 10, discount_ends_at: "2026-01-01T00:00:00Z", variants: latte.variants });
+    expect(page.products).toEqual([
+      {
+        id: latte.id,
+        name: "Latte",
+        description: "With oat milk",
+        category: "Coffee",
+        photo_id: null,
+        discount_percent: 10,
+        variants: [{ id: small, name: "Small", price: "2.70", list_price: "3.00", max_quantity: 99 }],
+      },
+    ]);
+    await api.call("PUT", `/v1/products/${latte.id}`, key, {
+      ...LATTE,
+      discount_percent: 10,
+      discount_ends_at: "2026-01-01T00:00:00Z",
+      variants: latte.variants,
+    });
     expect((await view()).products[0]).toMatchObject({ discount_percent: 0, variants: [{ price: "3.00", list_price: "3.00" }] });
     await api.call("PATCH", `/v1/stores/${main}`, key, { shop_enabled: false });
     expect((await api.call("GET", `/v1/public/shops/${main}`)).status).toBe(404);
-    expect((await api.call("POST", `/v1/public/shops/${main}/sessions`, undefined, { items: [{ variant_id: small, quantity: 1 }] })).status).toBe(404);
+    expect((await api.call("POST", `/v1/public/shops/${main}/sessions`, undefined, { items: [{ variant_id: small, quantity: 1 }] })).status).toBe(
+      404,
+    );
   });
 
   test("staff see what their store sells even when it is not open to the public", async () => {
@@ -136,11 +188,17 @@ describe.skipIf(!hasDatabase)("the shop", () => {
 
   test("a cart is one payment, and the API works out the total", async () => {
     const { key, main, small, large, buy } = await shop();
-    const items = [{ variant_id: small, quantity: 2 }, { variant_id: large, quantity: 1 }];
+    const items = [
+      { variant_id: small, quantity: 2 },
+      { variant_id: large, quantity: 1 },
+    ];
     const res = await buy(items, "13.00");
     expect([res.status, res.body.amount, res.body.status]).toEqual([201, "13.00", "pending"]);
     expect(res.body.instructions.amount).toBe("13.00");
-    const lines = [{ name: "Latte", variant_name: "Small", unit_price: "4.00", quantity: 2 }, { name: "Latte", variant_name: "Large", unit_price: "5.00", quantity: 1 }];
+    const lines = [
+      { name: "Latte", variant_name: "Small", unit_price: "4.00", quantity: 2 },
+      { name: "Latte", variant_name: "Large", unit_price: "5.00", quantity: 1 },
+    ];
     expect(res.body.items).toEqual(lines);
     const sale = (await api.call("GET", `/v1/checkout_sessions/${res.body.id}`, key)).body;
     expect([sale.store_id, sale.items]).toEqual([main, lines]);
@@ -153,9 +211,17 @@ describe.skipIf(!hasDatabase)("the shop", () => {
     const { small, large, at, buy } = await shop();
     const other = await shop();
     await at(large, { available: false });
-    for (const id of [large, other.small, "var_nothing"]) expect(code(await buy([{ variant_id: id, quantity: 1 }]))).toEqual([422, "item_unavailable"]);
+    for (const id of [large, other.small, "var_nothing"])
+      expect(code(await buy([{ variant_id: id, quantity: 1 }]))).toEqual([422, "item_unavailable"]);
     expect(code(await buy([{ variant_id: small, quantity: 100 }]))).toEqual([422, "invalid_cart"]);
-    expect(code(await buy([{ variant_id: small, quantity: 1 }, { variant_id: small, quantity: 1 }]))).toEqual([422, "invalid_cart"]);
+    expect(
+      code(
+        await buy([
+          { variant_id: small, quantity: 1 },
+          { variant_id: small, quantity: 1 },
+        ]),
+      ),
+    ).toEqual([422, "invalid_cart"]);
     expect(code(await buy([]))).toEqual([422, "invalid_cart"]);
   });
 
@@ -236,7 +302,7 @@ describe.skipIf(!hasDatabase)("an answer that got lost", () => {
     expect([different.status, different.body.error.code]).toEqual([422, "idempotency_key_reused"]);
     expect((await buy(2, "try-2")).body.error.code).toBe("out_of_stock");
     expect((await buy(2, "")).status).toBe(400);
-    const [{ count }] = await api.db.sql()`select count(*)::integer as count from checkout_sessions where account_id = ${account.id}` as any;
+    const [{ count }] = (await api.db.sql()`select count(*)::integer as count from checkout_sessions where account_id = ${account.id}`) as any;
     expect(count).toBe(1);
   });
 
@@ -271,11 +337,15 @@ describe.skipIf(!hasDatabase)("the cache of photos", () => {
     const holder = globalThis as { caches?: unknown };
     const before = holder.caches;
     try {
-      const broken = async () => { throw new Error("cache down"); };
+      const broken = async () => {
+        throw new Error("cache down");
+      };
       holder.caches = { default: { match: broken, put: broken } };
       expect((await get()).status).toBe(200);
       const kept = new Map<string, Response>();
-      holder.caches = { default: { match: async (url: string) => kept.get(url)?.clone(), put: async (url: string, res: Response) => void kept.set(url, res) } };
+      holder.caches = {
+        default: { match: async (url: string) => kept.get(url)?.clone(), put: async (url: string, res: Response) => void kept.set(url, res) },
+      };
       await get();
       expect(kept.size).toBe(1);
       expect(new Uint8Array(await (await get()).arrayBuffer())).toEqual(PNG);

@@ -30,14 +30,17 @@ async function quiet<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-test.each([["idle", 15_000], ["sent", 5_000], ["waiting", 5_000], ["confirmed", 250], ["retry", 250]] as const)(
-  "after %p the next step comes in %p ms",
-  async (step, delay) => {
-    const s = setup(async () => step);
-    await s.sender.alarm();
-    expect(s.alarm()).toBe(1000 + delay);
-  },
-);
+test.each([
+  ["idle", 15_000],
+  ["sent", 5_000],
+  ["waiting", 5_000],
+  ["confirmed", 250],
+  ["retry", 250],
+] as const)("after %p the next step comes in %p ms", async (step, delay) => {
+  const s = setup(async () => step);
+  await s.sender.alarm();
+  expect(s.alarm()).toBe(1000 + delay);
+});
 
 test("errors back off, honor Retry-After and never stop the loop", async () => {
   let error: Error = new Error("db down");

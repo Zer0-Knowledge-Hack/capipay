@@ -56,7 +56,10 @@ function hashOf(xdr: string, passphrase: string): string | null {
 
 /** Whether Horizon refused the transaction for its signature, as it does with one made for another network. */
 const isBadSignature = (refused: Response): Promise<boolean> =>
-  refused.json().then((body) => body?.extras?.result_codes?.transaction === "tx_bad_auth", () => false);
+  refused.json().then(
+    (body) => body?.extras?.result_codes?.transaction === "tx_bad_auth",
+    () => false,
+  );
 
 function buildPayment(source: string, sequence: string, passphrase: string, pay: Instructions, maxTime: number): Transaction {
   return new TransactionBuilder(new Account(source, sequence), {

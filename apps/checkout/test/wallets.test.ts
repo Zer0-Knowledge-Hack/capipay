@@ -5,7 +5,9 @@ const OPTIONS = { address: "GBUYER", networkPassphrase: "Test SDF Network ; Sept
 
 /** What each extension puts in the page, answering in its own way. `asked` records what it was given. */
 function page(asked: unknown[] = []) {
-  const record = <T>(value: T) => async (...args: unknown[]) => (asked.push(...args), value);
+  const record =
+    <T>(value: T) =>
+    async (...args: unknown[]) => (asked.push(...args), value);
   return {
     hanaWallet: { stellar: { getPublicKey: record("GHANA"), signTransaction: record("SIGNED") } },
     rabet: { connect: record({ publicKey: "GRABET" }), sign: record({ xdr: "SIGNED" }) },

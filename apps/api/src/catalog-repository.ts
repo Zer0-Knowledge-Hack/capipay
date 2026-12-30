@@ -76,7 +76,12 @@ export interface CatalogRepository {
   listProducts(accountId: string): Promise<Product[]>;
   getProduct(accountId: string, id: string): Promise<Product | null>;
   /** Changes only what is given. A stock with `expected` is refused when the count is another one by now. */
-  setStoreVariant(accountId: string, storeId: string, variantId: string, changes: StoreVariantChanges): Promise<StoreVariant | "not_found" | "stock_changed">;
+  setStoreVariant(
+    accountId: string,
+    storeId: string,
+    variantId: string,
+    changes: StoreVariantChanges,
+  ): Promise<StoreVariant | "not_found" | "stock_changed">;
   setPhoto(accountId: string, productId: string, photo: { id: string; contentType: string; data: Uint8Array }): Promise<boolean>;
   findPhoto(id: string): Promise<{ contentType: string; data: Uint8Array } | null>;
   /** A store open to the public. */
@@ -265,7 +270,9 @@ export function createCatalogRepository(sql: Sql): CatalogRepository {
         select s.id, s.account_id, s.name, s.country, s.description, a.name as business
         from stores s join accounts a on a.id = s.account_id where s.id = ${storeId} and s.shop_enabled
       `;
-      return row ? { storeId: row.id, accountId: row.account_id, name: row.name, business: row.business, country: row.country, description: row.description } : null;
+      return row
+        ? { storeId: row.id, accountId: row.account_id, name: row.name, business: row.business, country: row.country, description: row.description }
+        : null;
     },
 
     async defaultStore(accountId) {
@@ -281,8 +288,17 @@ export function createCatalogRepository(sql: Sql): CatalogRepository {
       const only = variantIds === undefined ? sql`` : sql`and v.id in (select json_array_elements_text(${JSON.stringify(variantIds)}::text::json))`;
       const rows = await sql<
         {
-          product_id: string; variant_id: string; name: string; description: string; category: string | null; variant_name: string;
-          photo_id: string | null; price: string; discount_percent: number; discount_ends_at: Date | null; left: number | null;
+          product_id: string;
+          variant_id: string;
+          name: string;
+          description: string;
+          category: string | null;
+          variant_name: string;
+          photo_id: string | null;
+          price: string;
+          discount_percent: number;
+          discount_ends_at: Date | null;
+          left: number | null;
         }[]
       >`
         select p.id as product_id, v.id as variant_id, p.name, p.description, p.category, v.name as variant_name, ph.id as photo_id,

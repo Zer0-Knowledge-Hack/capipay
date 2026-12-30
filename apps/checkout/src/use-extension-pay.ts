@@ -40,10 +40,7 @@ export function useExtensionPay(session: PublicSession | null, now: () => number
     pay: (name) =>
       attempts.pay(wallets, name, async ({ wallet }) => {
         const { payWithExtension } = await import("./extension");
-        return payWithExtension(
-          { instructions, expiresAt: Date.parse(session.expires_at) },
-          { wallet, now, fetch: (url, init) => fetch(url, init) },
-        );
+        return payWithExtension({ instructions, expiresAt: Date.parse(session.expires_at) }, { wallet, now, fetch: (url, init) => fetch(url, init) });
       }),
   };
 }

@@ -76,7 +76,11 @@ export const ptBR: Dict = {
       title: "Seu pagamento chegou atrasado",
       text: (paid, amount) => `Recebemos ${paid} de ${amount} depois que o tempo terminou. Fale com o vendedor.`,
     },
-    refunded: { label: "Reembolsado", title: "Este pagamento foi reembolsado", text: () => "O valor foi devolvido, total ou parcialmente. Fale com o vendedor para saber os detalhes." },
+    refunded: {
+      label: "Reembolsado",
+      title: "Este pagamento foi reembolsado",
+      text: () => "O valor foi devolvido, total ou parcialmente. Fale com o vendedor para saber os detalhes.",
+    },
   },
   expiredShort: (paid) => `Recebemos ${paid} antes de o tempo terminar. Fale com o vendedor e não envie mais nada.`,
   shop: {
@@ -109,8 +113,14 @@ export const ptBR: Dict = {
     },
   },
   failures: {
-    linkIncomplete: { title: "Este link está cortado", text: "Foi copiado errado ou faltam caracteres. Abra-o pela mensagem do vendedor ou cole aqui." },
-    linkNotFound: { title: "Não encontramos este link de pagamento", text: "O link não existe na CapiPay. Confira se é o que o vendedor enviou ou peça um novo." },
+    linkIncomplete: {
+      title: "Este link está cortado",
+      text: "Foi copiado errado ou faltam caracteres. Abra-o pela mensagem do vendedor ou cole aqui.",
+    },
+    linkNotFound: {
+      title: "Não encontramos este link de pagamento",
+      text: "O link não existe na CapiPay. Confira se é o que o vendedor enviou ou peça um novo.",
+    },
     sessionNotFound: { title: "Não encontramos este pagamento", text: "Abra o link de pagamento de novo ou peça um novo ao vendedor." },
     shopNotFound: { title: "Esta loja não está aberta", text: "Confira se o link está completo ou pergunte ao vendedor." },
     inactive: { title: "Este link de pagamento não está ativo", text: "O vendedor o desativou. Peça um novo e não envie dinheiro por este." },

@@ -93,7 +93,8 @@ export async function createOnce(
     return { session: await create(), replayed: false };
   } catch (error) {
     // A concurrent request with the same key won the insert, or took the last items: answer with its session.
-    const taken = (error instanceof SessionConflict && error.kind === "idempotency_key") || (error instanceof ApiError && error.code === "out_of_stock");
+    const taken =
+      (error instanceof SessionConflict && error.kind === "idempotency_key") || (error instanceof ApiError && error.code === "out_of_stock");
     const winner = taken ? await find() : null;
     if (winner) return winner;
     throw error;

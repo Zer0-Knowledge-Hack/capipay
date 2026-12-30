@@ -30,7 +30,15 @@ async function until<T>(attempts: number, sleep: Sleep, ask: () => Promise<T>, p
   throw new Error(last ?? "Not checked");
 }
 
-export function checkHealth({ url, fetch, sleep }: { url: string; fetch: (url: string) => Promise<Pick<Response, "status" | "text">>; sleep: Sleep }): Promise<void> {
+export function checkHealth({
+  url,
+  fetch,
+  sleep,
+}: {
+  url: string;
+  fetch: (url: string) => Promise<Pick<Response, "status" | "text">>;
+  sleep: Sleep;
+}): Promise<void> {
   const ask = async () => {
     const res = await fetch(`${url}/health`);
     return { status: res.status, body: await res.text() };

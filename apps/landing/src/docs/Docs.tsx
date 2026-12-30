@@ -12,9 +12,20 @@ const DOCS: Record<Lang, DocsDict> = { en, es, "pt-BR": ptBR };
 function Rich({ text }: { text: string }): ReactNode {
   return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/).map((part, i) => {
     if (part.startsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
-    if (part.startsWith("**")) return <strong key={i}><Rich text={part.slice(2, -2)} /></strong>;
+    if (part.startsWith("**"))
+      return (
+        <strong key={i}>
+          <Rich text={part.slice(2, -2)} />
+        </strong>
+      );
     const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
-    return link ? <a key={i} href={link[2]}>{link[1]}</a> : part;
+    return link ? (
+      <a key={i} href={link[2]}>
+        {link[1]}
+      </a>
+    ) : (
+      part
+    );
   });
 }
 
@@ -29,24 +40,74 @@ function Code({ t, label, text }: { t: DocsDict; label: string; text: string }) 
     <figure className="docs-code">
       <figcaption>
         {label}
-        <button type="button" onClick={copy}>{done ? t.copied : t.copy}</button>
+        <button type="button" onClick={copy}>
+          {done ? t.copied : t.copy}
+        </button>
       </figcaption>
-      <pre tabIndex={0}><code>{text}</code></pre>
+      <pre tabIndex={0}>
+        <code>{text}</code>
+      </pre>
     </figure>
   );
 }
 
 function Content({ t, block }: { t: DocsDict; block: Block }) {
-  if (typeof block === "string") return <p><Rich text={block} /></p>;
-  if ("note" in block) return <p className="docs-note"><Rich text={block.note} /></p>;
+  if (typeof block === "string")
+    return (
+      <p>
+        <Rich text={block} />
+      </p>
+    );
+  if ("note" in block)
+    return (
+      <p className="docs-note">
+        <Rich text={block.note} />
+      </p>
+    );
   if ("code" in block) return <Code t={t} label={block.label} text={SNIPPETS[block.code]} />;
-  if ("steps" in block) return <ol>{block.steps.map((step) => <li key={step}><Rich text={step} /></li>)}</ol>;
-  if ("list" in block) return <ul>{block.list.map((item) => <li key={item}><Rich text={item} /></li>)}</ul>;
+  if ("steps" in block)
+    return (
+      <ol>
+        {block.steps.map((step) => (
+          <li key={step}>
+            <Rich text={step} />
+          </li>
+        ))}
+      </ol>
+    );
+  if ("list" in block)
+    return (
+      <ul>
+        {block.list.map((item) => (
+          <li key={item}>
+            <Rich text={item} />
+          </li>
+        ))}
+      </ul>
+    );
   return (
     <div className="docs-table" tabIndex={0}>
       <table>
-        <thead><tr>{block.head.map((name) => <th key={name} scope="col">{name}</th>)}</tr></thead>
-        <tbody>{block.rows.map((row) => <tr key={row.join()}>{row.map((cell, i) => <td key={i}><Rich text={cell} /></td>)}</tr>)}</tbody>
+        <thead>
+          <tr>
+            {block.head.map((name) => (
+              <th key={name} scope="col">
+                {name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {block.rows.map((row) => (
+            <tr key={row.join()}>
+              {row.map((cell, i) => (
+                <td key={i}>
+                  <Rich text={cell} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
       </table>
     </div>
   );
@@ -56,10 +117,9 @@ function Content({ t, block }: { t: DocsDict; block: Block }) {
 function useCurrent(): string | null {
   const [current, setCurrent] = useState<string | null>(null);
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => entries.forEach((entry) => entry.isIntersecting && setCurrent(entry.target.id)),
-      { rootMargin: "-90px 0px -70% 0px" },
-    );
+    const observer = new IntersectionObserver((entries) => entries.forEach((entry) => entry.isIntersecting && setCurrent(entry.target.id)), {
+      rootMargin: "-90px 0px -70% 0px",
+    });
     document.querySelectorAll(".docs section").forEach((section) => observer.observe(section));
     return () => observer.disconnect();
   }, []);
@@ -81,13 +141,21 @@ export default function Docs() {
     <div key={group.title}>
       <p>{group.title}</p>
       <ul>
-        {group.sections.map(({ id, title }) => <li key={id}><a href={`#${id}`} aria-current={id === current ? "true" : undefined}>{title}</a></li>)}
+        {group.sections.map(({ id, title }) => (
+          <li key={id}>
+            <a href={`#${id}`} aria-current={id === current ? "true" : undefined}>
+              {title}
+            </a>
+          </li>
+        ))}
       </ul>
     </div>
   ));
   return (
     <main id="main" className="container docs">
-      <nav className="docs-contents" aria-label={t.contents}>{contents}</nav>
+      <nav className="docs-contents" aria-label={t.contents}>
+        {contents}
+      </nav>
       <div className="docs-body">
         <h1>{t.title.split(" · ")[0]}</h1>
         <p className="lead">{t.intro}</p>
@@ -95,12 +163,18 @@ export default function Docs() {
           <summary>{t.contents}</summary>
           {contents}
         </details>
-        {t.groups.flatMap((group) => group.sections).map(({ id, title, blocks }) => (
-          <section key={id} id={id} aria-labelledby={`${id}-title`}>
-            <h2 id={`${id}-title`}><a href={`#${id}`}>{title}</a></h2>
-            {blocks.map((block, i) => <Content key={i} t={t} block={block} />)}
-          </section>
-        ))}
+        {t.groups
+          .flatMap((group) => group.sections)
+          .map(({ id, title, blocks }) => (
+            <section key={id} id={id} aria-labelledby={`${id}-title`}>
+              <h2 id={`${id}-title`}>
+                <a href={`#${id}`}>{title}</a>
+              </h2>
+              {blocks.map((block, i) => (
+                <Content key={i} t={t} block={block} />
+              ))}
+            </section>
+          ))}
       </div>
     </main>
   );

@@ -45,7 +45,14 @@ const reportQuery = z.strictObject({ ...filters, scope: z.enum(["account", "bran
 const exportQuery = z.strictObject({ ...filters, status });
 const salesQuery = z.strictObject({ ...filters, status, cursor: id.optional(), limit: z.coerce.number().int().min(1).max(100).default(PAGE) });
 
-interface Filters { from: string; to: string; tz: string; store_id?: string | undefined; country?: string | undefined; member_id?: string | undefined }
+interface Filters {
+  from: string;
+  to: string;
+  tz: string;
+  store_id?: string | undefined;
+  country?: string | undefined;
+  member_id?: string | undefined;
+}
 
 function readQuery<T extends Filters>(c: Context, schema: z.ZodType<T>): T {
   const parsed = schema.safeParse(c.req.query());
@@ -109,11 +116,26 @@ function csv(value: string | null): string {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-const COLUMNS = ["id", "created_at", "status", "store", "seller", "items", "amount_usdc", "paid_usdc", "fee_usdc", "net_usdc", "payout_status", "payout_transaction"];
+const COLUMNS = [
+  "id",
+  "created_at",
+  "status",
+  "store",
+  "seller",
+  "items",
+  "amount_usdc",
+  "paid_usdc",
+  "fee_usdc",
+  "net_usdc",
+  "payout_status",
+  "payout_transaction",
+];
 const saleCsv = (sale: Sale): string => {
   const s = saleJson(sale);
   const items = s.items?.map((i) => `${i.quantity} x ${[i.name, i.variant_name].filter(Boolean).join(" ")}`).join("; ") ?? null;
-  return [s.id, s.created_at, s.status, s.store_name, s.member_name, items, s.amount, s.paid_total, s.fee, s.net, s.payout_status, sale.payoutHash].map(csv).join(",");
+  return [s.id, s.created_at, s.status, s.store_name, s.member_name, items, s.amount, s.paid_total, s.fee, s.net, s.payout_status, sale.payoutHash]
+    .map(csv)
+    .join(",");
 };
 
 const notFound = (what: string) => new ApiError(404, "not_found", `${what} not found`);

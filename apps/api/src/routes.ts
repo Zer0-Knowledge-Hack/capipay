@@ -89,7 +89,15 @@ export function mountRoutes(app: Hono<AppEnv>, { merchant, staff, adminToken, re
   });
 
   app.patch("/v1/stores/:id", merchant, async (c) => {
-    const body = await readJson(c, z.object({ name: name.optional(), country: country.optional(), description: z.string().trim().max(200).optional(), shop_enabled: z.boolean().optional() }));
+    const body = await readJson(
+      c,
+      z.object({
+        name: name.optional(),
+        country: country.optional(),
+        description: z.string().trim().max(200).optional(),
+        shop_enabled: z.boolean().optional(),
+      }),
+    );
     if (body.country) parseCountry(body.country);
     if (body.shop_enabled) await assertCanReceive(repository, c.get("accountId"));
     const { shop_enabled: shopEnabled, ...changes } = body;

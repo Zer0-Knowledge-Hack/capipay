@@ -27,7 +27,10 @@ export function useTestDatabase(before?: string): { sql: () => Sql } {
     await admin.unsafe(`create schema ${schema}`);
     await admin.end();
     sql = postgres(url!, { max: 4, onnotice: () => {}, connection: { search_path: schema } });
-    await migrate(sql, (await loadMigrations()).filter((m) => before === undefined || m.name < before));
+    await migrate(
+      sql,
+      (await loadMigrations()).filter((m) => before === undefined || m.name < before),
+    );
   });
   afterAll(async () => {
     if (!sql) return;

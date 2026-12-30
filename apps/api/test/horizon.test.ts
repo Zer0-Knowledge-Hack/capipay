@@ -60,8 +60,7 @@ const at = (n: number) => new Date(Date.parse("2026-12-20T03:00:00Z") + n * 1000
 /** The ledger that closed at `at(n)`. */
 const ledgerAt = (n: number) => NEWEST - BigInt(NEWEST_AT - n);
 /** Payment `n`, in the ledger that closed at `at(n)`. */
-const numbered = (n: number) =>
-  payment(String(n), { paging_token: ((ledgerAt(n) << 32n) + 1n).toString(), created_at: at(n).toISOString() });
+const numbered = (n: number) => payment(String(n), { paging_token: ((ledgerAt(n) << 32n) + 1n).toString(), created_at: at(n).toISOString() });
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => numbered(from + i));
 
 /** A fake that pages like Horizon and answers for single ledgers. `broken` is the status of every one of those. */
@@ -119,7 +118,11 @@ describe("Horizon cursor recovery", () => {
 
   const failure = async (ledgersAhead: bigint) => {
     const cursor = ((NEWEST + ledgersAhead) << 32n).toString();
-    return String(await pagingHorizon([]).source.fetchPayments(cursor, 200).catch((e: unknown) => e));
+    return String(
+      await pagingHorizon([])
+        .source.fetchPayments(cursor, 200)
+        .catch((e: unknown) => e),
+    );
   };
 
   test("a cursor a few ledgers ahead is an error that says to wait", async () => {
@@ -166,9 +169,7 @@ describe("Horizon payment source", () => {
     const { urls, source } = fakeHorizon([]);
     const page = await source.fetchPayments(null, 200);
     expect(urls[0]).toBe(`${HORIZON}/ledgers?order=desc&limit=1`);
-    expect(urls[1]).toBe(
-      `${HORIZON}/accounts/${RECEIVING}/payments?cursor=${LEDGER.paging_token}&order=asc&limit=200&join=transactions`,
-    );
+    expect(urls[1]).toBe(`${HORIZON}/accounts/${RECEIVING}/payments?cursor=${LEDGER.paging_token}&order=asc&limit=200&join=transactions`);
     expect(page).toEqual({ payments: [], rawCount: 0, nextCursor: LEDGER.paging_token, watermark: new Date(LEDGER.closed_at) });
   });
 

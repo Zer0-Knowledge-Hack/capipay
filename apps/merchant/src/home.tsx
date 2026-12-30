@@ -8,13 +8,21 @@ export function Home({ profile, go }: { profile: Profile; go: (path: string) => 
   const today = dayOf(new Date());
   const data = useLoad(async () => {
     const [account, stores, products, team, day, latest] = await Promise.all([
-      api.account(), api.stores(), api.products(), api.team(), api.report(queryOf({ ...periodOf("today", today) })), api.sales(queryOf({ ...periodOf("month_30", today) })),
+      api.account(),
+      api.stores(),
+      api.products(),
+      api.team(),
+      api.report(queryOf({ ...periodOf("today", today) })),
+      api.sales(queryOf({ ...periodOf("month_30", today) })),
     ]);
     return { account, stores, products, team, day, latest: latest.data.slice(0, 5) };
   });
   return (
     <>
-      <div><p className="label">{profile.account.name}</p><h1>{t.hello(firstName(profile.member.name))}</h1></div>
+      <div>
+        <p className="label">{profile.account.name}</p>
+        <h1>{t.hello(firstName(profile.member.name))}</h1>
+      </div>
       <Loaded of={data}>
         {({ account, stores, products, team, day, latest }) => {
           const steps = [
@@ -29,26 +37,53 @@ export function Home({ profile, go }: { profile: Profile; go: (path: string) => 
           return (
             <>
               <div className="tiles">
-                <section className="card tile"><h2>{t.today}</h2><p className="figure">{day.totals.collected} USDC</p><p className="note">{t.salesOf(day.totals.sales)}</p></section>
-                <section className="card tile"><h2>{t.month}</h2><p className="figure">{account.collected_this_month} USDC</p></section>
+                <section className="card tile">
+                  <h2>{t.today}</h2>
+                  <p className="figure">{day.totals.collected} USDC</p>
+                  <p className="note">{t.salesOf(day.totals.sales)}</p>
+                </section>
+                <section className="card tile">
+                  <h2>{t.month}</h2>
+                  <p className="figure">{account.collected_this_month} USDC</p>
+                </section>
               </div>
               {account.payout_address !== null && (
                 <div className="actions actions--home">
-                  <button type="button" className="button button--fit" onClick={() => go("/charge")}>{t.chargeTitle}</button>
-                  <button type="button" className="button button--quiet button--fit" onClick={() => go("/links")}>{t.tabs.links}</button>
+                  <button type="button" className="button button--fit" onClick={() => go("/charge")}>
+                    {t.chargeTitle}
+                  </button>
+                  <button type="button" className="button button--quiet button--fit" onClick={() => go("/links")}>
+                    {t.tabs.links}
+                  </button>
                 </div>
               )}
               {done < steps.length && (
                 <section className="card">
-                  <div className="split"><h2>{t.guideTitle}</h2><span className="note">{t.guideDone(done, steps.length)}</span></div>
+                  <div className="split">
+                    <h2>{t.guideTitle}</h2>
+                    <span className="note">{t.guideDone(done, steps.length)}</span>
+                  </div>
                   <ol className="guide">
-                    {steps.filter((step) => !step.done).map((step) => <li key={step.text}><button type="button" onClick={() => go(step.path)}>{step.text}</button></li>)}
+                    {steps
+                      .filter((step) => !step.done)
+                      .map((step) => (
+                        <li key={step.text}>
+                          <button type="button" onClick={() => go(step.path)}>
+                            {step.text}
+                          </button>
+                        </li>
+                      ))}
                   </ol>
                 </section>
               )}
               {latest.length > 0 && (
                 <section className="card">
-                  <div className="split"><h2>{t.latestSales}</h2><button type="button" className="text" onClick={() => go("/sales")}>{t.seeAll}</button></div>
+                  <div className="split">
+                    <h2>{t.latestSales}</h2>
+                    <button type="button" className="text" onClick={() => go("/sales")}>
+                      {t.seeAll}
+                    </button>
+                  </div>
                   <SaleRows sales={latest} />
                 </section>
               )}

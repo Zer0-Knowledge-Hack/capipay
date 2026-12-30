@@ -30,18 +30,13 @@ export function Header({ home }: { home: "" | "/" }) {
           <a href={`${home}#how`}>{t.header.nav.how}</a>
           <a href={`${home}#pricing`}>{t.header.nav.pricing}</a>
           <a href={`${home}#developers`}>{t.header.nav.developers}</a>
-          <a href="/docs" aria-current={home ? "page" : undefined}>{t.header.nav.docs}</a>
+          <a href="/docs" aria-current={home ? "page" : undefined}>
+            {t.header.nav.docs}
+          </a>
         </nav>
         <div className="lang-switch" role="group" aria-label={t.header.languageLabel}>
           {LANGS.map((code) => (
-            <button
-              key={code}
-              type="button"
-              lang={code}
-              aria-label={LANG_NAME[code]}
-              aria-pressed={code === lang}
-              onClick={() => setLang(code)}
-            >
+            <button key={code} type="button" lang={code} aria-label={LANG_NAME[code]} aria-pressed={code === lang} onClick={() => setLang(code)}>
               {LANG_SHORT[code]}
             </button>
           ))}

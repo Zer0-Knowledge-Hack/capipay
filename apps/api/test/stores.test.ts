@@ -162,7 +162,10 @@ describe.skipIf(!hasDatabase)("0017 keeps existing sales", () => {
     `;
     await migrate(sql, await loadMigrations());
     const defaults = await sql`select account_id, id, name from stores where is_default order by account_id`;
-    expect(defaults.map((s) => [s.account_id, s.name])).toEqual([["acct_1", "Cafe Lima"], ["acct_2", "Empty"]]);
+    expect(defaults.map((s) => [s.account_id, s.name])).toEqual([
+      ["acct_1", "Cafe Lima"],
+      ["acct_2", "Empty"],
+    ]);
     const main = defaults[0]!.id;
     expect((await sql`select id, store_id from payment_links order by id`).map((r) => r.store_id)).toEqual(["store_1", main]);
     expect((await sql`select id, store_id from checkout_sessions order by id`).map((r) => r.store_id)).toEqual(["store_1", main]);

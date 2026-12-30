@@ -2,19 +2,54 @@ import type { SessionStatus } from "@capipay/domain";
 import type { Product } from "../../checkout/src/cart";
 
 export type Role = "owner" | "manager" | "cashier";
-export interface Member { id: string; name: string; email: string | null; role: Role; store_ids: string[]; has_pin: boolean }
-export interface Profile { member: Member; account: { id: string; name: string } }
-export interface Memo { type: "id" | "text"; value: string }
+export interface Member {
+  id: string;
+  name: string;
+  email: string | null;
+  role: Role;
+  store_ids: string[];
+  has_pin: boolean;
+}
+export interface Profile {
+  member: Member;
+  account: { id: string; name: string };
+}
+export interface Memo {
+  type: "id" | "text";
+  value: string;
+}
 export interface Account {
   id: string;
   name: string;
   payout_address: { address: string; memo: Memo | null } | null;
   collected_this_month: string;
 }
-export interface Store { id: string; name: string; country: string | null; description: string; is_default: boolean; shop_enabled: boolean }
-export interface Invitation { id: string; name: string; role: Role; store_ids: string[]; expires_at: string }
-export interface Team { members: Member[]; invitations: Invitation[] }
-export interface PaymentLink { id: string; store_id: string; name: string; amount: string; active: boolean }
+export interface Store {
+  id: string;
+  name: string;
+  country: string | null;
+  description: string;
+  is_default: boolean;
+  shop_enabled: boolean;
+}
+export interface Invitation {
+  id: string;
+  name: string;
+  role: Role;
+  store_ids: string[];
+  expires_at: string;
+}
+export interface Team {
+  members: Member[];
+  invitations: Invitation[];
+}
+export interface PaymentLink {
+  id: string;
+  store_id: string;
+  name: string;
+  amount: string;
+  active: boolean;
+}
 export interface CatalogProduct {
   id: string;
   name: string;
@@ -34,8 +69,19 @@ export interface ProductInput {
   discount_ends_at: string | null;
   variants: { id?: string; name: string; price: string }[];
 }
-export interface Group { id: string | null; name: string | null; collected: string; sales: number }
-export interface Totals { collected: string; fees: string; net: string; sales: number; average: string }
+export interface Group {
+  id: string | null;
+  name: string | null;
+  collected: string;
+  sales: number;
+}
+export interface Totals {
+  collected: string;
+  fees: string;
+  net: string;
+  sales: number;
+  average: string;
+}
 export interface Report {
   period: { from: string; to: string };
   previous_period: { from: string; to: string };
@@ -65,8 +111,18 @@ export interface SaleDetail {
   payments: { amount: string; transaction_hash: string; at: string }[];
   payouts: { gross: string; fee: string; net: string; status: string; transaction_hash: string | null; confirmed_at: string | null }[];
 }
-export interface Brand { brand: { name: string } | null; franchises: { id: string; name: string; since: string }[] }
-export interface Sale { id: string; store_id: string; status: SessionStatus; amount: string; paid_total: string; expires_at: string }
+export interface Brand {
+  brand: { name: string } | null;
+  franchises: { id: string; name: string; since: string }[];
+}
+export interface Sale {
+  id: string;
+  store_id: string;
+  status: SessionStatus;
+  amount: string;
+  paid_total: string;
+  expires_at: string;
+}
 
 /** `code` is the one of the API, or `offline` when there was no answer. */
 export class ApiFailure extends Error {
@@ -118,18 +174,21 @@ export function createApi(send: (url: string, init: RequestInit) => Promise<Resp
     setPayout: (address: string, memo: Memo | null) => request<Account>("PUT", "account/payout_address", { address, memo }),
     stores: () => list<Store>("stores"),
     createStore: (name: string, country: string | null) => request<Store>("POST", "stores", { name, country }),
-    updateStore: (id: string, changes: { name?: string; country?: string | null; description?: string; shop_enabled?: boolean }) => request<Store>("PATCH", `stores/${id}`, changes),
+    updateStore: (id: string, changes: { name?: string; country?: string | null; description?: string; shop_enabled?: boolean }) =>
+      request<Store>("PATCH", `stores/${id}`, changes),
     products: () => list<CatalogProduct>("products"),
     createProduct: (input: ProductInput, key: string) => request<CatalogProduct>("POST", "products", input, { "idempotency-key": key }),
     updateProduct: (id: string, input: ProductInput) => request<CatalogProduct>("PUT", `products/${id}`, input),
     archiveProduct: (id: string) => request("POST", `products/${id}/archive`),
     setPhoto: (id: string, photo: Blob) => request<{ photo_id: string }>("PUT", `products/${id}/photo`, photo),
-    setInStore: (store: string, variant: string, changes: { price?: string | null; stock?: number | null; expected_stock?: number | null; available?: boolean }) =>
-      request("PATCH", `stores/${store}/variants/${variant}`, changes),
+    setInStore: (
+      store: string,
+      variant: string,
+      changes: { price?: string | null; stock?: number | null; expected_stock?: number | null; available?: boolean },
+    ) => request("PATCH", `stores/${store}/variants/${variant}`, changes),
     offers: (store: string) => list<Product>(`stores/${store}/offers`),
     team: () => request<Team>("GET", "members"),
-    invite: (name: string, role: Role, store_ids: string[]) =>
-      request<{ token: string }>("POST", "members/invitations", { name, role, store_ids }),
+    invite: (name: string, role: Role, store_ids: string[]) => request<{ token: string }>("POST", "members/invitations", { name, role, store_ids }),
     cancelInvitation: (id: string) => request("DELETE", `members/invitations/${id}`),
     removeMember: (id: string) => request("POST", `members/${id}/remove`),
     resetAccess: (id: string) => request<{ token: string }>("POST", `members/${id}/reset_access`),

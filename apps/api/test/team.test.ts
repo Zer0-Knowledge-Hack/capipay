@@ -147,7 +147,11 @@ describe.skipIf(!hasDatabase)("a PIN", () => {
   test("opens a shift of 12 hours, and each entry keeps the device known for a year more", async () => {
     const { counter, beto } = await team("pin-9");
     const res = await counter.call("POST", "/v1/auth/unlock", { member_id: beto.id, pin: PIN });
-    const maxAge = (name: string) => res.headers.getSetCookie().find((c) => c.startsWith(`__Host-${name}=`))?.match(/Max-Age=(\d+)/)?.[1];
+    const maxAge = (name: string) =>
+      res.headers
+        .getSetCookie()
+        .find((c) => c.startsWith(`__Host-${name}=`))
+        ?.match(/Max-Age=(\d+)/)?.[1];
     expect([maxAge("capipay_session"), maxAge("capipay_device")]).toEqual(["43200", "31536000"]);
   });
 
@@ -211,12 +215,18 @@ describe.skipIf(!hasDatabase)("the people of an account", () => {
     const [before] = (await createTeamRepository(api.db.sql()).listMembers(await accountOf(beto.id))).filter((m) => m.id === beto.id);
     await owner.call("POST", `/v1/members/${beto.id}/reset_access`);
     const started = await repository.startSession({
-      member: before!, method: "pin", tokenHash: "a".repeat(64), ttlSeconds: 60, deviceHash: null, newDevice: { id: "dev_race", tokenHash: "b".repeat(64) },
+      member: before!,
+      method: "pin",
+      tokenHash: "a".repeat(64),
+      ttlSeconds: 60,
+      deviceHash: null,
+      newDevice: { id: "dev_race", tokenHash: "b".repeat(64) },
     });
     expect(started).toBeNull();
     expect(await createTeamRepository(api.db.sql()).setPin(before!, "c".repeat(64), "none")).toBe(false);
     expect((await api.db.sql()`select pin_hash from members where id = ${beto.id}`)[0]!.pin_hash).toBeNull();
-    const [row] = await api.db.sql()`select (select count(*) from member_sessions where member_id = ${beto.id})::int as s, (select count(*) from devices where id = 'dev_race')::int as d`;
+    const [row] =
+      await api.db.sql()`select (select count(*) from member_sessions where member_id = ${beto.id})::int as s, (select count(*) from devices where id = 'dev_race')::int as d`;
     expect(row).toEqual({ s: 0, d: 0 });
   });
 

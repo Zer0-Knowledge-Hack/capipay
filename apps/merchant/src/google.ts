@@ -3,7 +3,9 @@ interface GoogleId {
   renderButton(parent: HTMLElement, options: Record<string, string | number>): void;
 }
 declare global {
-  interface Window { google?: { accounts: { id: GoogleId } } }
+  interface Window {
+    google?: { accounts: { id: GoogleId } };
+  }
 }
 
 let loading: Promise<GoogleId> | null = null;

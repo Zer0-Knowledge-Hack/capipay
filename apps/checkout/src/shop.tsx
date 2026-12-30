@@ -31,7 +31,9 @@ export function ShopIdentity({ t, lang, shop: { store, products } }: { t: Dict; 
   const about = [store.business !== store.name && store.business, place].filter(Boolean).join(" · ");
   return (
     <section className="identity">
-      <span className="avatar" aria-hidden="true">{[...store.name.trim()][0]?.toUpperCase()}</span>
+      <span className="avatar" aria-hidden="true">
+        {[...store.name.trim()][0]?.toUpperCase()}
+      </span>
       <div>
         <h1>{store.name}</h1>
         {about && <p className="note">{about}</p>}
@@ -42,7 +44,15 @@ export function ShopIdentity({ t, lang, shop: { store, products } }: { t: Dict; 
   );
 }
 
-export function ShopPage({ t, lang, api, shopId, onOpen, onSession, onFailure }: {
+export function ShopPage({
+  t,
+  lang,
+  api,
+  shopId,
+  onOpen,
+  onSession,
+  onFailure,
+}: {
   t: Dict;
   lang: Lang;
   api: Api;
@@ -60,14 +70,22 @@ export function ShopPage({ t, lang, api, shopId, onOpen, onSession, onFailure }:
 
   useEffect(() => {
     let left = false;
-    api.getShop(shopId).then((next) => !left && (setShop(next), onOpen(next.store)), (error: unknown) => !left && onFailure(reasonOf(error)));
+    api.getShop(shopId).then(
+      (next) => !left && (setShop(next), onOpen(next.store)),
+      (error: unknown) => !left && onFailure(reasonOf(error)),
+    );
     return () => void (left = true);
   }, [shopId]);
 
   // Without an answer the cart and the shop stay as they are, so trying again finds the payment that may have been opened.
   const key = useMemo(() => crypto.randomUUID(), [cart, shop]);
 
-  if (!shop) return <section className="card summary" role="status"><p>{t.loading}</p></section>;
+  if (!shop)
+    return (
+      <section className="card summary" role="status">
+        <p>{t.loading}</p>
+      </section>
+    );
   const change = (next: Cart) => {
     setCart(next);
     saveCart(shopId, next);
@@ -98,22 +116,40 @@ export function ShopPage({ t, lang, api, shopId, onOpen, onSession, onFailure }:
       {categories.length > 1 && (
         <div className="categories" role="group" aria-label={s.categories}>
           {categories.map((category, i) => (
-            <button key={category ?? ""} type="button" onClick={() => document.getElementById(shelfId(i))?.scrollIntoView({ behavior: "smooth" })}>{category ?? s.otherProducts}</button>
+            <button key={category ?? ""} type="button" onClick={() => document.getElementById(shelfId(i))?.scrollIntoView({ behavior: "smooth" })}>
+              {category ?? s.otherProducts}
+            </button>
           ))}
         </div>
       )}
       <div className="counter">
-        <div className="shelves"><ProductPicker t={s} products={shop.products} cart={cart} onChange={change} /></div>
+        <div className="shelves">
+          <ProductPicker t={s} products={shop.products} cart={cart} onChange={change} />
+        </div>
         {shop.products.length > 0 && (
           <section className={`card cart ${count === 0 ? "cart--empty" : ""} ${open ? "cart--open" : ""}`} aria-label={s.cart}>
             <h2>{s.cartOf(count)}</h2>
-            {count === 0 ? <p className="note">{s.emptyCart}</p> : (
+            {count === 0 ? (
+              <p className="note">{s.emptyCart}</p>
+            ) : (
               <>
-                <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}><span>{s.cartOf(count)}</span><span>{open ? s.hide : s.see}</span></button>
+                <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+                  <span>{s.cartOf(count)}</span>
+                  <span>{open ? s.hide : s.see}</span>
+                </button>
                 <CartLines t={s} lines={lines} cart={cart} onChange={change} />
-                {problem && <p className="note offline" role="alert">{s.problems[problem as keyof typeof s.problems] ?? s.problems.unavailable}</p>}
-                <p className="total"><span>{s.total}</span><span>{total} USDC</span></p>
-                <button type="button" className="button" disabled={busy} onClick={() => void pay()}>{s.pay}</button>
+                {problem && (
+                  <p className="note offline" role="alert">
+                    {s.problems[problem as keyof typeof s.problems] ?? s.problems.unavailable}
+                  </p>
+                )}
+                <p className="total">
+                  <span>{s.total}</span>
+                  <span>{total} USDC</span>
+                </p>
+                <button type="button" className="button" disabled={busy} onClick={() => void pay()}>
+                  {s.pay}
+                </button>
               </>
             )}
           </section>

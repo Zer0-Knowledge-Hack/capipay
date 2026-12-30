@@ -15,7 +15,7 @@ body {
   margin: 0;
   background: var(--surface);
   color: var(--ink);
-  font: 400 18px/1.6 var(--font-text);
+  font: 400 18px / 1.6 var(--font-text);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
@@ -112,12 +112,12 @@ a {
 }
 
 .h3 {
-  font: 600 24px/1.25 var(--font-titles);
+  font: 600 24px / 1.25 var(--font-titles);
   margin-bottom: 8px;
 }
 
 .eyebrow {
-  font: 800 13px/1.2 var(--font-text);
+  font: 800 13px / 1.2 var(--font-text);
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: var(--brand-text);
@@ -136,7 +136,7 @@ a {
 }
 
 .data {
-  font: 400 17px/1.35 var(--font-data);
+  font: 400 17px / 1.35 var(--font-data);
   font-variant-numeric: tabular-nums;
 }
 
@@ -156,7 +156,7 @@ a {
   padding: 12px 24px;
   border: 0;
   border-radius: 999px;
-  font: 800 16px/1.2 var(--font-text);
+  font: 800 16px / 1.2 var(--font-text);
   text-decoration: none;
   text-align: center;
   cursor: pointer;
@@ -250,7 +250,7 @@ a {
   border-radius: 999px;
   background: transparent;
   color: var(--ink-muted);
-  font: 800 13px/1 var(--font-text);
+  font: 800 13px / 1 var(--font-text);
   letter-spacing: 1px;
   cursor: pointer;
 }
@@ -285,7 +285,7 @@ a {
   border-radius: 999px;
   background: var(--warning);
   color: var(--ink);
-  font: 800 13px/1.5 var(--font-text);
+  font: 800 13px / 1.5 var(--font-text);
 }
 
 .hero__cards {
@@ -299,7 +299,9 @@ a {
   background: var(--surface-raised);
   border-radius: 26px;
   padding: 26px;
-  box-shadow: 0 0 0 1px var(--border), 0 24px 48px rgb(36 31 26 / 0.12);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 24px 48px rgb(36 31 26 / 0.12);
 }
 
 .checkout-card__merchant {
@@ -348,14 +350,14 @@ a {
 }
 
 .paid-card__status {
-  font: 800 12px/1.2 var(--font-text);
+  font: 800 12px / 1.2 var(--font-text);
   letter-spacing: 1.4px;
   text-transform: uppercase;
   color: var(--dark-success);
 }
 
 .paid-card__amount {
-  font: 700 26px/1.2 var(--font-titles);
+  font: 700 26px / 1.2 var(--font-titles);
   color: var(--capi-crema);
 }
 
@@ -466,7 +468,7 @@ a {
   border-radius: 50%;
   background: var(--brand);
   color: var(--on-brand);
-  font: 700 24px/1 var(--font-titles);
+  font: 700 24px / 1 var(--font-titles);
   margin-bottom: 18px;
 }
 
@@ -507,7 +509,7 @@ a {
   gap: 6px;
   padding: 4px 12px;
   border-radius: 999px;
-  font: 800 14px/1.4 var(--font-text);
+  font: 800 14px / 1.4 var(--font-text);
 }
 
 .pill--paid {
@@ -540,7 +542,7 @@ a {
 }
 
 .code__label {
-  font: 800 12px/1.2 var(--font-text);
+  font: 800 12px / 1.2 var(--font-text);
   letter-spacing: 1.4px;
   text-transform: uppercase;
   color: var(--dark-ink-muted);
@@ -550,7 +552,7 @@ a {
 .code pre {
   margin: 0;
   overflow-x: auto;
-  font: 400 16px/1.7 var(--font-data);
+  font: 400 16px / 1.7 var(--font-data);
   color: var(--dark-ink);
 }
 

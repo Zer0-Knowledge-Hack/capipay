@@ -3,7 +3,10 @@ import type { Report, SaleDetail } from "./api";
 export const PRESETS = ["today", "week", "month_30", "this_month", "custom"] as const;
 export type Preset = (typeof PRESETS)[number];
 /** Days as `YYYY-MM-DD`, both included. */
-export interface Period { from: string; to: string }
+export interface Period {
+  from: string;
+  to: string;
+}
 
 const DAY_MS = 86_400_000;
 const plus = (day: string, days: number) => new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
@@ -23,11 +26,21 @@ export function changeOf(now: string | number, before: string | number): number 
   return Number(before) === 0 ? null : Math.round((Number(now) / Number(before) - 1) * 100);
 }
 
-export interface Bucket { from: string; to: string; collected: number; sales: number }
+export interface Bucket {
+  from: string;
+  to: string;
+  collected: number;
+  sales: number;
+}
 
 /** One column per day, week or month, so that they always fit on a phone. */
 export function bucketsOf(days: Report["by_day"]): Bucket[] {
-  const keyOf = days.length <= 31 ? (_: string, i: number) => i : days.length <= 183 ? (_: string, i: number) => Math.floor(i / 7) : (date: string) => date.slice(0, 7);
+  const keyOf =
+    days.length <= 31
+      ? (_: string, i: number) => i
+      : days.length <= 183
+        ? (_: string, i: number) => Math.floor(i / 7)
+        : (date: string) => date.slice(0, 7);
   const buckets = new Map<string | number, Bucket>();
   days.forEach(({ date, collected, sales }, i) => {
     const key = keyOf(date, i);
@@ -54,7 +67,12 @@ export function timelineOf({ events, payments, payouts }: SaleDetail): Moment[] 
   const moments: Moment[] = [
     ...events.map((e) => ({ kind: "status" as const, status: e.to_status, at: e.at, hash: null })),
     ...payments.map((p) => ({ kind: "payment" as const, amount: p.amount, at: p.at, hash: p.transaction_hash })),
-    ...payouts.map((p) => ({ kind: p.confirmed_at ? ("sent" as const) : ("sending" as const), amount: p.net, at: p.confirmed_at, hash: p.transaction_hash })),
+    ...payouts.map((p) => ({
+      kind: p.confirmed_at ? ("sent" as const) : ("sending" as const),
+      amount: p.net,
+      at: p.confirmed_at,
+      hash: p.transaction_hash,
+    })),
   ];
   const time = (m: Moment) => (m.at === null ? Infinity : Date.parse(m.at));
   return moments.sort((a, b) => (time(a) === time(b) ? 0 : time(a) - time(b)));

@@ -64,12 +64,20 @@ describe.skipIf(!hasDatabase)("reports", () => {
       { id: b.main, name: "Cafe Lima", collected: "20.00", sales: 1 },
       { id: b.storeId, name: "Centro", collected: "10.00", sales: 1 },
     ]);
-    expect(body.by_country).toEqual([{ id: null, name: null, collected: "20.00", sales: 1 }, { id: "BO", name: null, collected: "10.00", sales: 1 }]);
+    expect(body.by_country).toEqual([
+      { id: null, name: null, collected: "20.00", sales: 1 },
+      { id: "BO", name: null, collected: "10.00", sales: 1 },
+    ]);
     expect(body.by_member).toEqual([
       { id: b.ownerId, name: "Ana Lima", collected: "20.00", sales: 1 },
       { id: b.cashier.id, name: "cashier", collected: "10.00", sales: 1 },
     ]);
-    for (const [filter, total] of [[`store_id=${b.main}`, "20.00"], ["country=BO", "10.00"], [`member_id=${b.cashier.id}`, "10.00"], ["country=PE", "0.00"]]) {
+    for (const [filter, total] of [
+      [`store_id=${b.main}`, "20.00"],
+      ["country=BO", "10.00"],
+      [`member_id=${b.cashier.id}`, "10.00"],
+      ["country=PE", "0.00"],
+    ]) {
       expect((await b.owner.call("GET", `/v1/reports?${RANGE}&${filter}`)).body.totals.collected).toBe(total);
     }
   });
@@ -82,11 +90,21 @@ describe.skipIf(!hasDatabase)("reports", () => {
 
   test("rank the products that sold", async () => {
     const b = await business("rp-2");
-    const product = (await b.owner.call("POST", "/v1/products", { name: "Latte", variants: [{ name: "S", price: "2.00" }, { name: "L", price: "3.00" }] })).body;
+    const product = (
+      await b.owner.call("POST", "/v1/products", {
+        name: "Latte",
+        variants: [
+          { name: "S", price: "2.00" },
+          { name: "L", price: "3.00" },
+        ],
+      })
+    ).body;
     const items = product.variants.map((v: any, i: number) => ({ variant_id: v.id, quantity: i + 1 }));
     const sale = (await b.cashier.call("POST", "/v1/checkout_sessions", { items })).body as { id: string; amount: string };
     await paid(sale, "2026-12-10T12:00:00Z");
-    expect((await b.owner.call("GET", `/v1/reports?${RANGE}`)).body.top_products).toEqual([{ id: product.id, name: "Latte", quantity: 3, collected: "8.00" }]);
+    expect((await b.owner.call("GET", `/v1/reports?${RANGE}`)).body.top_products).toEqual([
+      { id: product.id, name: "Latte", quantity: 3, collected: "8.00" },
+    ]);
   });
 
   test("a manager sees only their stores, and a cashier none", async () => {
@@ -109,7 +127,14 @@ describe.skipIf(!hasDatabase)("reports", () => {
 
   test("refuse a period that makes no sense", async () => {
     const b = await business("rp-5");
-    for (const q of ["", "from=2026-12-12&to=2026-12-10", "from=2026-02-30&to=2026-03-01", "from=2024-01-01&to=2026-01-01", "from=2026-12-10&to=2026-12-12&tz=Nowhere/City", "from=x&to=y"]) {
+    for (const q of [
+      "",
+      "from=2026-12-12&to=2026-12-10",
+      "from=2026-02-30&to=2026-03-01",
+      "from=2024-01-01&to=2026-01-01",
+      "from=2026-12-10&to=2026-12-12&tz=Nowhere/City",
+      "from=x&to=y",
+    ]) {
       expect(code(await b.owner.call("GET", `/v1/reports?${q}`))).toEqual([400, "invalid_request"]);
     }
   });
@@ -121,7 +146,8 @@ describe.skipIf(!hasDatabase)("the list of sales", () => {
     const one = await b.sell(b.cashier, "10.00", "2026-12-10T12:00:00Z");
     const two = await b.sell(b.owner, "20.00", "2026-12-11T12:00:00Z", b.main);
     const three = await b.sell(b.owner, "30.00", "2026-12-12T12:00:00Z");
-    const ids = async (who: { call: typeof b.owner.call }, q = "") => (await who.call("GET", `/v1/sales?${RANGE}${q}`)).body.data.map((s: any) => s.id);
+    const ids = async (who: { call: typeof b.owner.call }, q = "") =>
+      (await who.call("GET", `/v1/sales?${RANGE}${q}`)).body.data.map((s: any) => s.id);
     expect(await ids(b.owner)).toEqual([three.id, two.id, one.id]);
     expect(await ids(b.manager)).toEqual([three.id, one.id]);
     expect(await ids(b.cashier)).toEqual([one.id]);
@@ -132,7 +158,15 @@ describe.skipIf(!hasDatabase)("the list of sales", () => {
     expect(first.data.map((s: any) => s.id)).toEqual([three.id, two.id]);
     const rest = (await b.owner.call("GET", `/v1/sales?${RANGE}&limit=2&cursor=${first.next_cursor}`)).body;
     expect([rest.data.map((s: any) => s.id), rest.next_cursor]).toEqual([[one.id], null]);
-    expect(rest.data[0]).toMatchObject({ amount: "10.00", status: "paid", store_name: "Centro", member_name: "cashier", fee: "0.10", net: "9.90", payout_status: "pending" });
+    expect(rest.data[0]).toMatchObject({
+      amount: "10.00",
+      status: "paid",
+      store_name: "Centro",
+      member_name: "cashier",
+      fee: "0.10",
+      net: "9.90",
+      payout_status: "pending",
+    });
     const other = await business("sl-2");
     expect(await ids(other.owner)).toEqual([]);
   });
@@ -146,7 +180,9 @@ describe.skipIf(!hasDatabase)("the list of sales", () => {
     const { body } = await b.cashier.call("GET", `/v1/sales/${sale.id}`);
     expect(body.sale.id).toBe(sale.id);
     expect(body.payments).toEqual([{ amount: "10.00", transaction_hash: "hash_in", at: "2026-12-10T12:00:05.000Z" }]);
-    expect(body.payouts).toEqual([{ gross: "10.00", fee: "0.10", net: "9.90", status: "pending", transaction_hash: "out_" + sale.id, confirmed_at: null }]);
+    expect(body.payouts).toEqual([
+      { gross: "10.00", fee: "0.10", net: "9.90", status: "pending", transaction_hash: "out_" + sale.id, confirmed_at: null },
+    ]);
     expect(body.events[0]).toMatchObject({ from_status: null, to_status: "created" });
     const mine = await b.sell(b.owner, "1.00", null);
     expect((await b.cashier.call("GET", `/v1/sales/${mine.id}`)).status).toBe(404);
@@ -160,7 +196,10 @@ describe.skipIf(!hasDatabase)("the list of sales", () => {
     const sale = await b.sell(b.cashier, "10.00", "2026-12-10T12:00:00Z");
     const cookie = [...b.owner.cookies].map(([n, v]) => `${n}=${v}`).join("; ");
     const res = await api.raw("GET", `/v1/sales/export?${RANGE}`, { cookie, "sec-fetch-site": "same-origin" });
-    expect([res.headers.get("content-type"), res.headers.get("content-disposition")]).toEqual(["text/csv; charset=utf-8", 'attachment; filename="capipay-sales-2026-12-10-2026-12-12.csv"']);
+    expect([res.headers.get("content-type"), res.headers.get("content-disposition")]).toEqual([
+      "text/csv; charset=utf-8",
+      'attachment; filename="capipay-sales-2026-12-10-2026-12-12.csv"',
+    ]);
     const lines = (await res.text()).replace("\uFEFF", "").trimEnd().split("\r\n");
     expect(lines[0]).toBe("id,created_at,status,store,seller,items,amount_usdc,paid_usdc,fee_usdc,net_usdc,payout_status,payout_transaction");
     expect(lines[1]).toBe(`${sale.id},2026-12-10T12:00:00.000Z,paid,"'=HYPERLINK(""x""),1",cashier,,10.00,10.00,0.10,9.90,pending,`);
@@ -175,7 +214,10 @@ describe.skipIf(!hasDatabase)("a brand and its franchises", () => {
     const { variants } = (await shop.owner.call("POST", "/v1/products", { name: "Secret", variants: [{ name: "", price: "1.00" }] })).body;
     await shop.owner.call("PATCH", `/v1/stores/${shop.storeId}`, { shop_enabled: true });
     await brand.sell(brand.owner, "10.00", "2026-12-10T12:00:00Z");
-    const cart = await shop.owner.call("POST", "/v1/checkout_sessions", { items: [{ variant_id: variants[0].id, quantity: 40 }], store_id: shop.storeId });
+    const cart = await shop.owner.call("POST", "/v1/checkout_sessions", {
+      items: [{ variant_id: variants[0].id, quantity: 40 }],
+      store_id: shop.storeId,
+    });
     await paid(cart.body as { id: string; amount: string }, "2026-12-10T12:00:00Z");
     const { token } = (await brand.owner.call("POST", "/v1/brand/invitations")).body;
     expect((await shop.owner.call("POST", "/v1/brand/invitation", { token })).body).toEqual({ brand: { name: "Cafe Lima" } });

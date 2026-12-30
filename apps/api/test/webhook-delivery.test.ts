@@ -142,12 +142,15 @@ describe.skipIf(!hasDatabase)("webhook delivery", () => {
 
   test("the answer's body is never read", async () => {
     let cancelled = false;
-    const body = new ReadableStream({
-      pull: () => {
-        throw new Error("the body was read");
+    const body = new ReadableStream(
+      {
+        pull: () => {
+          throw new Error("the body was read");
+        },
+        cancel: () => void (cancelled = true),
       },
-      cancel: () => void (cancelled = true),
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     const send = createWebhookSender({ fetch: async () => new Response(body, { status: 200 }) });
     const request = { messageId: "msg_1", url: "https://example.com/", secret: "whsec_AAAA", payload: "{}" };
     expect(await send.send(request)).toEqual({ responseStatus: 200, error: null });

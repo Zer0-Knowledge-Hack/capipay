@@ -14,31 +14,54 @@ const TOKEN = ACCEPTED_TOKENS[0]!;
 
 describe("payout JSON", () => {
   const payout: MerchantPayout = {
-    id: "po_a", sessionId: "cs_a", network: STELLAR_TESTNET, asset: TOKEN.asset, gross: 45_000_000n, fee: 450_000n, net: 44_550_000n,
-    status: "pending", lastError: null, hasDestination: true, transactionHash: null,
-    createdAt: new Date("2026-12-28T10:00:00Z"), confirmedAt: null,
+    id: "po_a",
+    sessionId: "cs_a",
+    network: STELLAR_TESTNET,
+    asset: TOKEN.asset,
+    gross: 45_000_000n,
+    fee: 450_000n,
+    net: 44_550_000n,
+    status: "pending",
+    lastError: null,
+    hasDestination: true,
+    transactionHash: null,
+    createdAt: new Date("2026-12-28T10:00:00Z"),
+    confirmedAt: null,
   };
   const reasonOf = (changes: Partial<MerchantPayout>) => payoutJson({ ...payout, ...changes }).waiting?.reason;
 
   test("a payout whose turn has not come", () => {
     expect(payoutJson(payout)).toEqual({
-      id: "po_a", session_id: "cs_a", network: "stellar:testnet", currency: "USDC",
-      gross_amount: "4.50", fee_amount: "0.045", net_amount: "4.455",
-      status: "pending", waiting: { reason: "queued", message: expect.any(String) },
-      transaction_hash: null, created_at: "2026-12-28T10:00:00.000Z", confirmed_at: null,
+      id: "po_a",
+      session_id: "cs_a",
+      network: "stellar:testnet",
+      currency: "USDC",
+      gross_amount: "4.50",
+      fee_amount: "0.045",
+      net_amount: "4.455",
+      status: "pending",
+      waiting: { reason: "queued", message: expect.any(String) },
+      transaction_hash: null,
+      created_at: "2026-12-28T10:00:00.000Z",
+      confirmed_at: null,
     });
   });
 
   test("a payout that was sent and is not confirmed yet", () => {
     expect(payoutJson({ ...payout, status: "submitted", lastError: "an older error" })).toMatchObject({
-      status: "submitted", waiting: { reason: "confirming" }, transaction_hash: null,
+      status: "submitted",
+      waiting: { reason: "confirming" },
+      transaction_hash: null,
     });
   });
 
   test("a confirmed payout waits for nothing and shows its transaction", () => {
     const confirmedAt = new Date("2026-12-28T10:01:00Z");
     expect(payoutJson({ ...payout, status: "confirmed", transactionHash: "abc", confirmedAt })).toMatchObject({
-      status: "confirmed", waiting: null, transaction_hash: "abc", confirmed_at: "2026-12-28T10:01:00.000Z",
+      status: "confirmed",
+      waiting: null,
+      transaction_hash: "abc",
+      confirmed_at: "2026-12-28T10:01:00.000Z",
     });
   });
 
@@ -48,7 +71,11 @@ describe("payout JSON", () => {
   });
 
   test("an internal error is never shown", () => {
-    for (const lastError of ["CapiPay does not hold enough USDC to send this payout", '{"tx_failed":[{"op_inner":{"payment":"no_trust"}}]}', "connect ECONNREFUSED 10.0.0.5"]) {
+    for (const lastError of [
+      "CapiPay does not hold enough USDC to send this payout",
+      '{"tx_failed":[{"op_inner":{"payment":"no_trust"}}]}',
+      "connect ECONNREFUSED 10.0.0.5",
+    ]) {
       const json = payoutJson({ ...payout, lastError });
       expect(json.waiting?.reason).toBe("retrying");
       expect(JSON.stringify(json)).not.toContain(lastError.slice(0, 20));
@@ -57,7 +84,14 @@ describe("payout JSON", () => {
 
   // The errors come from the real channel, so a change in their text fails here instead of hiding the reason.
   const own = Keypair.random();
-  const line = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: TESTNET_USDC.issuer, balance: "0.0000000", limit: "1000.0000000", is_authorized: true };
+  const line = {
+    asset_type: "credit_alphanum4",
+    asset_code: "USDC",
+    asset_issuer: TESTNET_USDC.issuer,
+    balance: "0.0000000",
+    limit: "1000.0000000",
+    is_authorized: true,
+  };
   const account = (balances: Json[]) => Response.json({ sequence: "1", subentry_count: 1, num_sponsoring: 0, num_sponsored: 0, balances });
   test.each([
     ["payout_address_not_found", ADDRESS, () => new Response("{}", { status: 404 })],
@@ -67,10 +101,16 @@ describe("payout JSON", () => {
     ["trustline_not_authorized", ADDRESS, () => account([{ ...line, is_authorized: false }])],
     ["trustline_limit", ADDRESS, () => account([{ ...line, limit: "1.0000000" }])],
   ])("the merchant can fix %s", async (reason, address, answer) => {
-    const channel: PayoutChannel = createStellarPayouts({ horizonUrl: "https://horizon.test", account: own.publicKey(), secret: own.secret(), fetch: async () => answer() });
-    const error = await channel
-      .prepare({ id: "po_a", asset: TOKEN.asset, amount: payout.net, destination: { address, memo: null } }, null)
-      .then(() => null, (e: Error) => e);
+    const channel: PayoutChannel = createStellarPayouts({
+      horizonUrl: "https://horizon.test",
+      account: own.publicKey(),
+      secret: own.secret(),
+      fetch: async () => answer(),
+    });
+    const error = await channel.prepare({ id: "po_a", asset: TOKEN.asset, amount: payout.net, destination: { address, memo: null } }, null).then(
+      () => null,
+      (e: Error) => e,
+    );
     expect(error).not.toBeNull();
     expect(reasonOf({ lastError: error!.message })).toBe(reason);
   });
@@ -85,8 +125,14 @@ describe.skipIf(!hasDatabase)("payouts API", () => {
     const session = (await call("POST", "/v1/checkout_sessions", key, { amount: "10.00" })).body;
     op += 1;
     const payment = {
-      network: STELLAR_TESTNET, operationId: `list-${op}`, transactionHash: "buyer-tx", successful: true, asset: TOKEN.asset,
-      amount: 100_000_000n, reference: memoReference(BigInt(session.memo)), settledAt: new Date(),
+      network: STELLAR_TESTNET,
+      operationId: `list-${op}`,
+      transactionHash: "buyer-tx",
+      successful: true,
+      asset: TOKEN.asset,
+      amount: 100_000_000n,
+      reference: memoReference(BigInt(session.memo)),
+      settledAt: new Date(),
     };
     await processPage(
       { network: STELLAR_TESTNET, payments: createPaymentRepository(db.sql()), accepted: ACCEPTED_TOKENS },
@@ -108,7 +154,13 @@ describe.skipIf(!hasDatabase)("payouts API", () => {
     const { data, has_more } = await list(api_key);
     expect(data.map((p) => p.session_id)).toEqual([second, first]);
     expect(has_more).toBe(false);
-    expect(data[0]).toMatchObject({ gross_amount: "10.00", fee_amount: "0.10", net_amount: "9.90", status: "pending", waiting: { reason: "queued" } });
+    expect(data[0]).toMatchObject({
+      gross_amount: "10.00",
+      fee_amount: "0.10",
+      net_amount: "9.90",
+      status: "pending",
+      waiting: { reason: "queued" },
+    });
     const one = await call("GET", `/v1/payouts/${data[0]!.id}`, api_key);
     expect(one.status).toBe(200);
     expect(one.body).toEqual(data[0]!);
