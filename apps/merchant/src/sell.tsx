@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, type PaymentLink, type Sale, type Store } from "./api";
+import { nextCheck } from "./follow";
 import { Copy, Failure, Field, Form, Loaded, Qr, StoreSelect, useAction, useLoad, useText } from "./ui";
 
 const CHECKOUT = (import.meta.env.VITE_CHECKOUT_ORIGIN as string | undefined) ?? "https://capipay-checkout.pages.dev";
-const POLL_MS = 4000;
-const FINAL = ["paid", "expired", "late_payment", "refunded", "partially_refunded"];
 
 const AmountField = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
   const { t } = useText();
@@ -50,14 +49,22 @@ function Waiting({ first, onAgain }: { first: Sale; onAgain: () => void }) {
   useEffect(() => {
     let timer = 0;
     let left = false;
+    const later = (status: Sale["status"]) => {
+      const wait = nextCheck(status);
+      if (wait !== null) timer = window.setTimeout(ask, wait);
+    };
+    let last = first.status;
     const ask = async () => {
       const next = await api.sale(first.id).catch(() => null);
       if (left) return;
       setOffline(next === null);
-      if (next) setSale(next);
-      if (!next || !FINAL.includes(next.status)) timer = window.setTimeout(ask, POLL_MS);
+      if (next) {
+        setSale(next);
+        last = next.status;
+      }
+      later(last);
     };
-    timer = window.setTimeout(ask, POLL_MS);
+    later(last);
     return () => {
       left = true;
       clearTimeout(timer);

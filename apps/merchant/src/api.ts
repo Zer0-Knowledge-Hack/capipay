@@ -1,3 +1,4 @@
+import type { SessionStatus } from "@capipay/domain";
 export type Role = "owner" | "manager" | "cashier";
 export interface Member { id: string; name: string; email: string | null; role: Role; store_ids: string[]; has_pin: boolean }
 export interface Profile { member: Member; account: { id: string; name: string } }
@@ -11,7 +12,7 @@ export interface Store { id: string; name: string; country: string | null; is_de
 export interface Invitation { id: string; name: string; role: Role; store_ids: string[]; expires_at: string }
 export interface Team { members: Member[]; invitations: Invitation[] }
 export interface PaymentLink { id: string; store_id: string; name: string; amount: string; active: boolean }
-export interface Sale { id: string; store_id: string; status: string; amount: string; paid_total: string; expires_at: string }
+export interface Sale { id: string; store_id: string; status: SessionStatus; amount: string; paid_total: string; expires_at: string }
 
 /** `code` is the one of the API, or `offline` when there was no answer. */
 export class ApiFailure extends Error {

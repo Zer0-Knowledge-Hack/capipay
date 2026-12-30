@@ -32,8 +32,8 @@ export function Join({ token, onEnter }: { token: string; onEnter: Enter }) {
 export function SignIn({ onEnter }: { onEnter: Enter }) {
   const device = useLoad(api.device);
   const [other, setOther] = useState(false);
-  // Without the list of people there is still Google.
-  if (device.failure !== null) return <Google onEnter={onEnter} />;
+  // Without the list of people there is still Google. Whoever only has a PIN needs the list, so it can be asked for again.
+  if (device.failure !== null) return <><Loaded of={device}>{() => null}</Loaded><Google onEnter={onEnter} /></>;
   return (
     <Loaded of={device}>
       {(people) => (people.length > 0 && !other ? <Pin people={people} onEnter={onEnter} onOther={() => setOther(true)} /> : <Google onEnter={onEnter} />)}
