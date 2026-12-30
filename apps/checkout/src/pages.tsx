@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
 import type { FailureReason } from "./api";
+import { isBusy } from "./attempts";
 import type { Dict } from "./i18n";
 import { StateOrnament } from "./ornaments";
 import { formatRemaining, viewOf, type Instructions, type PublicSession } from "./session";
-import { isBusy, type ExtensionPay } from "./use-extension-pay";
+import type { ExtensionPay } from "./use-extension-pay";
 
 function QrCode({ text, label }: { text: string; label: string }) {
   const { data, size } = encode(text, { ecc: "L", border: 0 });
@@ -77,7 +78,8 @@ function PayDetails({ t, instructions, extension }: { t: Dict; instructions: Ins
         {extension && <ExtensionButton t={t} extension={extension} />}
         <h2>{t.scan}</h2>
         <QrCode text={uri} label={t.qrLabel} />
-        {!extension && (
+        {/* Not while a payment may be on its way: this would make another one. */}
+        {!(extension && isBusy(extension.status)) && (
           <>
             <a className="button" href={uri}>{t.openWallet}</a>
             <p className="note computer-only">{t.openWalletHelp}</p>

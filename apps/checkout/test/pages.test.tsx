@@ -5,7 +5,7 @@ import type { FailureReason } from "../src/api";
 import { DICTS, LANGS } from "../src/i18n";
 import { FailurePage, SessionPage } from "../src/pages";
 import type { PublicSession } from "../src/session";
-import type { ExtensionStatus } from "../src/use-extension-pay";
+import type { ExtensionStatus } from "../src/attempts";
 import { INSTRUCTIONS, NOW, session } from "./fixtures";
 
 const render = (s: PublicSession, { now = NOW, offline = false, lang = "en" as (typeof LANGS)[number], restart = undefined as string | undefined } = {}) =>
@@ -57,14 +57,15 @@ describe("a session that can be paid", () => {
     renderToStaticMarkup(<SessionPage t={DICTS[lang]} session={session()} now={NOW} offline={false} extension={{ status, wallets, pay() {} }} />);
 
   for (const lang of LANGS) {
-    test(`with a wallet in this browser, its button takes the place of the link (${lang})`, () => {
+    test(`with a wallet in this browser, its button is above the QR code and the link stays (${lang})`, () => {
       const t = DICTS[lang];
       const html = withWallets("idle", ["Rabet"], lang);
       expect(html).toContain(`<button type="button" class="button">${t.extension.pay}</button>`);
       // The page belongs to no wallet: names are only for choosing between several.
       expect(html).not.toMatch(/Varial|Freighter|Rabet/);
       expect(html).toContain(t.extension.help);
-      expect(html).not.toContain(t.openWallet);
+      // The browser inside a wallet app also has one, and its buyer may prefer the link (#98).
+      expect(html).toContain(`>${t.openWallet}</a><p class="note computer-only">${t.openWalletHelp}</p>`);
       // Above the QR code, which fills the screen of a laptop.
       expect(html.indexOf(t.extension.pay)).toBeLessThan(html.indexOf(t.scan));
       // Paying by hand stays on the page.
@@ -88,6 +89,7 @@ describe("a session that can be paid", () => {
       const html = withWallets(status);
       expect(html).toContain(`<button type="button" class="button" disabled="">`);
       expect(html).toContain(DICTS.en.extension[status]);
+      expect(html).not.toContain(DICTS.en.openWallet);
     }
   });
 
@@ -96,6 +98,7 @@ describe("a session that can be paid", () => {
       const html = withWallets(status);
       expect(html).toContain(`<button type="button" class="button">`);
       expect(html).toContain(DICTS.en.extension[status]);
+      expect(html).toContain(DICTS.en.openWallet);
       expect(DICTS.en.extension[status]).toContain("copy the address below");
     }
   });
