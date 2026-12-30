@@ -24,6 +24,7 @@ concurrency:
   group: deploy
   # Never stop a deployment halfway. GitHub keeps one run waiting and drops the ones before it:
   # the plan compares with the last deployment that went well, so their changes are not lost.
+  # A run by hand that was dropped must be started again.
   cancel-in-progress: false
 
 jobs:

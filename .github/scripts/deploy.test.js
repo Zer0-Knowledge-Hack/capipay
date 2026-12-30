@@ -136,10 +136,9 @@ test('running an old run again does not put an old version back', async () => {
   assert.match(failed[0], /newer/);
 });
 
-test('by hand, the chosen app is deployed without looking at what changed', async () => {
+test('by hand, the chosen app is deployed even if it did not change', async () => {
   const landing = await runWith({ event: 'workflow_dispatch', app: 'landing' });
   assert.deepEqual(landing.out, plan('landing'));
-  assert.deepEqual(landing.calls, []);
   assert.deepEqual((await runWith({ event: 'workflow_dispatch', app: 'checkout' })).out, plan('checkout', 'checkout_gateway'));
   assert.deepEqual((await runWith({ event: 'workflow_dispatch', app: 'merchant' })).out, plan('merchant', 'merchant_gateway'));
   assert.deepEqual((await runWith({ event: 'workflow_dispatch', app: 'all' })).out, plan('landing', 'api', 'api_gateway', 'checkout', 'checkout_gateway', 'merchant', 'merchant_gateway'));
@@ -166,6 +165,19 @@ const site = (pages, ...routes) => {
   };
 };
 const check = (fetch) => checkPage({ url: 'https://x.test', hidden: '/v1/payment_links', html: HTML, fetch, sleep: async () => {} });
+
+test('a run by hand also deploys what a waiting push would have deployed', async () => {
+  const byHand = { event: 'workflow_dispatch', app: 'landing' };
+  assert.deepEqual((await runWith({ ...byHand, files: ['apps/checkout/src/App.tsx'] })).out, plan('landing', 'checkout'));
+  assert.deepEqual((await runWith({ ...byHand, last: null })).out, plan('landing'));
+});
+
+test('the check gives up on a request that never ends', async () => {
+  const limits = [];
+  const answer = site([{ html: HTML }]);
+  await check((url, options) => (limits.push(options?.signal instanceof AbortSignal), answer(url)));
+  assert.deepEqual(limits, [true, true]);
+});
 
 test('the check waits until the page serves this build', async () => {
   await check(site([{ html: HTML }]));

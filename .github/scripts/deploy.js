@@ -54,31 +54,32 @@ async function changedFiles({ github, context, exec }) {
 }
 
 async function run({ github, context, core, exec }) {
+  const byHand = context.eventName === 'workflow_dispatch';
+  const app = context.payload.inputs?.app;
+  if (byHand && !Object.hasOwn(APPS, app)) return core.setFailed(`Unknown app: ${app}`);
   let plan;
-  if (context.eventName === 'workflow_dispatch') {
-    const app = context.payload.inputs?.app;
-    if (!Object.hasOwn(APPS, app)) return core.setFailed(`Unknown app: ${app}`);
-    plan = planFor((target) => APPS[app].includes(target));
-  } else {
-    try {
-      const files = await changedFiles({ github, context, exec });
-      plan = files ? planOf(files) : planFor(() => true);
-    } catch (error) {
-      return core.setFailed(error.message);
-    }
+  try {
+    const files = await changedFiles({ github, context, exec });
+    plan = files ? planOf(files) : planFor(() => !byHand);
+  } catch (error) {
+    return core.setFailed(error.message);
   }
+  // A run by hand can take the place of a push that was waiting, so it adds its app to those changes.
+  if (byHand) plan = planFor((target) => plan[target] || APPS[app].includes(target));
   core.info(`Deploy: ${JSON.stringify(plan)}`);
   for (const [target, deploy] of Object.entries(plan)) core.setOutput(target, deploy);
 }
 
 const ATTEMPTS = 24;
 const WAIT_MS = 5000;
+const TIMEOUT_MS = 10_000;
 
 // Fails unless `url` serves the build whose index.html is `html`, and answers 404 to `hidden`,
 // a private route of the API that the page does not need.
 async function checkPage({ url, hidden, html, fetch, sleep = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
   const script = html.match(/\/assets\/[^"]+\.js/)?.[0];
   if (!script) throw new Error('The build has no script');
+  const get = (path) => fetch(`${url}${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   // Asks until `accept` takes the answer. Returns the last thing it said.
   const retry = async (ask, accept) => {
     let answer;
@@ -89,11 +90,11 @@ async function checkPage({ url, hidden, html, fetch, sleep = (ms) => new Promise
     return answer;
   };
   const isLive = async () => {
-    const res = await fetch(`${url}/`);
+    const res = await get('/');
     return res.ok && (await res.text()).includes(script);
   };
   if ((await retry(isLive, (live) => live === true)) !== true) throw new Error(`${url} does not serve this build (${script})`);
-  const status = await retry(async () => (await fetch(`${url}${hidden}`)).status, (code) => code < 500);
+  const status = await retry(async () => (await get(hidden)).status, (code) => code < 500);
   if (status !== 404) throw new Error(`A private route of the API answers ${status} through ${url}, not 404`);
 }
 

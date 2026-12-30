@@ -25,7 +25,7 @@ The code that is live must keep working with the new schema: it runs between the
 
 It needs three secrets in the `production` environment of GitHub: `CLOUDFLARE_API_TOKEN` (it must be able to edit Workers, Pages and Queues), `CLOUDFLARE_ACCOUNT_ID`, and `TESTNET_DATABASE_URL`, the connection string of step 1.
 
-To deploy it again, open **Actions → Deploy → Run workflow** on `main` and choose `api`.
+To deploy it again, open **Actions → Deploy → Run workflow** on `main` and choose `api`. It also deploys any other app with changes that wait to be deployed. If a merge arrives while it waits, GitHub cancels it: start it again.
 
 ### If a run stops before the migrations
 
