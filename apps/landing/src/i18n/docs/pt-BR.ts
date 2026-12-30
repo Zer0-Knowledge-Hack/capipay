@@ -133,7 +133,6 @@ export const ptBR: DocsDict = {
           id: "webhooks",
           title: "Webhooks",
           blocks: [
-            { note: "Os webhooks estão escritos e testados, mas a implantação de testnet ainda não os envia. Enquanto isso, consulte o status da sessão." },
             "Registre um endereço `https` público com `POST /v1/webhook_endpoints`. A resposta traz o segredo para verificar a assinatura, e ele é mostrado uma única vez. Cada mudança de status chega como uma requisição assinada:",
             { code: "event", label: "Corpo de um evento" },
             "Verifique a assinatura antes de confiar nele. O formato é [Standard Webhooks](https://www.standardwebhooks.com), então as bibliotecas dele também servem:",

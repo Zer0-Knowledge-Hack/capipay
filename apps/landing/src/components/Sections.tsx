@@ -15,7 +15,7 @@ import {
 const REPOSITORY = "https://github.com/Zer0-Knowledge-Hack/capipay";
 const CHECKOUT = "https://capipay-checkout.pages.dev";
 const DEMO_LINK = `${CHECKOUT}/pay/plink_wastndwklmg3dohbnddees7hwa`;
-const DEMO_SHOP = `${CHECKOUT}/shop/store_7jdjgfg47ej3424fj57jifih7d`;
+const DEMO_SHOP = `${CHECKOUT}/shop/store_3i6ifidagb7f43biaeihcj7b2b`;
 const MERCHANT_APP = "https://capipay-app.pages.dev";
 
 export function Hero() {
@@ -197,7 +197,7 @@ export function Developers() {
               {'  "session_ttl_seconds": '}
               <span className="code__value">600</span>
               {"\n}\n\n"}
-              <span className="code__comment">// Webhook, in progress</span>
+              <span className="code__comment">// Signed webhook</span>
               {'\n"type": '}
               <span className="code__ok">"checkout_session.paid"</span>
             </code>

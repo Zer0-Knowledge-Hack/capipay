@@ -36,7 +36,7 @@ export const en = {
       },
       {
         title: "Your business keeps going",
-        text: "When the payment is confirmed, its status changes by itself. Signed webhooks, so your own system continues too, are in progress.",
+        text: "When the payment is confirmed, its status changes by itself. A signed webhook tells your own system, so it continues too.",
       },
       {
         title: "Straight to your wallet",
@@ -74,7 +74,7 @@ export const en = {
   developers: {
     eyebrow: "For developers",
     title: "One API. The same engine the links use.",
-    text: "Create checkout sessions from your SaaS and ask for their status. The payment links run on this same public API. Signed webhooks are in progress.",
+    text: "Create checkout sessions from your SaaS and ask for their status. The payment links run on this same public API. Signed webhooks tell you when each status changes.",
     codeLabel: "Illustrative example",
     cta: "Read the documentation",
   },

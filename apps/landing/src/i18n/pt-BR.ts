@@ -38,7 +38,7 @@ export const ptBR: Dict = {
       },
       {
         title: "Seu negócio segue sozinho",
-        text: "Quando o pagamento é confirmado, o status muda sozinho. Os webhooks assinados, para o seu sistema também continuar, estão em desenvolvimento.",
+        text: "Quando o pagamento é confirmado, o status muda sozinho. Um webhook assinado avisa o seu sistema para que ele também continue.",
       },
       {
         title: "Direto na sua carteira",
@@ -76,7 +76,7 @@ export const ptBR: Dict = {
   developers: {
     eyebrow: "Para desenvolvedores",
     title: "Uma API. O mesmo motor que os links usam.",
-    text: "Crie sessões de checkout no seu SaaS e consulte o status delas. Os links de pagamento usam esta mesma API pública. Os webhooks assinados estão em desenvolvimento.",
+    text: "Crie sessões de checkout no seu SaaS e consulte o status delas. Os links de pagamento usam esta mesma API pública. Os webhooks assinados avisam você a cada mudança de status.",
     codeLabel: "Exemplo ilustrativo",
     cta: "Ler a documentação",
   },
