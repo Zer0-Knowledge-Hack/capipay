@@ -26,7 +26,7 @@ export function Join({ token, onEnter }: { token: string; onEnter: Enter }) {
           <Form onSubmit={() => void run(async () => onEnter(await api.accept(token, pin)))}>
             <PinField label={t.pin} value={pin} onChange={setPin} />
             <Failure code={failure === "invalid_request" ? "weak_pin" : failure} />
-            <button className="button" disabled={busy || pin.length < 6}>
+            <button type="submit" className="button" disabled={busy || pin.length < 6}>
               {t.join}
             </button>
           </Form>
@@ -71,7 +71,7 @@ function Pin({ people, onEnter, onOther }: { people: { id: string; name: string 
         <Form onSubmit={() => void enter()}>
           <PinField label={t.pin} value={pin} onChange={setPin} current autoFocus />
           <Failure code={failure} />
-          <button className="button" disabled={busy || pin.length < 6}>
+          <button type="submit" className="button" disabled={busy || pin.length < 6}>
             {t.enter}
           </button>
         </Form>
@@ -130,7 +130,9 @@ function Google({ onEnter }: { onEnter: Enter }) {
       },
       (error: unknown) => !left && setFailure(error instanceof ApiFailure ? error.code : "other"),
     );
-    return () => void (left = true);
+    return () => {
+      left = true;
+    };
   }, [lang, attempt, signingUp]);
 
   const signUp = async () => {
@@ -151,7 +153,7 @@ function Google({ onEnter }: { onEnter: Enter }) {
         <Form onSubmit={() => void run(signUp)}>
           <Field label={t.businessName} value={business} onChange={setBusiness} autoComplete="organization" />
           <Failure code={failure} />
-          <button className="button" disabled={busy || !business.trim()}>
+          <button type="submit" className="button" disabled={busy || !business.trim()}>
             {t.createAccount}
           </button>
         </Form>

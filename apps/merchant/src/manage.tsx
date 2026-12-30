@@ -121,7 +121,7 @@ function StoreForm({
           </label>
         )}
         <Failure code={failure} />
-        <button className="button" disabled={busy || !name.trim()}>
+        <button type="submit" className="button" disabled={busy || !name.trim()}>
           {store ? t.save : t.addStore}
         </button>
       </Form>
@@ -245,7 +245,7 @@ function Invite({
           </fieldset>
         )}
         <Failure code={failure} />
-        <button className="button" disabled={busy || !name.trim() || chosen.length === 0}>
+        <button type="submit" className="button" disabled={busy || !name.trim() || chosen.length === 0}>
           {t.invite}
         </button>
       </Form>
@@ -363,7 +363,7 @@ function PinCard({ member, onDone }: { member: Member; onDone: () => void }) {
           code={failure === "invalid_request" ? "weak_pin" : member.role === "owner" && failure === "wrong_pin" ? "google_required" : failure}
         />
         {done && <p role="status">{t.pinDone}</p>}
-        <button className="button" disabled={busy || pin.length < 6}>
+        <button type="submit" className="button" disabled={busy || pin.length < 6}>
           {t.pinSave}
         </button>
       </Form>
@@ -402,7 +402,9 @@ function WalletForm({ account, onDone }: { account: Account; onDone: () => Promi
     if (!current) return;
     let left = false;
     void checkWallet(current.address).then((s) => !left && setState(s));
-    return () => void (left = true);
+    return () => {
+      left = true;
+    };
   }, [current?.address]);
 
   const save = (to: string, note: Memo | null) => run(async () => (await api.setPayout(to, note), setMade(null), await onDone()));
@@ -461,7 +463,7 @@ function WalletForm({ account, onDone }: { account: Account; onDone: () => Promi
         )}
         <Failure code={failure} />
         {changed && (
-          <button className="button" disabled={busy || !address.trim()}>
+          <button type="submit" className="button" disabled={busy || !address.trim()}>
             {t.saveWallet}
           </button>
         )}

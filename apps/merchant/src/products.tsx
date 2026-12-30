@@ -190,7 +190,7 @@ function VariantForm({ store, variant, now, onChange, action: { busy, run } }: V
         {t.soldHere}
       </label>
       {changed && (
-        <button className="button button--quiet" disabled={busy}>
+        <button type="submit" className="button button--quiet" disabled={busy}>
           {t.save}
         </button>
       )}
@@ -300,7 +300,7 @@ function Editor({ product, onDone, onCancel }: { product?: CatalogProduct; onDon
           {discount && <Field label={t.until} value={until} onChange={setUntil} type="date" required={false} />}
         </div>
         <Failure code={failure} />
-        <button className="button" disabled={busy}>
+        <button type="submit" className="button" disabled={busy}>
           {t.save}
         </button>
       </Form>

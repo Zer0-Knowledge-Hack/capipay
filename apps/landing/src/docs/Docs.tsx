@@ -44,6 +44,7 @@ function Code({ t, label, text }: { t: DocsDict; label: string; text: string }) 
           {done ? t.copied : t.copy}
         </button>
       </figcaption>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need focus to scroll it */}
       <pre tabIndex={0}>
         <code>{text}</code>
       </pre>
@@ -86,6 +87,7 @@ function Content({ t, block }: { t: DocsDict; block: Block }) {
       </ul>
     );
   return (
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need focus to scroll it
     <div className="docs-table" tabIndex={0}>
       <table>
         <thead>
@@ -117,10 +119,18 @@ function Content({ t, block }: { t: DocsDict; block: Block }) {
 function useCurrent(): string | null {
   const [current, setCurrent] = useState<string | null>(null);
   useEffect(() => {
-    const observer = new IntersectionObserver((entries) => entries.forEach((entry) => entry.isIntersecting && setCurrent(entry.target.id)), {
-      rootMargin: "-90px 0px -70% 0px",
+    const observer = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) setCurrent(entry.target.id);
+        }),
+      {
+        rootMargin: "-90px 0px -70% 0px",
+      },
+    );
+    document.querySelectorAll(".docs section").forEach((section) => {
+      observer.observe(section);
     });
-    document.querySelectorAll(".docs section").forEach((section) => observer.observe(section));
     return () => observer.disconnect();
   }, []);
   return current;

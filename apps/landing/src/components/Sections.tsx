@@ -187,7 +187,7 @@ export function Developers() {
               {'  "session_ttl_seconds": '}
               <span className="code__value">600</span>
               {"\n}\n\n"}
-              <span className="code__comment">// Signed webhook</span>
+              <span className="code__comment">{"// Signed webhook"}</span>
               {'\n"type": '}
               <span className="code__ok">"checkout_session.paid"</span>
             </code>

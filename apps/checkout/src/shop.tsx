@@ -71,10 +71,16 @@ export function ShopPage({
   useEffect(() => {
     let left = false;
     api.getShop(shopId).then(
-      (next) => !left && (setShop(next), onOpen(next.store)),
+      (next) => {
+        if (left) return;
+        setShop(next);
+        onOpen(next.store);
+      },
       (error: unknown) => !left && onFailure(reasonOf(error)),
     );
-    return () => void (left = true);
+    return () => {
+      left = true;
+    };
   }, [shopId]);
 
   // Without an answer the cart and the shop stay as they are, so trying again finds the payment that may have been opened.
@@ -114,6 +120,7 @@ export function ShopPage({
     <>
       <ShopIdentity t={t} lang={lang} shop={shop} />
       {categories.length > 1 && (
+        // biome-ignore lint/a11y/useSemanticElements: a fieldset would change how the category bar is laid out
         <div className="categories" role="group" aria-label={s.categories}>
           {categories.map((category, i) => (
             <button key={category ?? ""} type="button" onClick={() => document.getElementById(shelfId(i))?.scrollIntoView({ behavior: "smooth" })}>

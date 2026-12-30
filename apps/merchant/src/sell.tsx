@@ -117,7 +117,7 @@ function ChargeAmount({ store, onSale }: { store: string; onSale: (sale: Sale) =
       <Form onSubmit={() => void run(async () => onSale(await api.charge({ amount }, store, key)))}>
         <AmountField value={amount} onChange={setAmount} />
         <Failure code={failure} />
-        <button className="button" disabled={busy || !amount}>
+        <button type="submit" className="button" disabled={busy || !amount}>
           {t.chargeNow}
         </button>
       </Form>
@@ -314,7 +314,7 @@ function NewLink({
         <AmountField value={amount} onChange={setAmount} />
         <StoreSelect stores={stores} value={store} onChange={setStore} />
         <Failure code={failure} />
-        <button className="button" disabled={busy || !name.trim() || !amount}>
+        <button type="submit" className="button" disabled={busy || !name.trim() || !amount}>
           {t.createLink}
         </button>
       </Form>

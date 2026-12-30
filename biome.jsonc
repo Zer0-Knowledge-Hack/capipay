@@ -36,9 +36,15 @@
       "includes": ["apps/landing/**"],
       "linter": {
         "rules": {
-          "a11y": { "noSvgWithoutTitle": "off", "useSemanticElements": "off", "useValidAnchor": "off" },
-          "style": { "noDescendingSpecificity": "off" }
+          "a11y": { "noSvgWithoutTitle": "off", "useSemanticElements": "off", "useValidAnchor": "off" }
         }
+      }
+    },
+    {
+      // Reordering rules or dropping !important changes the cascade, so it is left to a behavior change.
+      "includes": ["apps/**/*.css"],
+      "linter": {
+        "rules": { "style": { "noDescendingSpecificity": "off" }, "complexity": { "noImportantStyles": "off" } }
       }
     }
   ],
