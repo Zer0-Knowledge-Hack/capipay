@@ -60,9 +60,10 @@ export interface Shop {
   name: string;
   business: string;
   country: string | null;
+  description: string;
 }
 
-export type ProductWrite = "saved" | "not_found" | "invalid_variant" | "too_many";
+export type ProductWrite = "saved" | "exists" | "not_found" | "invalid_variant" | "too_many";
 
 /** Keeps a shop page and its queries small. */
 export const MAX_PRODUCTS = 300;
@@ -167,9 +168,10 @@ export function createCatalogRepository(sql: Sql): CatalogRepository {
           insert into products (id, account_id, name, description, category, discount_percent, discount_ends_at)
           select ${id}, ${accountId}, ${input.name}, ${input.description}, ${input.category}, ${input.discountPercent}, ${input.discountEndsAt}::timestamptz
           where (select count(*) from products where account_id = ${accountId} and archived_at is null) < ${MAX_PRODUCTS}
+          on conflict (id) do nothing
           returning id
         `;
-        if (!row) return "too_many";
+        if (!row) return (await tx`select 1 from products where id = ${id} and account_id = ${accountId}`).length > 0 ? "exists" : "too_many";
         await saveVariants(tx, id, input.variants);
         return "saved";
       });
@@ -259,11 +261,11 @@ export function createCatalogRepository(sql: Sql): CatalogRepository {
     },
 
     async findShop(storeId) {
-      const [row] = await sql<{ id: string; account_id: string; name: string; business: string; country: string | null }[]>`
-        select s.id, s.account_id, s.name, s.country, a.name as business
+      const [row] = await sql<{ id: string; account_id: string; name: string; business: string; country: string | null; description: string }[]>`
+        select s.id, s.account_id, s.name, s.country, s.description, a.name as business
         from stores s join accounts a on a.id = s.account_id where s.id = ${storeId} and s.shop_enabled
       `;
-      return row ? { storeId: row.id, accountId: row.account_id, name: row.name, business: row.business, country: row.country } : null;
+      return row ? { storeId: row.id, accountId: row.account_id, name: row.name, business: row.business, country: row.country, description: row.description } : null;
     },
 
     async defaultStore(accountId) {

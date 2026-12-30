@@ -131,10 +131,10 @@ export function mountCatalogRoutes(app: Hono<AppEnv>, { merchant, manager, staff
     const input = toInput(await readJson(c, productBody));
     const accountId = c.get("accountId");
     const key = idempotencyKey(c);
-    // The key gives the ID, so a request whose answer got lost never makes a second product.
+    // The key gives the ID, so a request whose answer got lost never makes a second product. What was sent last stays.
     const id = key === undefined ? newId("prod") : `prod_${(await sha256Hex(`${accountId}:${key}`)).slice(0, 32)}`;
-    const repeated = key !== undefined && (await catalog.getProduct(accountId, id)) !== null;
-    assertSaved(await (repeated ? catalog.updateProduct(accountId, id, input) : catalog.createProduct(accountId, id, input)));
+    const result = await catalog.createProduct(accountId, id, input);
+    assertSaved(result === "exists" ? await catalog.updateProduct(accountId, id, input) : result);
     return c.json(await current(c, id), 201);
   });
 
@@ -207,7 +207,7 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
     await enforce(deps.viewLimiter, `shop:${clientIp(c)}`);
     const shop = await findShop(c.req.param("id"));
     const offers = await catalog.listOffers(shop.accountId, shop.storeId);
-    return c.json({ store: { id: shop.storeId, name: shop.name, business: shop.business, country: shop.country }, products: offersJson(offers, now()) });
+    return c.json({ store: { id: shop.storeId, name: shop.name, business: shop.business, country: shop.country, description: shop.description }, products: offersJson(offers, now()) });
   });
 
   app.post("/v1/public/shops/:id/sessions", async (c) => {

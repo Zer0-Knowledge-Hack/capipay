@@ -180,7 +180,7 @@ export function Developers() {
           </h2>
           <p className="muted">{d.text}</p>
           <div className="actions">
-            <a className="btn btn--light" href={`${REPOSITORY}/tree/main/apps/api`}>
+            <a className="btn btn--light" href="/docs#try">
               {d.cta}
             </a>
           </div>
@@ -279,7 +279,10 @@ export function Footer() {
           <p className="site-footer__tagline">{f.tagline}</p>
           <p className="site-footer__copy">{f.copyright}</p>
         </div>
-        <a href={REPOSITORY}>{f.source}</a>
+        <div className="site-footer__links">
+          <a href="/docs">{t.header.nav.docs}</a>
+          <a href={REPOSITORY}>{f.source}</a>
+        </div>
       </div>
     </footer>
   );

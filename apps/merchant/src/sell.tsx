@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { linesOf, toItems, totalOf, type Cart, type Product } from "../../checkout/src/cart";
 import { DICTS as CHECKOUT_TEXT } from "../../checkout/src/i18n";
 import { ProductPicker } from "../../checkout/src/picker";
-import { api, type PaymentLink, type Sale, type Store } from "./api";
+import { api, ApiFailure, type PaymentLink, type Sale, type Store } from "./api";
 import { nextCheck } from "./follow";
 import { Copy, Failure, Field, Form, Loaded, Qr, StoreSelect, useAction, useLoad, useText } from "./ui";
 
@@ -33,13 +33,9 @@ function FollowCharge({ id, onAgain }: { id: string; onAgain: () => void }) {
 }
 
 function StartCharge({ go, lastStore, onStore }: Omit<ChargeProps, "sale">) {
-  const { t } = useText();
   const stores = useLoad(api.stores);
   return (
-    <>
-      <h1>{t.chargeTitle}</h1>
-      <Loaded of={stores}>{(all) => <NewCharge stores={all} lastStore={lastStore} onStore={onStore} onSale={(sale) => go(`/charge/${sale.id}`)} />}</Loaded>
-    </>
+    <Loaded of={stores}>{(all) => <NewCharge stores={all} lastStore={lastStore} onStore={onStore} onSale={(sale) => go(`/charge/${sale.id}`)} />}</Loaded>
   );
 }
 
@@ -62,18 +58,26 @@ function ChargeAt({ store, onSale }: { store: string; onSale: (sale: Sale) => vo
   const { t } = useText();
   const offers = useLoad(() => api.offers(store));
   const [byAmount, setByAmount] = useState(false);
+  const products = offers.data;
+  if (products === null && offers.failure === null) return <Loaded of={offers}>{() => null}</Loaded>;
+  // Charging an amount needs no products, so it works when they do not load.
+  const amount = byAmount || !products?.length;
+  // Whoever is typing an amount stays there when the products arrive.
+  const retry = () => {
+    if (amount) setByAmount(true);
+    return offers.reload();
+  };
   return (
-    <Loaded of={offers}>
-      {(products) => products.length === 0 ? <ChargeAmount store={store} onSale={onSale} /> : (
-        <>
-          <div className="tabs">
-            <button type="button" aria-pressed={!byAmount} onClick={() => setByAmount(false)}>{t.nav.products}</button>
-            <button type="button" aria-pressed={byAmount} onClick={() => setByAmount(true)}>{t.anAmount}</button>
-          </div>
-          {byAmount ? <ChargeAmount store={store} onSale={onSale} /> : <ChargeCart store={store} products={products} reload={offers.reload} onSale={onSale} />}
-        </>
+    <>
+      {offers.failure !== null && <section className="card"><Failure code={offers.failure} /><button type="button" className="button button--quiet" onClick={() => void retry()}>{t.retry}</button></section>}
+      {products !== null && products.length > 0 && (
+        <div className="tabs">
+          <button type="button" aria-pressed={!amount} onClick={() => setByAmount(false)}>{t.nav.products}</button>
+          <button type="button" aria-pressed={amount} onClick={() => setByAmount(true)}>{t.anAmount}</button>
+        </div>
       )}
-    </Loaded>
+      {amount ? <ChargeAmount store={store} onSale={onSale} /> : <ChargeCart store={store} products={products!} reload={offers.reload} onSale={onSale} />}
+    </>
   );
 }
 
@@ -97,12 +101,18 @@ function ChargeCart({ store, products, reload, onSale }: { store: string; produc
   const { t, lang } = useText();
   const [cart, setCart] = useState<Cart>({});
   const { busy, failure, run } = useAction();
-  const key = useMemo(() => crypto.randomUUID(), [cart]);
+  // Without an answer nothing changes here, so trying again repeats the same request and finds the same sale.
+  const key = useMemo(() => crypto.randomUUID(), [cart, products]);
   const lines = linesOf(products, cart);
-  const charge = async () => {
-    // Without stock, or with an item that is not sold anymore: show what there is now.
-    if (!(await run(async () => onSale(await api.charge({ items: toItems(lines) }, store, key))))) await reload();
-  };
+  const charge = () => run(async () => {
+    try {
+      onSale(await api.charge({ items: toItems(lines) }, store, key));
+    } catch (error) {
+      // Show what there is now.
+      if (error instanceof ApiFailure && ["out_of_stock", "item_unavailable"].includes(error.code)) await reload();
+      throw error;
+    }
+  });
   return (
     <>
       <ProductPicker t={CHECKOUT_TEXT[lang].shop} products={products} cart={cart} onChange={setCart} />
@@ -176,29 +186,39 @@ export function Links() {
     const [links, stores] = await Promise.all([api.links(), api.stores()]);
     return { links, stores };
   });
+  const [adding, setAdding] = useState(false);
+  const done = async () => {
+    await data.reload();
+    setAdding(false);
+  };
   return (
     <>
-      <h1>{t.nav.links}</h1>
       <p>{t.linksIntro}</p>
       <Loaded of={data}>
-        {({ links, stores }) => (
-          <>
-            <NewLink stores={stores} onDone={data.reload} />
-            {links.length === 0 && <p className="note">{t.noLinks}</p>}
-            {links.map((link) => <LinkCard key={link.id} link={link} store={stores.length > 1 ? stores.find((s) => s.id === link.store_id)?.name : undefined} onChange={data.reload} />)}
-          </>
-        )}
+        {({ links, stores }) => {
+          const card = (link: PaymentLink) => <LinkRow key={link.id} link={link} store={stores.length > 1 ? stores.find((s) => s.id === link.store_id)?.name : undefined} onChange={data.reload} />;
+          const off = links.filter((link) => !link.active);
+          return (
+            <>
+              {adding || links.length === 0
+                ? <NewLink stores={stores} onDone={done} onUnsure={data.reload} onCancel={links.length === 0 ? null : () => setAdding(false)} />
+                : <button type="button" className="button button--fit" onClick={() => setAdding(true)}>{t.createLink}</button>}
+              {links.length > off.length && <section className="card rows">{links.filter((link) => link.active).map(card)}</section>}
+              {off.length > 0 && <details className="card"><summary>{t.inactiveLinks(off.length)}</summary><div className="rows">{off.map(card)}</div></details>}
+            </>
+          );
+        }}
       </Loaded>
     </>
   );
 }
 
-function NewLink({ stores, onDone }: { stores: Store[]; onDone: () => Promise<void> }) {
+function NewLink({ stores, onDone, onUnsure, onCancel }: { stores: Store[]; onDone: () => Promise<void>; onUnsure: () => Promise<void>; onCancel: (() => void) | null }) {
   const { t } = useText();
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [store, setStore] = useState(stores[0]!.id);
-  const { busy, failure, run } = useAction(onDone);
+  const { busy, failure, run } = useAction(onUnsure);
   const create = () =>
     run(async () => {
       await api.createLink(name.trim(), amount, store);
@@ -215,27 +235,28 @@ function NewLink({ stores, onDone }: { stores: Store[]; onDone: () => Promise<vo
         <Failure code={failure} />
         <button className="button" disabled={busy || !name.trim() || !amount}>{t.createLink}</button>
       </Form>
+      {onCancel && <button type="button" className="text" disabled={busy} onClick={onCancel}>{t.cancel}</button>}
     </section>
   );
 }
 
-function LinkCard({ link, store, onChange }: { link: PaymentLink; store: string | undefined; onChange: () => Promise<void> }) {
+function LinkRow({ link, store, onChange }: { link: PaymentLink; store: string | undefined; onChange: () => Promise<void> }) {
   const { t } = useText();
   const { busy, failure, run } = useAction(onChange);
   const url = `${CHECKOUT}/pay/${link.id}`;
   const turnOff = () => window.confirm(t.turnOffSure(link.name)) && void run(async () => (await api.deactivateLink(link.id), await onChange()));
   return (
-    <section className="card">
-      <div className="split"><h2>{link.name}</h2><span className="data">{link.amount} USDC</span></div>
+    <div className="line">
+      <div className="split"><h3>{link.name}</h3><span className="data">{link.amount} USDC</span></div>
       {store && <p className="note">{store}</p>}
       {link.active ? (
         <div className="actions">
-          <Copy text={url} />
+          <Copy text={url} label={t.copyLink} />
           <a className="small" href={url} target="_blank" rel="noreferrer">{t.openCheckout}</a>
           <button type="button" className="small" disabled={busy} onClick={turnOff}>{t.turnOff}</button>
         </div>
-      ) : <p className="note">{t.inactive}</p>}
+      ) : null}
       <Failure code={failure} />
-    </section>
+    </div>
   );
 }

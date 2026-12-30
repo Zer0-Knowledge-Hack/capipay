@@ -1,6 +1,7 @@
-import { useState, type ChangeEvent } from "react";
+import { useMemo, useState, type ChangeEvent } from "react";
 import { api, type CatalogProduct, type ProductInput, type Role, type Store } from "./api";
 import { smallPhoto } from "./photo";
+import { dayOf } from "./report";
 import { Failure, Field, Form, Loaded, StoreSelect, useAction, useLoad, useText } from "./ui";
 
 export function Products({ role }: { role: Role }) {
@@ -16,7 +17,6 @@ export function Products({ role }: { role: Role }) {
   };
   return (
     <>
-      <h1>{t.nav.products}</h1>
       <p>{t.productsIntro}</p>
       <Loaded of={data}>
         {({ products, stores }) => {
@@ -26,11 +26,22 @@ export function Products({ role }: { role: Role }) {
               <datalist id="categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
               {role === "owner" && (editing === "new"
                 ? <Editor onDone={done} onCancel={() => setEditing(null)} />
-                : <button type="button" className="button" onClick={() => setEditing("new")}>{t.newProduct}</button>)}
+                : <button type="button" className="button button--fit" onClick={() => setEditing("new")}>{t.newProduct}</button>)}
               {products.length === 0 && editing !== "new" && <p className="note">{t.noProducts}</p>}
-              {products.map((p) => editing === p.id
-                ? <Editor key={p.id} product={p} onDone={done} onCancel={() => setEditing(null)} />
-                : <ProductCard key={p.id} product={p} stores={stores} onEdit={role === "owner" ? () => setEditing(p.id) : null} onChange={data.reload} />)}
+              {[...categories, null].map((category) => {
+                const those = products.filter((p) => p.category === category);
+                if (those.length === 0) return null;
+                return (
+                  <section key={category ?? ""} className="stack">
+                    {categories.length > 0 && <h2>{category ?? t.noCategory}</h2>}
+                    <div className="grid">
+                      {those.map((p) => editing === p.id
+                        ? <Editor key={p.id} product={p} onDone={done} onCancel={() => setEditing(null)} />
+                        : <ProductCard key={p.id} product={p} stores={stores} onEdit={role === "owner" ? () => setEditing(p.id) : null} onChange={data.reload} />)}
+                    </div>
+                  </section>
+                );
+              })}
             </>
           );
         }}
@@ -47,8 +58,7 @@ function ProductCard({ product, stores, onEdit, onChange }: { product: CatalogPr
       <div className="item">
         {product.photo_id && <img src={`/v1/public/product_photos/${product.photo_id}`} alt="" width="64" height="64" />}
         <div>
-          <h2>{product.name}</h2>
-          {product.category && <p className="note">{product.category}</p>}
+          <h3>{product.name}</h3>
           {product.variants.map((v) => <p key={v.id}>{v.name} <span className="data">{v.price} USDC</span></p>)}
           {product.discount_percent > 0 && <p className="note">{t.discountNow(product.discount_percent)}</p>}
         </div>
@@ -69,25 +79,38 @@ function InStore({ product, stores, onChange }: { product: CatalogProduct; store
       <StoreSelect stores={stores} value={store} onChange={setStore} />
       {product.variants.map((v) => {
         const now = product.stores.find((s) => s.store_id === store && s.variant_id === v.id);
-        // The key brings the fields back to what was saved, also when somebody else changed it.
-        return <VariantInStore key={`${store}-${v.id}-${now?.price}-${now?.stock}-${now?.available}`} store={store} variant={v} now={now} onChange={onChange} />;
+        return <VariantInStore key={`${store}-${v.id}`} store={store} variant={v} now={now} onChange={onChange} />;
       })}
     </div>
   );
 }
 
-function VariantInStore({ store, variant, now, onChange }: {
+interface VariantProps {
   store: string;
   variant: { id: string; name: string; price: string };
   now: CatalogProduct["stores"][number] | undefined;
   onChange: () => Promise<void>;
-}) {
+}
+
+function VariantInStore(props: VariantProps) {
+  // Here, so that the reason of a failure stays when the fields start again.
+  const action = useAction(props.onChange);
+  const { now } = props;
+  return (
+    <div className="stack">
+      {/* The key brings the fields back to what was saved, also when somebody else changed it. */}
+      <VariantForm key={`${now?.price}-${now?.stock}-${now?.available}`} {...props} action={action} />
+      <Failure code={action.failure} />
+    </div>
+  );
+}
+
+function VariantForm({ store, variant, now, onChange, action: { busy, run } }: VariantProps & { action: ReturnType<typeof useAction> }) {
   const { t } = useText();
   const saved = { price: now?.price ?? "", stock: now?.stock?.toString() ?? "", available: now?.available ?? true };
   const [price, setPrice] = useState(saved.price);
   const [stock, setStock] = useState(saved.stock);
   const [available, setAvailable] = useState(saved.available);
-  const { busy, failure, run } = useAction(onChange);
   const count = (text: string) => (text === "" ? null : Number(text));
   const save = () => run(async () => {
     await api.setInStore(store, variant.id, {
@@ -106,7 +129,6 @@ function VariantInStore({ store, variant, now, onChange }: {
         <Field label={t.stock} value={stock} onChange={(v) => setStock(v.replace(/\D/g, "").slice(0, 6))} required={false} inputMode="numeric" placeholder={t.stockFree} className="data" />
       </div>
       <label className="check"><input type="checkbox" checked={available} onChange={() => setAvailable(!available)} />{t.soldHere}</label>
-      <Failure code={failure} />
       {changed && <button className="button button--quiet" disabled={busy}>{t.save}</button>}
     </Form>
   );
@@ -114,11 +136,6 @@ function VariantInStore({ store, variant, now, onChange }: {
 
 /** The end of that day where the merchant is. */
 const endOfDay = (day: string): string => new Date(`${day}T23:59:59`).toISOString();
-const dayOf = (iso: string | null): string => {
-  if (iso === null) return "";
-  const date = new Date(iso);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-};
 
 function Editor({ product, onDone, onCancel }: { product?: CatalogProduct; onDone: () => Promise<void>; onCancel: () => void }) {
   const { t } = useText();
@@ -126,11 +143,12 @@ function Editor({ product, onDone, onCancel }: { product?: CatalogProduct; onDon
   const [category, setCategory] = useState(product?.category ?? "");
   const [description, setDescription] = useState(product?.description ?? "");
   const [discount, setDiscount] = useState(product?.discount_percent ? String(product.discount_percent) : "");
-  const [until, setUntil] = useState(dayOf(product?.discount_ends_at ?? null));
+  const [until, setUntil] = useState(product?.discount_ends_at ? dayOf(new Date(product.discount_ends_at)) : "");
   const [variants, setVariants] = useState<ProductInput["variants"]>(product?.variants ?? [{ name: "", price: "" }]);
   const [photo, setPhoto] = useState<File | null>(null);
   // Once created, another try after a photo that failed changes the same product instead of making a second one.
   const [id, setId] = useState(product?.id ?? null);
+  const newKey = useMemo(() => crypto.randomUUID(), []);
   const { busy, failure, run } = useAction();
   const change = (at: number, next: Partial<ProductInput["variants"][number]>) => setVariants(variants.map((v, i) => (i === at ? { ...v, ...next } : v)));
 
@@ -139,7 +157,7 @@ function Editor({ product, onDone, onCancel }: { product?: CatalogProduct; onDon
       name: name.trim(), category: category.trim() || null, description: description.trim(),
       discount_percent: Number(discount || 0), discount_ends_at: discount && until ? endOfDay(until) : null, variants,
     };
-    const saved = id === null ? await api.createProduct(input) : await api.updateProduct(id, input);
+    const saved = id === null ? await api.createProduct(input, newKey) : await api.updateProduct(id, input);
     setId(saved.id);
     setVariants(saved.variants);
     if (photo) await api.setPhoto(saved.id, await smallPhoto(photo));

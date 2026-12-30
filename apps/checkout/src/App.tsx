@@ -7,10 +7,12 @@ import { FailurePage, SessionPage } from "./pages";
 import { watchSession, type Timers } from "./polling";
 import { linkPath, parseRoute, sessionPath, shopPath, type Route } from "./route";
 import { forgetCart, ShopPage } from "./shop";
+import type { Shop } from "./cart";
 import { viewOf, type PublicSession } from "./session";
 import { afterFailure, type State } from "./state";
 import { useExtensionPay } from "./use-extension-pay";
 
+const HOME = "https://capipay.pages.dev";
 const api = createApi();
 const timers: Timers = {
   set: (run, delay) => window.setTimeout(run, delay),
@@ -20,7 +22,7 @@ const timers: Timers = {
 };
 
 /** The link or the shop the session was opened from. It is kept in the history entry, so it survives a reload. */
-const originOfThisSession = () => (history.state ?? {}) as { linkId?: string; shopId?: string };
+const originOfThisSession = () => (history.state ?? {}) as { linkId?: string; shopId?: string; shopName?: string };
 
 /** Opens the link of the route, or follows its session. A new route object, even an equal one, starts again. */
 function useCheckout(route: Route): State {
@@ -84,17 +86,20 @@ export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
   const [route, setRoute] = useState<Route>(() => parseRoute(location.pathname));
   const [closed, setClosed] = useState<FailureReason | null>(null);
+  const [shop, setShop] = useState<Shop["store"] | null>(null);
   const state = useCheckout(route);
   const now = useNow();
   const extension = useExtensionPay(state.kind === "session" ? state.session : null, api.now);
   const t = DICTS[lang];
   const view = state.kind === "session" ? viewOf(state.session, now) : null;
   const title = view ? t.views[view].label : route.kind === "shop" ? t.shop.title : t.loading;
+  // A shop is the place of its merchant: CapiPay only takes the payment.
+  const inShop = route.kind === "shop" && closed === null;
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.title = `${title} · CapiPay`;
-  }, [lang, title]);
+    document.title = inShop && shop ? shop.name : `${title} · CapiPay`;
+  }, [lang, title, inShop, shop]);
 
   const restart = () => {
     setClosed(null);
@@ -105,21 +110,20 @@ export function App() {
     return () => window.removeEventListener("popstate", restart);
   }, []);
 
-  const { linkId, shopId } = originOfThisSession();
+  const { linkId, shopId, shopName } = originOfThisSession();
   const origin = linkId ? linkPath(linkId, location.search) : shopId && shopPath(shopId, location.search);
   useEffect(() => {
     if (view === "paid" && shopId) forgetCart(shopId);
   }, [view, shopId]);
   const openSession = (from: string, session: PublicSession) => {
-    history.pushState({ shopId: from }, "", sessionPath(session.id) + location.search);
+    history.pushState({ shopId: from, shopName: shop?.name }, "", sessionPath(session.id) + location.search);
     scrollTo(0, 0);
     setRoute(parseRoute(location.pathname));
   };
   return (
-    <div className={`page page--${view ?? state.kind}`}>
+    <div className={`page page--${inShop ? "shop" : view ?? state.kind}`}>
       <header>
-        <LakePattern />
-        <span className="lockup"><img src={markCrema} alt="" width="52" />CapiPay</span>
+        {!inShop && <><LakePattern /><span className="lockup"><img src={markCrema} alt="" width="52" />CapiPay</span></>}
         <select
           aria-label={t.language}
           value={lang}
@@ -136,14 +140,14 @@ export function App() {
       <main>
         {route.kind === "shop" && (closed
           ? <FailurePage t={t} reason={closed} kind="shop" onRetry={restart} />
-          : <ShopPage key={route.id} t={t} api={api} shopId={route.id} onSession={(session) => openSession(route.id, session)} onFailure={setClosed} />)}
+          : <ShopPage key={route.id} t={t} api={api} shopId={route.id} lang={lang} onOpen={setShop} onSession={(session) => openSession(route.id, session)} onFailure={setClosed} />)}
         {route.kind !== "shop" && state.kind === "loading" && <section className="card summary" role="status"><p>{t.loading}</p></section>}
         {state.kind === "failed" && <FailurePage t={t} reason={state.reason} kind={state.page} onRetry={restart} />}
         {state.kind === "session" && (
-          <SessionPage t={t} session={state.session} now={now} offline={state.offline} restartHref={origin} fromShop={shopId !== undefined} extension={extension} />
+          <SessionPage t={t} session={state.session} now={now} offline={state.offline} restartHref={origin} fromShop={shopId !== undefined} seller={shopName} extension={extension} />
         )}
       </main>
-      <footer>{t.verifiedBy} <strong>CapiPay</strong></footer>
+      <footer>{t.verifiedBy} <a href={HOME}>CapiPay</a></footer>
     </div>
   );
 }

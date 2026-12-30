@@ -12,7 +12,9 @@
   "vars": {
     "HORIZON_URL": "https://horizon-testnet.stellar.org",
     // Public key of the deployed testnet receiving account. A local .dev.vars overrides it.
-    "RECEIVING_ACCOUNT": "GDB2WKAOAP4CZPWTOCBRIRKWBMGFQJ4NC42UGNGHTPHUIJ67TBBNKZNH"
+    "RECEIVING_ACCOUNT": "GDB2WKAOAP4CZPWTOCBRIRKWBMGFQJ4NC42UGNGHTPHUIJ67TBBNKZNH",
+    // Public ID of the Google web client of the merchant app. It is not a secret.
+    "GOOGLE_CLIENT_ID": "16404912714-09rqdoeh82sh5cku3j9tslnab3e3qn50.apps.googleusercontent.com"
   },
   // Public endpoints. Keys: client IP plus link for opening a link, client IP alone for opening any link,
   // the link alone for sessions created from it, client IP for the checkout view.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiFailure, type Profile } from "./api";
 import { googleButton } from "./google";
-import { Failure, Field, Form, Loaded, PinField, useAction, useLoad, useText } from "./ui";
+import { Failure, Field, firstName, Form, Loaded, PinField, useAction, useLoad, useText } from "./ui";
 
 type Enter = (profile: Profile) => void;
 
@@ -51,10 +51,10 @@ function Pin({ people, onEnter, onOther }: { people: { id: string; name: string 
   };
   return (
     <section className="card">
-      <h1>{person ? t.enterPin(person.name) : t.whoIsIt}</h1>
+      <h1>{person ? t.enterPin(firstName(person.name)) : t.whoIsIt}</h1>
       {person ? (
         <Form onSubmit={() => void enter()}>
-          <PinField label={t.pin} value={pin} onChange={setPin} current />
+          <PinField label={t.pin} value={pin} onChange={setPin} current autoFocus />
           <Failure code={failure} />
           <button className="button" disabled={busy || pin.length < 6}>{t.enter}</button>
         </Form>

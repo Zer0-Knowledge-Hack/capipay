@@ -21,7 +21,7 @@ export interface Product {
   variants: Variant[];
 }
 export interface Shop {
-  store: { id: string; name: string; business: string; country: string | null };
+  store: { id: string; name: string; business: string; country: string | null; /** Missing in an older API. */ description?: string };
   products: Product[];
 }
 

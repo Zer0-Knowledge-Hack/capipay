@@ -83,10 +83,10 @@ Real testnet transactions of the deployed API. The merchant receives what the bu
 | Path | What it is |
 |---|---|
 | [`packages/domain`](packages/domain) | Backend domain: money, memos, the session state machine and payment reconciliation. Pure TypeScript, no framework or SDK imports |
-| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, sign-in and teams, stores, products and carts, Payment Links and Checkout Sessions, payment detection on Stellar, a double-entry ledger, automatic payouts and signed webhooks with retries |
+| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, sign-in and teams, stores, products and carts, reports, Payment Links and Checkout Sessions, payment detection on Stellar, a double-entry ledger, automatic payouts and signed webhooks with retries |
 | [`apps/checkout`](apps/checkout) | Hosted checkout: the page a payment link opens, with the QR code and the live status, and the public shop of a store with its cart |
-| [`apps/merchant`](apps/merchant) | Merchant app: stores, team, products, charges and links, in English, Spanish and Brazilian Portuguese |
-| [`apps/landing`](apps/landing) | Marketing landing (static MVP, not functional) in English, Spanish and Brazilian Portuguese |
+| [`apps/merchant`](apps/merchant) | Merchant app: home, charge, sales and reports, products and settings, in English, Spanish and Brazilian Portuguese |
+| [`apps/landing`](apps/landing) | Marketing landing and [documentation](https://capipay.pages.dev/docs) in English, Spanish and Brazilian Portuguese |
 | [`docs/product-definition.md`](docs/product-definition.md) | Product definition: flows, exception rules, pricing, architecture, sprint plan |
 | [`docs/brand/`](docs/brand) | Brand guide, design tokens, logo files and boards |
 

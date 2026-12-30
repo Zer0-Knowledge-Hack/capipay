@@ -41,6 +41,7 @@ const storeJson = (store: Store) => ({
   account_id: store.accountId,
   name: store.name,
   country: store.country,
+  description: store.description,
   is_default: store.isDefault,
   shop_enabled: store.shopEnabled,
   created_at: store.createdAt.toISOString(),
@@ -88,7 +89,7 @@ export function mountRoutes(app: Hono<AppEnv>, { merchant, staff, adminToken, re
   });
 
   app.patch("/v1/stores/:id", merchant, async (c) => {
-    const body = await readJson(c, z.object({ name: name.optional(), country: country.optional(), shop_enabled: z.boolean().optional() }));
+    const body = await readJson(c, z.object({ name: name.optional(), country: country.optional(), description: z.string().trim().max(200).optional(), shop_enabled: z.boolean().optional() }));
     if (body.country) parseCountry(body.country);
     if (body.shop_enabled) await assertCanReceive(repository, c.get("accountId"));
     const { shop_enabled: shopEnabled, ...changes } = body;

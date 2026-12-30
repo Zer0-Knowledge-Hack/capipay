@@ -2,13 +2,17 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import markCrema from "../../../docs/brand/logo/capipay-mark-crema.svg";
 import { LakePattern } from "../../checkout/src/ornaments";
 import { api, SIGNED_OUT, type Member, type Profile } from "./api";
+import { JoinBrand } from "./brand";
 import { Join, SignIn } from "./entry";
 import { DICTS, errorText, initialLang, LANG_NAMES, LANGS, saveLang, type Lang } from "./i18n";
-import { AccountPage, People, Stores } from "./manage";
-import { chargeOf, inviteToken, pageOf, pagesFor, type Page } from "./route";
+import { AccountPage, People, Stores, Wallet } from "./manage";
+import { Home } from "./home";
+import { Icon } from "./icons";
+import { brandToken, chargeOf, inviteToken, pageOf, pathOf, sectionOf, sectionsFor, tabsOf, type Page } from "./route";
 import { Products } from "./products";
+import { Reports, Sales } from "./reports";
 import { Charge, Links } from "./sell";
-import { Loaded, Text, useLoad, useText } from "./ui";
+import { Text, useText } from "./ui";
 
 type Session = { kind: "loading" } | { kind: "out" } | { kind: "failed"; code: string } | { kind: "in"; profile: Profile };
 
@@ -17,6 +21,7 @@ export function App() {
   const [session, setSession] = useState<Session>({ kind: "loading" });
   const [path, setPath] = useState(location.pathname);
   const [token, setToken] = useState(() => inviteToken(location));
+  const [brand, setBrand] = useState(() => brandToken(location));
   const t = DICTS[lang];
 
   const load = () => {
@@ -38,6 +43,7 @@ export function App() {
     const onPop = () => {
       setPath(location.pathname);
       setToken(inviteToken(location));
+      setBrand(brandToken(location));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -45,10 +51,16 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+  const signedIn = session.kind === "in" && token === null;
+  useEffect(() => {
+    // The tab of a shared device does not keep the name of the business.
+    if (!signedIn) document.title = "CapiPay";
+  }, [signedIn]);
 
   const go = (to: string) => {
     history.pushState(null, "", to);
     setPath(to);
+    setBrand(null);
     window.scrollTo(0, 0);
   };
   const enter = (profile: Profile) => {
@@ -68,7 +80,7 @@ export function App() {
     const { profile } = session;
     body = (
       <Signed
-        profile={profile} page={pageOf(path, profile.member.role)} sale={chargeOf(path)} go={go} onLeave={() => (setSession({ kind: "out" }), go("/"))}
+        profile={profile} page={pageOf(path, profile.member.role)} sale={chargeOf(path)} brand={brand} go={go} onLeave={() => (setSession({ kind: "out" }), go("/"))}
         onMember={(member) => setSession({ kind: "in", profile: { ...profile, member } })}
       />
     );
@@ -84,7 +96,7 @@ export function App() {
             {LANGS.map((code) => <option key={code} value={code}>{LANG_NAMES[code]}</option>)}
           </select>
         </header>
-        {body && (session.kind === "in" && token === null ? body : <main className="entry">{body}</main>)}
+        {body && (signedIn ? body : <main className="entry">{body}</main>)}
       </div>
     </Text.Provider>
   );
@@ -94,12 +106,14 @@ interface SignedProps {
   profile: Profile;
   page: Page;
   sale: string | null;
+  /** The invitation of a brand, from its link. */
+  brand: string | null;
   go: (path: string) => void;
   onLeave: () => void;
   onMember: (member: Member) => void;
 }
 
-function Signed({ profile, page, sale, go, onLeave, onMember }: SignedProps) {
+function Signed({ profile, page, sale, brand, go, onLeave, onMember }: SignedProps) {
   const { t } = useText();
   const { member, account } = profile;
   const [store, setStore] = useState<string | null>(null);
@@ -108,72 +122,45 @@ function Signed({ profile, page, sale, go, onLeave, onMember }: SignedProps) {
     event.preventDefault();
     go(path);
   };
+  const tabs = tabsOf(sectionOf(page), member.role);
+  // Somebody with a single page of settings goes straight to it.
+  const nameOf = (section: ReturnType<typeof sectionOf>) => (section === "settings" && member.role !== "owner" ? t.tabs.account : t.nav[section]);
+  const title = nameOf(sectionOf(page));
   useEffect(() => {
-    document.title = `${t.nav[page]} · ${account.name}`;
+    document.title = `${tabs.length > 1 ? t.tabs[page as keyof typeof t.tabs] : title} · ${account.name}`;
   }, [page, t, account.name]);
+  const joining = member.role === "owner" ? brand : null;
   return (
-    <>
-      <nav>
-        {pagesFor(member.role).map((p) => {
-          const path = p === "home" ? "/" : `/${p}`;
-          return <a key={p} href={path} onClick={follow(path)} aria-current={p === page ? "page" : undefined}>{t.nav[p]}</a>;
+    <div className="signed">
+      <nav aria-label={t.menu}>
+        {sectionsFor(member.role).map((section) => {
+          const path = pathOf(tabsOf(section, member.role)[0]!);
+          return <a key={section} href={path} onClick={follow(path)} aria-current={section === sectionOf(page) ? "page" : undefined}><Icon of={section} />{nameOf(section)}</a>;
         })}
       </nav>
-      <main>
+      {joining !== null && <main><JoinBrand key={joining} token={joining} onDone={() => go("/stores")} /></main>}
+      <main hidden={joining !== null} className={["home", "sales", "reports", "products"].includes(page) ? "wide" : undefined}>
+        {page !== "home" && (
+          <div className="top">
+            <h1>{title}</h1>
+            {tabs.length > 1 && (
+              <div className="subnav">
+                {tabs.map((tab) => <a key={tab} href={pathOf(tab)} onClick={follow(pathOf(tab))} aria-current={tab === page ? "page" : undefined}>{t.tabs[tab as keyof typeof t.tabs]}</a>)}
+              </div>
+            )}
+          </div>
+        )}
         {page === "home" && <Home profile={profile} go={go} />}
         {page === "charge" && <Charge key={sale} sale={sale} go={go} lastStore={store} onStore={setStore} />}
-        {page === "products" && <Products role={member.role} />}
         {page === "links" && <Links />}
+        {page === "sales" && <Sales role={member.role} />}
+        {page === "reports" && <Reports role={member.role} />}
+        {page === "products" && <Products role={member.role} />}
         {page === "stores" && <Stores />}
         {page === "team" && <People />}
+        {page === "wallet" && <Wallet />}
         {page === "account" && <AccountPage member={member} onMember={onMember} onLeave={onLeave} />}
       </main>
-    </>
-  );
-}
-
-function Home({ profile, go }: { profile: Profile; go: (path: string) => void }) {
-  const { t } = useText();
-  const data = useLoad(async () => {
-    const [account, stores, products, team] = await Promise.all([api.account(), api.stores(), api.products(), api.team()]);
-    return { account, stores, products, team };
-  });
-  return (
-    <>
-      <div><p className="label">{profile.account.name}</p><h1>{t.hello(profile.member.name)}</h1></div>
-      <Loaded of={data}>
-        {({ account, stores, products, team }) => {
-          const steps = [
-            { text: t.guideWallet, path: "/account", done: account.payout_address !== null },
-            { text: t.guideStore, path: "/stores", done: stores.every((s) => s.country !== null) },
-            { text: t.guideProduct, path: "/products", done: products.length > 0 },
-            { text: t.guideShop, path: "/stores", done: stores.some((s) => s.shop_enabled) },
-            { text: t.guidePin, path: "/account", done: profile.member.has_pin },
-            { text: t.guideTeam, path: "/team", done: team.members.length + team.invitations.length > 1 },
-          ];
-          const done = steps.filter((s) => s.done).length;
-          return (
-            <>
-              {done < steps.length && (
-                <section className="card">
-                  <div className="split"><h2>{t.guideTitle}</h2><span className="note">{t.guideDone(done, steps.length)}</span></div>
-                  <ol className="guide">
-                    {steps.map((step) => (
-                      <li key={step.text} className={step.done ? "done" : undefined}>
-                        {step.done ? <span>{step.text}</span> : <button type="button" onClick={() => go(step.path)}>{step.text}</button>}
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-              )}
-              <section className="card">
-                <h2>{t.month}</h2>
-                <p className="data amount">{account.collected_this_month} USDC</p>
-              </section>
-            </>
-          );
-        }}
-      </Loaded>
-    </>
+    </div>
   );
 }
