@@ -5,7 +5,8 @@
   "workspaces": [
     "packages/*",
     "apps/api",
-    "apps/checkout"
+    "apps/checkout",
+    "apps/merchant"
   ],
   "scripts": {
     "demo": "bun run --cwd apps/api demo",

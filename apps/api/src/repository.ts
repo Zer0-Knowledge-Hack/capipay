@@ -6,6 +6,8 @@ export interface Account {
   name: string;
   /** Where the merchant is paid out on each network it has set up. */
   payoutDestinations: Partial<Record<NetworkId, PayoutDestination>>;
+  /** The sales settled in this calendar month (UTC), before fees. */
+  collectedThisMonth: bigint;
   createdAt: Date;
 }
 
@@ -36,6 +38,7 @@ export interface Repository {
 interface AccountRow {
   id: string;
   name: string;
+  collected: string;
   created_at: Date;
 }
 
@@ -65,6 +68,7 @@ function toAccount(row: AccountRow, payouts: PayoutRow[]): Account {
     id: row.id,
     name: row.name,
     payoutDestinations,
+    collectedThisMonth: BigInt(row.collected),
     createdAt: row.created_at,
   };
 }
@@ -80,7 +84,13 @@ const toStore = (row: StoreRow): Store => ({
 
 export function createRepository(sql: Sql): Repository {
   async function getAccount(id: string): Promise<Account | null> {
-    const [row] = await sql<AccountRow[]>`select * from accounts where id = ${id}`;
+    const [row] = await sql<AccountRow[]>`
+      select *, (
+        select coalesce(sum(gross), 0) from payouts
+        where account_id = ${id} and created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'
+      ) as collected
+      from accounts where id = ${id}
+    `;
     if (!row) return null;
     return toAccount(row, await sql<PayoutRow[]>`select network, address, memo_type, memo from payout_destinations where account_id = ${id}`);
   }
@@ -88,7 +98,7 @@ export function createRepository(sql: Sql): Repository {
   return {
     async createAccount({ id, name, apiKeyId, keyHash }) {
       return sql.begin(async (tx) => {
-        const [row] = await tx<AccountRow[]>`insert into accounts (id, name) values (${id}, ${name}) returning *`;
+        const [row] = await tx<AccountRow[]>`insert into accounts (id, name) values (${id}, ${name}) returning *, 0 as collected`;
         await tx`insert into api_keys (id, account_id, key_hash) values (${apiKeyId}, ${id}, ${keyHash})`;
         return toAccount(row!, []);
       });

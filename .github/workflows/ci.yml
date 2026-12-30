@@ -48,6 +48,7 @@ jobs:
       - run: bun run typecheck
       - run: bun run test
       - run: bun run --filter @capipay/checkout build
+      - run: bun run --filter @capipay/merchant build
 
   # The landing keeps its own lockfile. Deploy landing only runs on main, so check it here on PRs too.
   landing:

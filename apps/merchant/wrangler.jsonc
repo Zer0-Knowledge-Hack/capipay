@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "capipay-merchant",
+  "main": "worker/index.ts",
+  // The public address is the Pages project in gateway/, which reaches this Worker through a service binding.
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // The page is static. Any path that is not a file is the app itself, which reads the URL.
+  "assets": { "not_found_handling": "single-page-application", "run_worker_first": ["/v1/*"] },
+  // The API is served from the page's own origin: the session cookie never leaves it.
+  "services": [{ "binding": "API", "service": "capipay-api" }]
+}

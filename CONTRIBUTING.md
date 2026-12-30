@@ -52,7 +52,7 @@ Work that spans several pull requests also gets a spec in [`odd/tasks/`](odd/tas
 | `area: brand` | `docs/brand/` |
 | `area: domain` | `packages/domain/` |
 | `area: api` | `apps/api/` |
-| `area: landing` | `apps/landing/`, `apps/checkout/` |
+| `area: landing` | `apps/landing/`, `apps/checkout/`, `apps/merchant/` |
 | `area: infra` | `.github/`, `scripts/`, Cloudflare and Neon configuration |
 
 ### Branches
@@ -70,7 +70,7 @@ Examples: `feat/12-payment-watcher`, `docs/3-contributing`, `chore/20-ci`.
 
 ### Commits
 
-- [Conventional Commits](https://www.conventionalcommits.org): `feat(api): add checkout sessions`, `fix(domain): reject expired top-ups`, `docs: add contributing guide`, `ci: scan for secrets`. Use the package name as the scope (`domain`, `api`, `checkout`, `landing`).
+- [Conventional Commits](https://www.conventionalcommits.org): `feat(api): add checkout sessions`, `fix(domain): reject expired top-ups`, `docs: add contributing guide`, `ci: scan for secrets`. Use the package name as the scope (`domain`, `api`, `checkout`, `merchant`, `landing`).
 - The types are the branch types, plus `build`, `refactor`, `perf` and `revert` when they apply.
 - Each commit is one coherent unit, with its tests and docs alongside the behavior.
 - Do not mix unrelated changes, formatting sweeps or dependency bumps into a feature commit.
@@ -163,7 +163,7 @@ The `Issue gate` check reads the `- [ ]` checkboxes under **Acceptance criteria*
 
 | Workflow | Runs | Checks |
 | --- | --- | --- |
-| `CI` | Every PR, push to `main` and merge queue run | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`, build of `apps/checkout`. `landing`: typecheck and build of `apps/landing` |
+| `CI` | Every PR, push to `main` and merge queue run | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`, build of `apps/checkout` and `apps/merchant`. `landing`: typecheck and build of `apps/landing` |
 | `Commit policy` | Every PR, push to `main` and merge queue run | `verify`: Conventional Commit subjects, no AI `Co-Authored-By` trailers or AI attribution. `policy-tests`: tests of the policy script, the issue gate and auto-assignment |
 | `Secrets` | Every PR, push to `main` and merge queue run | Gitleaks 8.30.1 with the Stellar seed rule |
 | `Issue gate` | Every PR to `main` | `issue-gate`: `Closes #N` needs every acceptance criterion of #N ticked; code changes need an issue reference |
