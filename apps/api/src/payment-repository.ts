@@ -23,6 +23,8 @@ export interface PaymentRepository {
    * so a failure keeps the earlier ones expired. Returns how many.
    */
   expireSessions(network: NetworkId, watermark: Date): Promise<number>;
+  /** How far `network` was read, or null if it never was. */
+  readWatermark(network: NetworkId): Promise<Date | null>;
 }
 
 interface LockedSession {
@@ -112,6 +114,11 @@ export function createPaymentRepository(sql: Sql, { expiryBatchSize = EXPIRY_BAT
         }
         return "applied" as const;
       });
+    },
+
+    async readWatermark(network) {
+      const [row] = await sql<{ watermark: Date }[]>`select watermark from network_watermarks where network = ${network}`;
+      return row?.watermark ?? null;
     },
 
     async expireSessions(network, watermark) {

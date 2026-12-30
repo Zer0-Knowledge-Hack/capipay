@@ -14,6 +14,7 @@ import { createRepository } from "./repository";
 import { createSessionRepository } from "./session-repository";
 import { mountSessionRoutes } from "./session-routes";
 import { mountRoutes } from "./routes";
+import { mountWatcherRoutes } from "./watcher-routes";
 import { createTeamRepository } from "./team-repository";
 import { mountTeamRoutes } from "./team-routes";
 import { createWebhookRepository } from "./webhook-repository";
@@ -50,6 +51,7 @@ export function buildApp(config: Config, sql: Sql, keys: GoogleKeys = googleKeys
       hashPin: config.pinSecret === null ? null : createPinHasher(config.pinSecret),
     });
     mountRoutes(app, { merchant, adminToken: config.adminToken, repository: accounts });
+    mountWatcherRoutes(app, { adminToken: config.adminToken, watcher: config.paymentWatcher });
     const links = createPaymentLinkRepository(sql);
     mountLinkRoutes(app, { merchant, accounts, links });
     const sessions = createSessionRepository(sql);

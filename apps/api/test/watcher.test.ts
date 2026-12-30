@@ -25,13 +25,17 @@ async function logged(fn: () => Promise<void>): Promise<string[]> {
   return lines;
 }
 
-function deps(fetchPayments: PaymentSource["fetchPayments"], process = async () => EMPTY) {
+function deps(fetchPayments: PaymentSource["fetchPayments"], process = async () => EMPTY, watermark: Date | null = null) {
   const calls: Array<[string | null, number]> = [];
+  const since: Array<Date | null | undefined> = [];
   return {
     calls,
+    since,
+    watermark: async () => watermark,
     source: {
-      fetchPayments: async (cursor: string | null, limit: number) => {
+      fetchPayments: async (cursor: string | null, limit: number, from?: Date | null) => {
         calls.push([cursor, limit]);
+        since.push(from);
         return fetchPayments(cursor, limit);
       },
     },
@@ -62,6 +66,14 @@ describe("runTick", () => {
     const d = deps(async () => pageOf(0, "ledger-token"));
     expect(await runTick(d, { cursor: null, failures: 0 })).toMatchObject({ cursor: "ledger-token" });
     expect(d.calls[0]?.[0]).toBeNull();
+  });
+
+  test("without a cursor, reads from the watermark; with one, the watermark is not used", async () => {
+    const watermark = new Date("2026-12-20T03:00:00Z");
+    const d = deps(async () => pageOf(0), undefined, watermark);
+    await runTick(d, { cursor: null, failures: 0 });
+    await runTick(d, { cursor: "c1", failures: 0 });
+    expect(d.since).toEqual([watermark, null]);
   });
 
   test("a full page means a backlog: the next tick comes right away", async () => {
@@ -248,5 +260,47 @@ describe("PaymentWatcher (Durable Object)", () => {
       console.error = original;
     }
     expect(s.alarm()).toBe(now + 60_000);
+  });
+});
+
+describe("moving the watcher's cursor", () => {
+  const move = (watcher: PaymentWatcher, cursor: string) =>
+    watcher.fetch(new Request("https://watcher/cursor", { method: "POST", body: JSON.stringify({ cursor }) }));
+  const idle = async (s: WatcherState) => ({ ...s, delayMs: 5000 });
+
+  test("moves it back and says where it was", async () => {
+    const s = fakeState({ cursor: "500" });
+    const res = await move(new PaymentWatcher(s.state, {}, { tick: idle }), "100");
+    expect(await res.json()).toEqual({ previous: "500", cursor: "100" });
+    expect(s.data.get("cursor")).toBe("100");
+  });
+
+  test("never moves it forward, which would skip payments", async () => {
+    const s = fakeState({ cursor: "500" });
+    expect((await move(new PaymentWatcher(s.state, {}, { tick: idle }), "501")).status).toBe(409);
+    expect(s.data.get("cursor")).toBe("500");
+  });
+
+  test("with no cursor, only accepts 0: any other one could skip payments after the watermark", async () => {
+    const s = fakeState();
+    const watcher = new PaymentWatcher(s.state, {}, { tick: idle });
+    expect((await move(watcher, "100")).status).toBe(409);
+    expect(s.data.get("cursor")).toBeUndefined();
+    expect(await (await move(watcher, "0")).json()).toEqual({ previous: null, cursor: "0" });
+    expect(s.data.get("cursor")).toBe("0");
+  });
+
+  test("a tick that was running does not undo the move", async () => {
+    const s = fakeState({ cursor: "500" });
+    const watcher: PaymentWatcher = new PaymentWatcher(s.state, {}, {
+      tick: async () => {
+        await move(watcher, "100");
+        return { cursor: "600", failures: 0, delayMs: 5000 };
+      },
+      now: () => 0,
+    });
+    await watcher.alarm();
+    expect(s.data.get("cursor")).toBe("100");
+    expect(s.alarm()).toBe(5000);
   });
 });

@@ -31,7 +31,7 @@ export interface Bindings {
 /** The namespace binding of a Durable Object with an alarm loop, as far as the Worker uses it. */
 export interface AlarmNamespace {
   idFromName(name: string): unknown;
-  get(id: unknown): { fetch(url: string): Promise<Response> };
+  get(id: unknown): { fetch(url: string, init?: RequestInit): Promise<Response> };
 }
 
 export interface Config {
@@ -63,6 +63,8 @@ export interface Config {
   pinSecret: string | null;
   /** Horizon for the watcher. Testnet unless HORIZON_URL says otherwise. */
   horizonUrl: string;
+  /** The watcher's Durable Object, to move its cursor. */
+  paymentWatcher: AlarmNamespace | undefined;
 }
 
 const DEFAULT_HORIZON_URL = "https://horizon-testnet.stellar.org";
@@ -104,5 +106,6 @@ export function parseEnv(bindings: Bindings): Config {
     googleClientId: bindings.GOOGLE_CLIENT_ID || null,
     pinSecret: (bindings.PIN_SECRET?.length ?? 0) >= MIN_SECRET_LENGTH ? bindings.PIN_SECRET! : null,
     horizonUrl: parseHorizonUrl(bindings.HORIZON_URL ?? DEFAULT_HORIZON_URL),
+    paymentWatcher: bindings.PAYMENT_WATCHER,
   };
 }
