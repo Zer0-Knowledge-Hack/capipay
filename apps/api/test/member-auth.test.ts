@@ -87,7 +87,7 @@ describe.skipIf(!hasDatabase)("a signed-in owner", () => {
       const res = await as(cookie, "POST", "/v1/stores", { name: "Centro" }, headers);
       expect([res.status, res.body.error.code]).toEqual([403, "cross_site_request"]);
     }
-    expect((await as(cookie, "GET", "/v1/stores")).body.data).toEqual([]);
+    expect((await as(cookie, "GET", "/v1/stores")).body.data).toHaveLength(1);
   });
 
   test("signs out: the cookie is removed and no longer works", async () => {

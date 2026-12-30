@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { SessionConflict, type NewCheckoutSession, type SessionRepository } from "../src/session-repository";
 import { insertSession } from "../src/sessions";
 
-const input = { accountId: "acct_1", storeId: null, paymentLinkId: null, amount: 10_000_000n, ttlSeconds: 600, idempotency: null };
+const input = { accountId: "acct_1", storeId: null, paymentLinkId: null, createdBy: null, amount: 10_000_000n, ttlSeconds: 600, idempotency: null };
 const now = () => new Date("2026-12-19T12:00:00Z");
 
 function fakeSessions(failures: Array<SessionConflict | Error>) {

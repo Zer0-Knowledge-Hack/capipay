@@ -13,6 +13,9 @@ export interface Store {
   id: string;
   accountId: string;
   name: string;
+  country: string | null;
+  /** Used for a sale that names no store. One per account. */
+  isDefault: boolean;
   createdAt: Date;
 }
 
@@ -23,7 +26,10 @@ export interface Repository {
   getAccount(id: string): Promise<Account | null>;
   /** Sets or replaces the destination on one network. Null when the account does not exist. */
   setPayoutDestination(accountId: string, network: NetworkId, destination: PayoutDestination): Promise<Account | null>;
-  createStore(input: { id: string; accountId: string; name: string }): Promise<Store>;
+  createStore(input: { id: string; accountId: string; name: string; country: string | null }): Promise<Store>;
+  /** Changes only what is given. Null when the account has no such store. */
+  updateStore(accountId: string, id: string, changes: { name?: string | undefined; country?: string | null | undefined }): Promise<Store | null>;
+  /** The default store first, then the oldest. */
   listStores(accountId: string): Promise<Store[]>;
 }
 
@@ -44,6 +50,8 @@ interface StoreRow {
   id: string;
   account_id: string;
   name: string;
+  country: string | null;
+  is_default: boolean;
   created_at: Date;
 }
 
@@ -53,10 +61,22 @@ function toAccount(row: AccountRow, payouts: PayoutRow[]): Account {
     const memo = p.memo_type !== null && p.memo !== null ? { type: p.memo_type, value: p.memo } : null;
     payoutDestinations[p.network] = { address: p.address, memo };
   }
-  return { id: row.id, name: row.name, payoutDestinations, createdAt: row.created_at };
+  return {
+    id: row.id,
+    name: row.name,
+    payoutDestinations,
+    createdAt: row.created_at,
+  };
 }
 
-const toStore = (row: StoreRow): Store => ({ id: row.id, accountId: row.account_id, name: row.name, createdAt: row.created_at });
+const toStore = (row: StoreRow): Store => ({
+  id: row.id,
+  accountId: row.account_id,
+  name: row.name,
+  country: row.country,
+  isDefault: row.is_default,
+  createdAt: row.created_at,
+});
 
 export function createRepository(sql: Sql): Repository {
   async function getAccount(id: string): Promise<Account | null> {
@@ -93,16 +113,26 @@ export function createRepository(sql: Sql): Repository {
       return getAccount(accountId);
     },
 
-    async createStore({ id, accountId, name }) {
+    async createStore({ id, accountId, name, country }) {
       const [row] = await sql<StoreRow[]>`
-        insert into stores (id, account_id, name) values (${id}, ${accountId}, ${name}) returning *
+        insert into stores (id, account_id, name, country) values (${id}, ${accountId}, ${name}, ${country}) returning *
       `;
       return toStore(row!);
     },
 
+    async updateStore(accountId, id, { name, country }) {
+      const [row] = await sql<StoreRow[]>`
+        update stores set
+          name = coalesce(${name ?? null}, name),
+          country = case when ${country !== undefined} then ${country ?? null} else country end
+        where id = ${id} and account_id = ${accountId} returning *
+      `;
+      return row ? toStore(row) : null;
+    },
+
     async listStores(accountId) {
       const rows = await sql<StoreRow[]>`
-        select * from stores where account_id = ${accountId} order by created_at, id
+        select * from stores where account_id = ${accountId} order by is_default desc, created_at, id
       `;
       return rows.map(toStore);
     },

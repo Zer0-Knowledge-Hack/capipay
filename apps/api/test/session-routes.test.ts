@@ -15,6 +15,7 @@ function setup() {
     async createSession(s: NewCheckoutSession) {
       const session: CheckoutSession = {
         ...s,
+        storeId: s.storeId ?? "store_main",
         status: "created",
         paidTotal: 0n,
         overpaidAmount: 0n,
@@ -34,7 +35,7 @@ function setup() {
   } as unknown as Repository;
   const app = createApp((root) =>
     mountSessionRoutes(root, {
-      merchant: async (c, next) => {
+      staff: async (c, next) => {
         c.set("accountId", ACCOUNT);
         await next();
       },

@@ -17,7 +17,7 @@ CapiPay lets sellers on WhatsApp and Instagram, freelancers and SaaS products ac
 
 | Works on testnet today | Not yet |
 |---|---|
-| The [hosted page](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa) where a buyer pays, in English, Spanish and Brazilian Portuguese | Webhooks: the code registers endpoints and stores the events, but does not send them ([#43](https://github.com/Zer0-Knowledge-Hack/capipay/issues/43)) |
+| The [hosted page](https://capipay-checkout.pages.dev/pay/plink_wastndwklmg3dohbnddees7hwa) where a buyer pays, in English, Spanish and Brazilian Portuguese | Webhooks: the code sends signed events with retries, but the testnet deployment does not have it yet |
 | Payment links and checkout sessions, through the API | Refunds, a merchant dashboard and identity checks |
 | Payment detection, by memo or by a single `M…` address | Other networks, and mainnet |
 | Automatic payouts to the merchant, recorded in a double-entry ledger | |
@@ -64,7 +64,7 @@ Real testnet transactions of the deployed API. Each buyer paid 0.50 USDC, and th
 
 1. **Create a payment link.** Set an amount in USDC and connect a payout wallet.
 2. **Share it.** Send it on WhatsApp, Instagram or your website. Each visit opens a checkout session with its own memo and expiry.
-3. **Get paid and keep going.** CapiPay detects the payment on Stellar, marks it `paid` and forwards the net amount to your wallet. Next, it will also send you a signed webhook.
+3. **Get paid and keep going.** CapiPay detects the payment on Stellar, marks it `paid` and forwards the net amount to your wallet. It also sends your server a signed webhook, which the testnet deployment does not have yet.
 
 | | |
 |---|---|
@@ -78,7 +78,7 @@ Real testnet transactions of the deployed API. Each buyer paid 0.50 USDC, and th
 | Path | What it is |
 |---|---|
 | [`packages/domain`](packages/domain) | Backend domain: money, memos, the session state machine and payment reconciliation. Pure TypeScript, no framework or SDK imports |
-| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, stores, Payment Links and Checkout Sessions, payment detection on Stellar, a double-entry ledger, automatic payouts and webhook endpoints (events are stored, not sent yet) |
+| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, stores, Payment Links and Checkout Sessions, payment detection on Stellar, a double-entry ledger, automatic payouts and signed webhooks with retries |
 | [`apps/checkout`](apps/checkout) | Hosted checkout: the page a payment link opens, with the QR code and the live status |
 | [`apps/landing`](apps/landing) | Marketing landing (static MVP, not functional) in English, Spanish and Brazilian Portuguese |
 | [`docs/product-definition.md`](docs/product-definition.md) | Product definition: flows, exception rules, pricing, architecture, sprint plan |
@@ -164,6 +164,26 @@ LINK_ID=plink_...      # the id of the answer above
 curl -X POST localhost:8787/v1/public/payment_links/$LINK_ID/sessions   # instructions + SEP-7 URI
 ```
 
+Every sale belongs to a store. An account starts with a default one (`is_default`), used when a link or a session names no `store_id`. A store can have a `country`, a two-letter ISO 3166-1 code:
+
+```bash
+curl -X POST localhost:8787/v1/stores -H "authorization: Bearer $API_KEY" \
+  -d '{"name":"Cusco","country":"PE"}'
+STORE_ID=store_...     # the id of the answer above
+curl -X PATCH localhost:8787/v1/stores/$STORE_ID -H "authorization: Bearer $API_KEY" \
+  -d '{"name":"Cusco Centro"}'   # changes only what you send; "country": null removes it
+curl -X POST localhost:8787/v1/payment_links -H "authorization: Bearer $API_KEY" \
+  -d "{\"name\":\"Latte\",\"amount\":\"4.50\",\"store_id\":\"$STORE_ID\"}"
+```
+
+| Error (`422`) | When |
+| --- | --- |
+| `invalid_country` | The country is not an ISO 3166-1 code |
+| `invalid_store` | The store is not of this account, or not one of the person who is signed in |
+| `store_required` | The person who is signed in has several stores, and the request names none |
+
+`created_by` is the person who made the sale. It is `null` for a sale from a link or an API key.
+
 This is enough to use the API. To detect a real payment and pay the merchant, you need your own testnet accounts: follow [the testnet payments runbook](docs/runbooks/testnet-payments.md).
 
 Register a webhook endpoint (public `https` only, not on CapiPay's own hosts). The response is the only one that carries its signing secret, and `GET` and `DELETE /v1/webhook_endpoints` list and remove endpoints. An account holds at most 10; an eleventh is rejected with `webhook_endpoint_limit`. Each status change is sent to every endpoint, with retries, and `GET /v1/webhook_endpoints/{id}/deliveries` shows each attempt. Delivery rules, local testing and resending: [webhooks runbook](docs/runbooks/webhooks.md).
@@ -198,13 +218,13 @@ In use today:
 | Backend | TypeScript and Hono on Cloudflare Workers, modular monolith (hexagonal) |
 | Database | PostgreSQL on Neon via Hyperdrive |
 | Payment watcher and payout sender | One Durable Object each, using Horizon |
+| Webhook delivery | Cloudflare Queues with retries, not on the testnet deployment yet |
 
 Planned:
 
 | Layer | Choice |
 |---|---|
 | Merchant app | React + Vite (PWA) |
-| Webhook delivery | Cloudflare Queues with retries, in progress ([#43](https://github.com/Zer0-Knowledge-Hack/capipay/issues/43)) |
 
 See [section 10 of the product definition](docs/product-definition.md#10-architecture-and-infrastructure) for the reasoning and cost model.
 

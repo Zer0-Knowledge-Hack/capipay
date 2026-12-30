@@ -171,7 +171,7 @@ describe.skipIf(!hasDatabase)("a PIN", () => {
 });
 
 describe.skipIf(!hasDatabase)("the people of an account", () => {
-  test("only the owner manages them, and nobody else reaches the merchant routes yet", async () => {
+  test("only the owner manages them and the account", async () => {
     for (const role of ["cashier", "manager"]) {
       const { counter, storeId, ownerId } = await team(`role-${role}`, role);
       const refused = [
@@ -180,7 +180,6 @@ describe.skipIf(!hasDatabase)("the people of an account", () => {
         await counter.call("POST", `/v1/members/${ownerId}/remove`),
         await counter.call("GET", "/v1/account"),
         await counter.call("PUT", "/v1/account/payout_address", { address: "G" }),
-        await counter.call("GET", "/v1/payment_links"),
         await counter.call("GET", "/v1/webhook_endpoints"),
       ];
       expect(refused.map(code)).toEqual(refused.map(() => [403, "forbidden"]));
@@ -215,6 +214,8 @@ describe.skipIf(!hasDatabase)("the people of an account", () => {
       member: before!, method: "pin", tokenHash: "a".repeat(64), ttlSeconds: 60, deviceHash: null, newDevice: { id: "dev_race", tokenHash: "b".repeat(64) },
     });
     expect(started).toBeNull();
+    expect(await createTeamRepository(api.db.sql()).setPin(before!, "c".repeat(64), "none")).toBe(false);
+    expect((await api.db.sql()`select pin_hash from members where id = ${beto.id}`)[0]!.pin_hash).toBeNull();
     const [row] = await api.db.sql()`select (select count(*) from member_sessions where member_id = ${beto.id})::int as s, (select count(*) from devices where id = 'dev_race')::int as d`;
     expect(row).toEqual({ s: 0, d: 0 });
   });

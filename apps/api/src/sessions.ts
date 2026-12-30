@@ -16,6 +16,7 @@ export interface SessionInput {
   accountId: string;
   storeId: string | null;
   paymentLinkId: string | null;
+  createdBy: string | null;
   amount: bigint;
   ttlSeconds: number;
   idempotency: { key: string; fingerprint: string } | null;
@@ -32,6 +33,7 @@ export async function insertSession(deps: SessionServiceDeps, input: SessionInpu
         accountId: input.accountId,
         storeId: input.storeId,
         paymentLinkId: input.paymentLinkId,
+        createdBy: input.createdBy,
         amount: input.amount,
         references: [{ network: STELLAR_TESTNET, ...memoReference(generateMemoId(random)) }],
         expiresAt: expiresAt(createdAt, input.ttlSeconds),
@@ -49,6 +51,7 @@ export const sessionJson = (s: CheckoutSession) => ({
   id: s.id,
   payment_link_id: s.paymentLinkId,
   store_id: s.storeId,
+  created_by: s.createdBy,
   status: s.status,
   amount: formatUsdc(s.amount),
   paid_total: formatUsdc(s.paidTotal),

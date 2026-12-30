@@ -5,8 +5,10 @@ import { recordSessionEvent } from "./session-events";
 export interface CheckoutSession {
   id: string;
   accountId: string;
-  storeId: string | null;
+  storeId: string;
   paymentLinkId: string | null;
+  /** The person who made the charge. Null for a payment link or an API key. */
+  createdBy: string | null;
   amount: bigint;
   /** One per network the session can be paid on. */
   references: SessionReference[];
@@ -21,8 +23,10 @@ export interface CheckoutSession {
 export interface NewCheckoutSession {
   id: string;
   accountId: string;
+  /** Null: the default store of the account. */
   storeId: string | null;
   paymentLinkId: string | null;
+  createdBy: string | null;
   amount: bigint;
   /** One per network the session can be paid on. */
   references: SessionReference[];
@@ -66,8 +70,9 @@ export interface SessionRepository {
 interface SessionRow {
   id: string;
   account_id: string;
-  store_id: string | null;
+  store_id: string;
   payment_link_id: string | null;
+  created_by: string | null;
   amount: string;
   payment_references: SessionReference[] | null;
   status: SessionStatus;
@@ -83,6 +88,7 @@ export const toSession = (row: SessionRow): CheckoutSession => ({
   accountId: row.account_id,
   storeId: row.store_id,
   paymentLinkId: row.payment_link_id,
+  createdBy: row.created_by,
   amount: BigInt(row.amount),
   references: row.payment_references ?? [],
   status: row.status,
@@ -115,14 +121,13 @@ export function createSessionRepository(sql: Sql): SessionRepository {
         return await sql.begin(async (tx) => {
           const [row] = await tx<SessionRow[]>`
             insert into checkout_sessions (
-              id, account_id, store_id, payment_link_id, amount, status, expires_at,
+              id, account_id, store_id, payment_link_id, created_by, amount, status, expires_at,
               idempotency_key, idempotency_fingerprint, created_at, updated_at
             ) values (
-              ${s.id}, ${s.accountId}, ${s.storeId}, ${s.paymentLinkId}, ${s.amount.toString()},
+              ${s.id}, ${s.accountId}, ${s.storeId}, ${s.paymentLinkId}, ${s.createdBy}, ${s.amount.toString()},
               'created', ${s.expiresAt}, ${s.idempotency?.key ?? null}, ${s.idempotency?.fingerprint ?? null},
               ${s.createdAt}, ${s.createdAt}
-            )
-            returning *
+            ) returning *
           `;
           for (const r of s.references) {
             await tx`insert into session_references (session_id, network, type, value) values (${s.id}, ${r.network}, ${r.type}, ${r.value})`;

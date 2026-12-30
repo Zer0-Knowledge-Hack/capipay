@@ -22,7 +22,8 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
       overpaid_amount: "0.00",
       currency: "USDC",
       payment_link_id: null,
-      store_id: null,
+      store_id: expect.stringMatching(/^store_/),
+      created_by: null,
     });
     expect(res.body.id).toMatch(/^cs_[a-z2-7]{26}$/);
     expect(res.body.memo).toMatch(/^[1-9]\d*$/);
@@ -142,6 +143,7 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
         accountId,
         storeId: null,
         paymentLinkId: null,
+        createdBy: null,
         amount: 10_000_000n,
         references: [stellarReference(1234567890123n)],
         expiresAt: new Date(createdAt.getTime() + 600_000),
