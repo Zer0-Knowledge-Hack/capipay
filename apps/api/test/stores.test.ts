@@ -61,6 +61,13 @@ describe.skipIf(!hasDatabase)("the description of a store", () => {
     expect((await owner.call("PATCH", `/v1/stores/${storeId}`, { description: "" })).body.description).toBe("");
   });
 
+  test("is only for the owner to change", async () => {
+    const { manager, cashier, storeId } = await business("ds-3");
+    for (const member of [manager, cashier]) {
+      expect((await member.call("PATCH", `/v1/stores/${storeId}`, { description: "Mine" })).status).toBe(403);
+    }
+  });
+
   test("has a limit", async () => {
     const { owner, storeId } = await business("ds-2");
     expect((await owner.call("PATCH", `/v1/stores/${storeId}`, { description: "x".repeat(200) })).status).toBe(200);
