@@ -30,17 +30,27 @@
   ],
   // One payment watcher. Its alarm polls Horizon every ~5 s; the cron restarts the loop if it ever stops.
   // One payout sender, started by the cron only when PAYOUT_SECRET is set.
+  // One webhook dispatcher, which queues the due deliveries every ~5 s.
   "durable_objects": {
     "bindings": [
       { "name": "PAYMENT_WATCHER", "class_name": "PaymentWatcher" },
-      { "name": "PAYOUT_SENDER", "class_name": "PayoutSender" }
+      { "name": "PAYOUT_SENDER", "class_name": "PayoutSender" },
+      { "name": "WEBHOOK_DISPATCHER", "class_name": "WebhookDispatcher" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["PaymentWatcher"] },
-    { "tag": "v2", "new_sqlite_classes": ["PayoutSender"] }
+    { "tag": "v2", "new_sqlite_classes": ["PayoutSender"] },
+    { "tag": "v3", "new_sqlite_classes": ["WebhookDispatcher"] }
   ],
   "triggers": { "crons": ["* * * * *"] },
+  // Webhooks. The queue must exist before the first deploy. One message per batch, so a slow endpoint never holds
+  // the deliveries queued behind it: the queue adds consumers instead. Retries are scheduled in the
+  // database, so the consumer acknowledges every message.
+  "queues": {
+    "producers": [{ "binding": "WEBHOOK_QUEUE", "queue": "capipay-webhooks" }],
+    "consumers": [{ "queue": "capipay-webhooks", "max_batch_size": 1, "max_batch_timeout": 1 }]
+  },
   // The Neon testnet database. Query caching must stay off: a cached read would show an old payment status.
   // `wrangler dev` uses localConnectionString instead: the Postgres of compose.yaml.
   "hyperdrive": [

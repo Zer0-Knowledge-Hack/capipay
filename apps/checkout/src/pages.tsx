@@ -56,6 +56,7 @@ function PayDetails({ t, instructions }: { t: Dict; instructions: Instructions }
         <h2>{t.scan}</h2>
         <QrCode text={uri} label={t.qrLabel} />
         <a className="button" href={uri}>{t.openWallet}</a>
+        <p className="note computer-only">{t.openWalletHelp}</p>
       </section>
       <section className="card">
         <h2>{t.manual}</h2>

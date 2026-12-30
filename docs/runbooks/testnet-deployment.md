@@ -137,6 +137,27 @@ The sender starts within a minute or two and sends **every** pending payout. If 
 
 **If the secret leaked, this is not enough.** Whoever has it can still move the money of the receiving account.
 
+## Move the watcher back
+
+The watcher keeps its place (the cursor) in its Durable Object. It can only be moved back: reading payments again records nothing twice. From any machine with the admin token:
+
+```bash
+curl -s -X POST https://capipay-testnet.pages.dev/v1/watcher/cursor \
+  -H "authorization: Bearer $ADMIN_TOKEN" -H "content-type: application/json" \
+  -d '{"cursor":"<paging token>"}'
+```
+
+The answer shows where it was (`previous`). Take the new value from the `paging_token` of a payment to the receiving account on Horizon, and it reads the payments after that one. `0` reads the whole history of the account. A lost cursor needs no action: the watcher starts again from the watermark. If Horizon cannot answer for old ledgers, set `0`: with no cursor, it is the only value accepted.
+
+## After a testnet reset
+
+Stellar resets testnet a few times a year. Accounts, balances and history are deleted, and ledger numbers start again. The log then shows `the network was reset or Horizon changed`, the watermark stops, and no session expires.
+
+1. [Stop payouts](#stop-payouts-in-an-emergency). A payout left as `pending` or `submitted` would be sent on the new network.
+2. Create the receiving account again with the same secret, so its address does not change: fund it with Friendbot and add the USDC trustline. Merchants need their accounts and trustlines again too.
+3. Move the watcher to `0` with the command above. It reads the new history from the start.
+4. Check that the watermark is recent ([step 4](#4-check-it)), then decide which old payouts may be sent before [starting them again](#start-again).
+
 ## If a check fails
 
 - **The API answers with errors:** `bunx wrangler rollback --durable-objects-code-update-mode immediate` in `apps/api` returns to the version before. Without the option, the watcher and the payout sender can keep running the broken code for up to 5 minutes. The rollback does not undo migrations, so first check that the older version works with the new tables. If it does not, fix the problem and deploy again. Cloudflare also refuses to go back to a version from before a Durable Object was added, such as the payout sender. If payouts were stopped, run `bunx wrangler secret list` after the rollback: if it shows `PAYOUT_SECRET`, payouts are on again. To stop only the payouts, see [above](#stop-payouts-in-an-emergency).
@@ -163,6 +184,6 @@ The sender starts within a minute or two and sends **every** pending payout. If 
 ## Limits
 
 - **The database never sleeps**, because the watcher writes to it every 30 seconds. The free plan of Neon includes 100 CU-hours a month, about 16 days at 0.25 CU. When they run out, the database stops until the next month. Check the usage in the Neon console every week. To bring it back sooner, change to the Launch plan: about USD 19 a month at this size. The watcher then reads the payments it missed.
-- **100,000 database queries a day**, the free limit of Hyperdrive. When they run out, the API cannot open sessions and payments are not detected until 00:00 UTC; the watcher then reads what it missed. With no payments, the watcher and the payout sender use about 23,000 a day. Cloudflare sends an email at 75%, 90% and 100%.
+- **100,000 database queries a day**, the free limit of Hyperdrive. When they run out, the API cannot open sessions and payments are not detected until 00:00 UTC; the watcher then reads what it missed. With no payments and nothing to deliver, the watcher, the payout sender and the webhook dispatcher use about 40,000 a day: about 23,000 for the first two, and up to 17,280 for the dispatcher, which makes one query every 5 seconds to find the due deliveries. Cloudflare sends an email at 75%, 90% and 100%.
 - **30 requests a minute per IP with an API key**, over all the merchant routes together. Over it, the API answers `429` with the code `rate_limited`. Cloudflare counts per location and approximately, so a client can go a little over. The number is `API_KEY_LIMITER` in `apps/api/wrangler.jsonc`.
 - **Merchants are paid only when `PAYOUT_SECRET` is set** (step 2). Until then their payouts are recorded as pending. To check them: [testnet-payments.md](testnet-payments.md#5-check-the-payout).

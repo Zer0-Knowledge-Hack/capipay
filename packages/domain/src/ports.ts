@@ -20,8 +20,12 @@ export type PaymentPage = {
 
 /** Reads the payments of one network. It only returns payments that are final there: they are never taken back. */
 export interface PaymentSource {
-  /** `cursor` null starts from the newest block or ledger: payments made before the watcher existed are not replayed. */
-  fetchPayments(cursor: string | null, limit: number): Promise<PaymentPage>;
+  /**
+   * `cursor` null with `since` null starts from the newest block or ledger: payments made before the watcher existed
+   * are not replayed. With `since`, it starts early enough to return every payment settled at or after that time,
+   * so a lost cursor skips nothing. A cursor ahead of the network is a PaymentSourceError.
+   */
+  fetchPayments(cursor: string | null, limit: number, since?: Date | null): Promise<PaymentPage>;
 }
 
 /** A source could not be read. `retryAfterSeconds` is how long the provider asked to wait, if it did. */

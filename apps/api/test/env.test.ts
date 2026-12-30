@@ -38,6 +38,7 @@ describe("parseEnv", () => {
       googleClientId: null,
       pinSecret: null,
       horizonUrl: "https://horizon-testnet.stellar.org",
+      paymentWatcher: undefined,
     });
   });
 

@@ -30,6 +30,9 @@ footer { padding: 16px; text-align: center; font-size: 15px; color: var(--ink-mu
 .data { font: 400 17px/1.35 var(--font-data); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .note { font-size: 15px; color: var(--ink-muted); }
 .offline { color: var(--danger); font-weight: 700; }
+/* The page cannot know if a wallet app will open, so a computer always shows what to do if none does. */
+.computer-only { display: none; }
+@media (hover: hover) and (pointer: fine) { .computer-only { display: block; } }
 .ornament { width: 88px; }
 
 .button {

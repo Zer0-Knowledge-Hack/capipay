@@ -45,6 +45,7 @@ export function useApi(limits: ApiOptions = {}) {
     googleClientId: limits.googleClientId === undefined ? CLIENT_ID : limits.googleClientId,
     pinSecret: limits.pinSecret === undefined ? "p".repeat(32) : limits.pinSecret,
     horizonUrl: "https://horizon.test",
+    paymentWatcher: undefined,
   };
   const app = () => buildApp(config, db.sql(), limits.googleKeys);
 
