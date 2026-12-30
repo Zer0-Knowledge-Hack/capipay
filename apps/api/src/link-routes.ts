@@ -1,14 +1,15 @@
 import { formatUsdc, parsePaymentAmount, validateSessionTtl } from "@capipay/domain";
 import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { ApiError, readJson, type AppEnv } from "./app";
+import { ApiError, canSeeStore, chooseStore, readJson, storeScope, type AppEnv } from "./app";
 import { newId } from "./auth";
 import { STELLAR_TESTNET } from "./networks";
 import type { PaymentLink, PaymentLinkRepository } from "./link-repository";
 import type { Repository } from "./repository";
 
 export interface LinkRouteDeps {
-  merchant: MiddlewareHandler<AppEnv>;
+  /** An API key, the owner, or a manager for their stores. */
+  manager: MiddlewareHandler<AppEnv>;
   accounts: Repository;
   links: PaymentLinkRepository;
 }
@@ -43,33 +44,37 @@ export async function assertCanReceive(accounts: Repository, accountId: string):
   }
 }
 
-export function mountLinkRoutes(app: Hono<AppEnv>, { merchant, accounts, links }: LinkRouteDeps): void {
-  app.post("/v1/payment_links", merchant, async (c) => {
+export function mountLinkRoutes(app: Hono<AppEnv>, { manager, accounts, links }: LinkRouteDeps): void {
+  app.post("/v1/payment_links", manager, async (c) => {
     const accountId = c.get("accountId");
     const body = await readJson(c, createBody);
     const amount = parsePaymentAmount(body.amount);
     const sessionTtlSeconds = validateSessionTtl(body.session_ttl_seconds);
-    const storeId = body.store_id ?? null;
-    if (storeId !== null && !(await links.storeBelongsTo(accountId, storeId))) {
-      throw new ApiError(422, "invalid_store", "The store does not exist on this account");
-    }
+    const storeId = await chooseStore(c, body.store_id ?? null, (id) => links.storeBelongsTo(accountId, id));
     await assertCanReceive(accounts, accountId);
     const link = await links.createPaymentLink({ id: newId("plink"), accountId, storeId, name: body.name, amount, sessionTtlSeconds });
     return c.json(paymentLinkJson(link), 201);
   });
 
-  app.get("/v1/payment_links", merchant, async (c) =>
-    c.json({ data: (await links.listPaymentLinks(c.get("accountId"))).map(paymentLinkJson) }),
-  );
+  app.get("/v1/payment_links", manager, async (c) => {
+    const all = await links.listPaymentLinks(c.get("accountId"));
+    return c.json({ data: all.filter((link) => canSeeStore(c, link.storeId)).map(paymentLinkJson) });
+  });
 
-  app.get("/v1/payment_links/:id", merchant, async (c) => {
+  app.get("/v1/payment_links/:id", manager, async (c) => {
     const link = await links.getPaymentLink(c.get("accountId"), c.req.param("id"));
-    if (!link) throw notFound();
+    if (!link || !canSeeStore(c, link.storeId)) throw notFound();
     return c.json(paymentLinkJson(link));
   });
 
-  app.post("/v1/payment_links/:id/deactivate", merchant, async (c) => {
-    const link = await links.deactivatePaymentLink(c.get("accountId"), c.req.param("id"));
+  app.post("/v1/payment_links/:id/deactivate", manager, async (c) => {
+    const id = c.req.param("id");
+    const accountId = c.get("accountId");
+    if (storeScope(c) !== null) {
+      const current = await links.getPaymentLink(accountId, id);
+      if (!current || !canSeeStore(c, current.storeId)) throw notFound();
+    }
+    const link = await links.deactivatePaymentLink(accountId, id);
     if (!link) throw notFound();
     return c.json(paymentLinkJson(link));
   });

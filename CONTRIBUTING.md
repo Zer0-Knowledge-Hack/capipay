@@ -9,7 +9,7 @@ Every change reaches `main` through a reviewed pull request, and the founder app
 1. **Open an issue** with the Task form, or pick an approved one. Assign yourself and leave a comment.
 2. **Branch from an up-to-date `main`**: `<type>/<issue-number>-<short-slug>`.
 3. **Write the test first**, then the code. Commit in small units with [Conventional Commits](https://www.conventionalcommits.org).
-4. **Run the checks locally**: `bun run typecheck` and `bun run test`.
+4. **Run the checks locally**: `bun run typecheck` and `bun run test`. To try the whole flow, `bun run demo` makes real payments on Stellar testnet against the deployed API.
 5. **Open a pull request** to `main` with the template filled in. CI must be green, and someone other than the author approves it. It is squash-merged.
 
 A pull request that skips step 1 may be closed without review, even if the code is good. The issue is where scope gets agreed.
@@ -40,6 +40,8 @@ Each issue gets:
 
 Only maintainers can set labels: if you cannot, name the ones you suggest in the issue.
 
+When a pull request to `main` is opened, edited or reopened, the `Auto assign` workflow assigns its author to it (if it has no assignee) and to the open, unassigned issues it closes. An issue referenced with `Refs` is not assigned. It never replaces an assignee: if a linked issue, closed or referenced, belongs to someone else, a bot comment flags it until the next edit after it is resolved. Bot pull requests and pull requests from forks are skipped.
+
 Work that spans several pull requests also gets a spec in [`odd/tasks/`](odd/tasks): objective, scope, design, constraints, delivery strategy, tasks, acceptance criteria, progress and verification evidence. Keep its task table and progress up to date as each pull request lands.
 
 ### Where each area lives
@@ -50,7 +52,7 @@ Work that spans several pull requests also gets a spec in [`odd/tasks/`](odd/tas
 | `area: brand` | `docs/brand/` |
 | `area: domain` | `packages/domain/` |
 | `area: api` | `apps/api/` |
-| `area: landing` | `apps/landing/`, `apps/checkout/` |
+| `area: landing` | `apps/landing/`, `apps/checkout/`, `apps/merchant/` |
 | `area: infra` | `.github/`, `scripts/`, Cloudflare and Neon configuration |
 
 ### Branches
@@ -68,7 +70,7 @@ Examples: `feat/12-payment-watcher`, `docs/3-contributing`, `chore/20-ci`.
 
 ### Commits
 
-- [Conventional Commits](https://www.conventionalcommits.org): `feat(api): add checkout sessions`, `fix(domain): reject expired top-ups`, `docs: add contributing guide`, `ci: scan for secrets`. Use the package name as the scope (`domain`, `api`, `checkout`, `landing`).
+- [Conventional Commits](https://www.conventionalcommits.org): `feat(api): add checkout sessions`, `fix(domain): reject expired top-ups`, `docs: add contributing guide`, `ci: scan for secrets`. Use the package name as the scope (`domain`, `api`, `checkout`, `merchant`, `landing`).
 - The types are the branch types, plus `build`, `refactor`, `perf` and `revert` when they apply.
 - Each commit is one coherent unit, with its tests and docs alongside the behavior.
 - Do not mix unrelated changes, formatting sweeps or dependency bumps into a feature commit.
@@ -161,11 +163,12 @@ The `Issue gate` check reads the `- [ ]` checkboxes under **Acceptance criteria*
 
 | Workflow | Runs | Checks |
 | --- | --- | --- |
-| `CI` | Every PR, push to `main` and merge queue run | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`, build of `apps/checkout`. `landing`: typecheck and build of `apps/landing` |
-| `Commit policy` | Every PR, push to `main` and merge queue run | `verify`: Conventional Commit subjects, no AI `Co-Authored-By` trailers or AI attribution. `policy-tests`: tests of the policy script and the issue gate |
+| `CI` | Every PR, push to `main` and merge queue run | `check`: `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test`, build of `apps/checkout` and `apps/merchant`. `landing`: typecheck and build of `apps/landing` |
+| `Commit policy` | Every PR, push to `main` and merge queue run | `verify`: Conventional Commit subjects, no AI `Co-Authored-By` trailers or AI attribution. `policy-tests`: tests of the policy script, the issue gate, auto-assignment and the deployment plan |
 | `Secrets` | Every PR, push to `main` and merge queue run | Gitleaks 8.30.1 with the Stellar seed rule |
 | `Issue gate` | Every PR to `main` | `issue-gate`: `Closes #N` needs every acceptance criterion of #N ticked; code changes need an issue reference |
-| `Deploy landing` | Pushes to `main` that touch `apps/landing` or the workflow, and manual runs | Typecheck, build and deploy to Cloudflare Pages |
+| `Auto assign` | Opened, edited or reopened PRs to `main` | `auto-assign`: assigns the author and flags overlaps; not a required check |
+| `Deploy` | Every push to `main`, and manual runs from `main` | Deploys to testnet the apps that changed since the last deployment that went well: `landing`, `api` (with its migrations), `checkout` and `merchant`, each after its own typecheck, tests and build. A migration marked `-- Manual steps:` waits for a person ([runbook](docs/runbooks/testnet-deployment.md#automatic-deployment)) |
 
 ### Required `main` protection (repository admin)
 

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { PaymentPage, PaymentSource } from "@capipay/domain";
 import { HorizonError } from "../src/horizon";
 import type { ProcessResult } from "../src/payment-processing";
-import { PaymentWatcher, runTick, type WatcherState } from "../src/watcher";
+import { createPageGate, PaymentWatcher, runTick, SWEEP_MS, type WatcherState } from "../src/watcher";
 
 const EMPTY: ProcessResult = { applied: 0, unallocated: 0, ignored: 0, duplicates: 0, expired: 0 };
 const pageOf = (n: number, nextCursor = "c2", rawCount?: number): PaymentPage => ({
@@ -25,13 +25,17 @@ async function logged(fn: () => Promise<void>): Promise<string[]> {
   return lines;
 }
 
-function deps(fetchPayments: PaymentSource["fetchPayments"], process = async () => EMPTY) {
+function deps(fetchPayments: PaymentSource["fetchPayments"], process = async () => EMPTY, watermark: Date | null = null) {
   const calls: Array<[string | null, number]> = [];
+  const since: Array<Date | null | undefined> = [];
   return {
     calls,
+    since,
+    watermark: async () => watermark,
     source: {
-      fetchPayments: async (cursor: string | null, limit: number) => {
+      fetchPayments: async (cursor: string | null, limit: number, from?: Date | null) => {
         calls.push([cursor, limit]);
+        since.push(from);
         return fetchPayments(cursor, limit);
       },
     },
@@ -62,6 +66,14 @@ describe("runTick", () => {
     const d = deps(async () => pageOf(0, "ledger-token"));
     expect(await runTick(d, { cursor: null, failures: 0 })).toMatchObject({ cursor: "ledger-token" });
     expect(d.calls[0]?.[0]).toBeNull();
+  });
+
+  test("without a cursor, reads from the watermark; with one, the watermark is not used", async () => {
+    const watermark = new Date("2026-12-20T03:00:00Z");
+    const d = deps(async () => pageOf(0), undefined, watermark);
+    await runTick(d, { cursor: null, failures: 0 });
+    await runTick(d, { cursor: "c1", failures: 0 });
+    expect(d.since).toEqual([watermark, null]);
   });
 
   test("a full page means a backlog: the next tick comes right away", async () => {
@@ -122,6 +134,55 @@ describe("runTick", () => {
 
   test("a success after errors resets the backoff", async () => {
     expect(await runTick(deps(async () => pageOf(0)), { cursor: "c1", failures: 4 })).toMatchObject({ failures: 0, delayMs: 5000 });
+  });
+});
+
+describe("createPageGate", () => {
+  function gate() {
+    let now = 1_800_000_000_000;
+    const seen: number[] = [];
+    const pass = createPageGate(() => now);
+    return {
+      seen,
+      wait: (ms: number) => void (now += ms),
+      send: (payments: number) => pass(pageOf(payments), async (page) => void seen.push(page.payments.length)),
+    };
+  }
+
+  test("the first page reaches the database even when it is empty", async () => {
+    const g = gate();
+    await g.send(0);
+    expect(g.seen).toEqual([0]);
+  });
+
+  test("empty pages reach the database once every 30 s, not on every tick", async () => {
+    const g = gate();
+    for (let i = 0; i < 12; i++) {
+      await g.send(0);
+      g.wait(5000);
+    }
+    expect(SWEEP_MS).toBe(30_000);
+    expect(g.seen).toEqual([0, 0]);
+  });
+
+  test("a page with payments never waits", async () => {
+    const g = gate();
+    await g.send(0);
+    await g.send(1);
+    await g.send(2);
+    expect(g.seen).toEqual([0, 1, 2]);
+  });
+
+  test("a failure is thrown and does not count, so the next empty page tries again", async () => {
+    const pass = createPageGate(() => 0);
+    let calls = 0;
+    const failing = async () => {
+      calls++;
+      throw new Error("db down");
+    };
+    await expect(pass(pageOf(0), failing)).rejects.toThrow("db down");
+    await expect(pass(pageOf(0), failing)).rejects.toThrow("db down");
+    expect(calls).toBe(2);
   });
 });
 
@@ -199,5 +260,47 @@ describe("PaymentWatcher (Durable Object)", () => {
       console.error = original;
     }
     expect(s.alarm()).toBe(now + 60_000);
+  });
+});
+
+describe("moving the watcher's cursor", () => {
+  const move = (watcher: PaymentWatcher, cursor: string) =>
+    watcher.fetch(new Request("https://watcher/cursor", { method: "POST", body: JSON.stringify({ cursor }) }));
+  const idle = async (s: WatcherState) => ({ ...s, delayMs: 5000 });
+
+  test("moves it back and says where it was", async () => {
+    const s = fakeState({ cursor: "500" });
+    const res = await move(new PaymentWatcher(s.state, {}, { tick: idle }), "100");
+    expect(await res.json()).toEqual({ previous: "500", cursor: "100" });
+    expect(s.data.get("cursor")).toBe("100");
+  });
+
+  test("never moves it forward, which would skip payments", async () => {
+    const s = fakeState({ cursor: "500" });
+    expect((await move(new PaymentWatcher(s.state, {}, { tick: idle }), "501")).status).toBe(409);
+    expect(s.data.get("cursor")).toBe("500");
+  });
+
+  test("with no cursor, only accepts 0: any other one could skip payments after the watermark", async () => {
+    const s = fakeState();
+    const watcher = new PaymentWatcher(s.state, {}, { tick: idle });
+    expect((await move(watcher, "100")).status).toBe(409);
+    expect(s.data.get("cursor")).toBeUndefined();
+    expect(await (await move(watcher, "0")).json()).toEqual({ previous: null, cursor: "0" });
+    expect(s.data.get("cursor")).toBe("0");
+  });
+
+  test("a tick that was running does not undo the move", async () => {
+    const s = fakeState({ cursor: "500" });
+    const watcher: PaymentWatcher = new PaymentWatcher(s.state, {}, {
+      tick: async () => {
+        await move(watcher, "100");
+        return { cursor: "600", failures: 0, delayMs: 5000 };
+      },
+      now: () => 0,
+    });
+    await watcher.alarm();
+    expect(s.data.get("cursor")).toBe("100");
+    expect(s.alarm()).toBe(5000);
   });
 });

@@ -1,8 +1,8 @@
 # CapiPay landing
 
-The marketing landing page for CapiPay, a USDC payment gateway on Stellar for Latin American merchants.
+The marketing landing page for CapiPay, a USDC payment gateway on Stellar for Latin American merchants, and its public documentation at `/docs`.
 
-> **Non-functional MVP.** No accounts, payments or backend. The "Get early access" buttons scroll to the waitlist, and the waitlist form only validates the email and shows a local confirmation. Nothing is sent or stored. The API example is illustrative.
+> **A page about the product, not the product.** It has no accounts, payments or backend, and it collects no data. The payment cards and the payment list are examples, and the API example is illustrative. To see real testnet payments, follow [How to run](../../README.md#how-to-run).
 
 ## Run
 
@@ -23,6 +23,8 @@ bun run preview    # serve the production build
 | `src/i18n/en.ts` | Master copy (English). Its shape is the `Dict` type |
 | `src/i18n/es.ts`, `src/i18n/pt-BR.ts` | Spanish and Brazilian Portuguese. A missing key is a type error |
 | `src/i18n/index.tsx` | Language context. Initial language: `?lang=`, then the saved choice, then the browser, then English |
+| `src/docs/` | The documentation page and its code samples, the same in every language |
+| `src/i18n/docs/` | Text of the documentation. Keep the section IDs the same in the three languages |
 | `src/components/` | Header, page sections and lake ornaments |
 | `src/styles/tokens.css` | Brand tokens, copied from `docs/brand/tokens.css` |
 | `public/` | Logo files, copied from `docs/brand/logo/` |

@@ -1,0 +1,291 @@
+name: Deploy
+
+# Deploys to testnet what changed on `main`, one job per app. A new app adds its paths to
+# .github/scripts/deploy.js and a job here. Which apps are deployed, and by hand: docs/runbooks/testnet-deployment.md.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App to deploy again
+        type: choice
+        options: [all, landing, api, checkout, merchant]
+        default: all
+      approved_migrations:
+        description: Migrations whose manual steps are done, by file name
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  # Never stop a deployment halfway. GitHub keeps one run waiting and drops the ones before it:
+  # the plan compares with the last deployment that went well, so their changes are not lost.
+  # A run by hand that was dropped must be started again.
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      landing: ${{ steps.plan.outputs.landing }}
+      api: ${{ steps.plan.outputs.api }}
+      api_gateway: ${{ steps.plan.outputs.api_gateway }}
+      checkout: ${{ steps.plan.outputs.checkout }}
+      checkout_gateway: ${{ steps.plan.outputs.checkout_gateway }}
+      merchant: ${{ steps.plan.outputs.merchant }}
+      merchant_gateway: ${{ steps.plan.outputs.merchant_gateway }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const { run } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.js`);
+            await run({ github, context, core, exec });
+
+  landing:
+    needs: plan
+    if: needs.plan.outputs.landing == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Only `main` can use this environment, and it holds the Cloudflare secrets.
+    environment: production
+    defaults:
+      run:
+        working-directory: apps/landing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Running the failed jobs of an old run again would skip the plan and put an old version back.
+      - name: Only the newest commit can be run again
+        if: github.run_attempt > 1
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ||
+            { echo "::error::main has a newer commit. Start a new run with Run workflow."; exit 1; }
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run build
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.158.0"
+          workingDirectory: apps/landing
+          command: pages deploy dist --project-name=capipay --branch=main --commit-hash=${{ github.sha }}
+
+  api:
+    needs: plan
+    if: needs.plan.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    services:
+      postgres:
+        image: postgres:17.6-alpine
+        env:
+          POSTGRES_USER: capipay
+          POSTGRES_PASSWORD: capipay
+          POSTGRES_DB: capipay
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U capipay"
+          --health-interval 2s
+          --health-retries 15
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Running the failed jobs of an old run again would skip the plan and put an old version back.
+      - name: Only the newest commit can be run again
+        if: github.run_attempt > 1
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ||
+            { echo "::error::main has a newer commit. Start a new run with Run workflow."; exit 1; }
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+      # The API and the package it uses.
+      - run: bun run --filter @capipay/domain --filter @capipay/api typecheck
+        working-directory: .
+      - run: bun run --filter @capipay/domain --filter @capipay/api test
+        working-directory: .
+        env:
+          TEST_DATABASE_URL: postgres://capipay:capipay@127.0.0.1:5432/capipay
+      # A Worker that does not build must fail before the database changes.
+      - run: bunx wrangler deploy --dry-run
+
+      # Applies nothing if one of them has manual steps that nobody approved, or if the database is ahead of `main`.
+      - name: Apply the migrations
+        run: bun run migrate --deploy
+        env:
+          DATABASE_URL: ${{ secrets.TESTNET_DATABASE_URL }}
+          APPROVED_MIGRATIONS: ${{ inputs.approved_migrations }}
+
+      # Without the option, the watcher and the payout sender keep running the old code for up to 5 minutes.
+      - name: Deploy the Worker
+        run: bunx wrangler deploy --durable-objects-code-update-mode immediate --message "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy the public address
+        if: needs.plan.outputs.api_gateway == 'true'
+        run: bunx wrangler pages deploy --branch main --commit-hash "$GITHUB_SHA"
+        working-directory: apps/api/gateway
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Check that the API answers and the watcher keeps reading
+        run: bun run scripts/check-deploy.ts https://capipay-testnet.pages.dev
+        env:
+          DATABASE_URL: ${{ secrets.TESTNET_DATABASE_URL }}
+
+  checkout:
+    # After the API it uses, and not at all if the API fails.
+    needs: [plan, api]
+    if: ${{ !cancelled() && needs.plan.outputs.checkout == 'true' && (needs.api.result == 'success' || needs.api.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    defaults:
+      run:
+        working-directory: apps/checkout
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Running the failed jobs of an old run again would skip the plan and put an old version back.
+      - name: Only the newest commit can be run again
+        if: github.run_attempt > 1
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ||
+            { echo "::error::main has a newer commit. Start a new run with Run workflow."; exit 1; }
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+      # The checkout and the package it uses.
+      - run: bun run --filter @capipay/domain --filter @capipay/checkout typecheck
+        working-directory: .
+      - run: bun run --filter @capipay/domain --filter @capipay/checkout test
+        working-directory: .
+      - run: bun run build
+
+      # Wrangler is the version in bun.lock. Only these steps see the token.
+      - name: Deploy the Worker
+        run: bunx wrangler deploy --message "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # The build writes config.json, and Wrangler refuses to deploy a Pages project while it exists.
+      - name: Deploy the public address
+        if: needs.plan.outputs.checkout_gateway == 'true'
+        run: |
+          rm -f .wrangler/deploy/config.json
+          cd gateway
+          bunx wrangler pages deploy --branch main --commit-hash "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Check the public page
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const { checkPage } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.js`);
+            const html = require('node:fs').readFileSync('apps/checkout/dist/client/index.html', 'utf8');
+            await checkPage({ url: 'https://capipay-checkout.pages.dev', hidden: '/v1/payment_links', html, fetch });
+
+  merchant:
+    # After the API it uses, and not at all if the API fails.
+    needs: [plan, api]
+    if: ${{ !cancelled() && needs.plan.outputs.merchant == 'true' && (needs.api.result == 'success' || needs.api.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    defaults:
+      run:
+        working-directory: apps/merchant
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Running the failed jobs of an old run again would skip the plan and put an old version back.
+      - name: Only the newest commit can be run again
+        if: github.run_attempt > 1
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ||
+            { echo "::error::main has a newer commit. Start a new run with Run workflow."; exit 1; }
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+      # The merchant app and the package it uses.
+      - run: bun run --filter @capipay/domain --filter @capipay/merchant typecheck
+        working-directory: .
+      - run: bun run --filter @capipay/domain --filter @capipay/merchant test
+        working-directory: .
+      - run: bun run build
+
+      # Wrangler is the version in bun.lock. Only these steps see the token.
+      - name: Deploy the Worker
+        run: bunx wrangler deploy --message "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # The build writes config.json, and Wrangler refuses to deploy a Pages project while it exists.
+      - name: Deploy the public address
+        if: needs.plan.outputs.merchant_gateway == 'true'
+        run: |
+          rm -f .wrangler/deploy/config.json
+          cd gateway
+          bunx wrangler pages deploy --branch main --commit-hash "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Check the public page
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const { checkPage } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.js`);
+            const html = require('node:fs').readFileSync('apps/merchant/dist/client/index.html', 'utf8');
+            await checkPage({ url: 'https://capipay-app.pages.dev', hidden: '/v1/webhook_endpoints', html, fetch });

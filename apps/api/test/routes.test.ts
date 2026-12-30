@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { createApp } from "../src/app";
+import { createApp, requireApiKey } from "../src/app";
 import { createRepository } from "../src/repository";
 import { mountRoutes } from "../src/routes";
 import { hasDatabase, useTestDatabase } from "./db";
+import { fakeLimiter } from "./fakes";
 
 const ADMIN = "a".repeat(40);
 const ADDRESS = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
@@ -11,7 +12,14 @@ type Json = Record<string, any>;
 
 describe.skipIf(!hasDatabase)("accounts and stores API", () => {
   const db = useTestDatabase();
-  const app = () => createApp((root) => mountRoutes(root, { adminToken: ADMIN, repository: createRepository(db.sql()) }));
+  const app = () => {
+    const repository = createRepository(db.sql());
+    const merchant = requireApiKey({
+      apiKeyLimiter: fakeLimiter(),
+      findAccountIdByKeyHash: (hash) => repository.findAccountIdByKeyHash(hash),
+    });
+    return createApp((root) => mountRoutes(root, { merchant, staff: merchant, adminToken: ADMIN, repository }));
+  };
 
   async function call(method: string, path: string, token?: string, body?: unknown) {
     const headers: Record<string, string> = { "content-type": "application/json" };
@@ -137,15 +145,15 @@ describe.skipIf(!hasDatabase)("accounts and stores API", () => {
       expect(a.body.account_id).toBe(account.id);
       const list = await call("GET", "/v1/stores", api_key);
       expect(list.status).toBe(200);
-      expect(list.body.data.map((s: Json) => s.name)).toEqual(["Miraflores", "Barranco"]);
-      expect(list.body.data[1]).toEqual(b.body);
+      expect(list.body.data.map((s: Json) => s.name)).toEqual([account.name, "Miraflores", "Barranco"]);
+      expect(list.body.data[2]).toEqual(b.body);
     });
 
     test("never lists another account's stores", async () => {
       const first = await newAccount();
       const second = await newAccount();
       await call("POST", "/v1/stores", first.api_key, { name: "Only mine" });
-      expect((await call("GET", "/v1/stores", second.api_key)).body.data).toEqual([]);
+      expect((await call("GET", "/v1/stores", second.api_key)).body.data.map((s: Json) => s.account_id)).toEqual([second.account.id]);
     });
 
     test("rejects an empty name and needs an API key", async () => {

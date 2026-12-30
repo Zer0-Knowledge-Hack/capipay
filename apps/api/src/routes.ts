@@ -1,17 +1,24 @@
-import { parsePayoutDestination } from "@capipay/domain";
-import type { Hono } from "hono";
+import { formatUsdc, parseCountry, parsePayoutDestination } from "@capipay/domain";
+import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { ApiError, readJson, requireAdmin, requireApiKey, type AppEnv } from "./app";
+import { ApiError, canSeeStore, readJson, requireAdmin, type AppEnv } from "./app";
 import { generateApiKey, hashApiKey, newId } from "./auth";
 import { STELLAR_TESTNET } from "./networks";
+import { assertCanReceive } from "./link-routes";
 import type { Account, Repository, Store } from "./repository";
 
 export interface RouteDeps {
+  /** Checks the API key and sets the account. */
+  merchant: MiddlewareHandler<AppEnv>;
+  /** The same, and also every person of the account. */
+  staff: MiddlewareHandler<AppEnv>;
   adminToken: string | null;
   repository: Repository;
 }
 
 const name = z.string().trim().min(1).max(100);
+
+const country = z.string().min(1).nullable();
 
 const payoutBody = z.object({
   address: z.string(),
@@ -25,6 +32,7 @@ const accountJson = (account: Account) => ({
   id: account.id,
   name: account.name,
   payout_address: account.payoutDestinations[STELLAR_TESTNET] ?? null,
+  collected_this_month: formatUsdc(account.collectedThisMonth),
   created_at: account.createdAt.toISOString(),
 });
 
@@ -32,15 +40,16 @@ const storeJson = (store: Store) => ({
   id: store.id,
   account_id: store.accountId,
   name: store.name,
+  country: store.country,
+  description: store.description,
+  is_default: store.isDefault,
+  shop_enabled: store.shopEnabled,
   created_at: store.createdAt.toISOString(),
 });
 
-export function mountRoutes(app: Hono<AppEnv>, { adminToken, repository }: RouteDeps): void {
-  const auth = { adminToken, findAccountIdByKeyHash: (hash: string) => repository.findAccountIdByKeyHash(hash) };
-  const merchant = requireApiKey(auth);
-
+export function mountRoutes(app: Hono<AppEnv>, { merchant, staff, adminToken, repository }: RouteDeps): void {
   // Testnet bootstrap: the admin creates a merchant account. The API key is returned only here.
-  app.post("/v1/accounts", requireAdmin(auth), async (c) => {
+  app.post("/v1/accounts", requireAdmin({ adminToken }), async (c) => {
     const body = await readJson(c, z.object({ name }));
     const apiKey = generateApiKey();
     const account = await repository.createAccount({
@@ -69,10 +78,28 @@ export function mountRoutes(app: Hono<AppEnv>, { adminToken, repository }: Route
   });
 
   app.post("/v1/stores", merchant, async (c) => {
-    const body = await readJson(c, z.object({ name }));
-    const store = await repository.createStore({ id: newId("store"), accountId: c.get("accountId"), name: body.name });
+    const body = await readJson(c, z.object({ name, country: country.optional() }));
+    const store = await repository.createStore({
+      id: newId("store"),
+      accountId: c.get("accountId"),
+      name: body.name,
+      country: body.country ? parseCountry(body.country) : null,
+    });
     return c.json(storeJson(store), 201);
   });
 
-  app.get("/v1/stores", merchant, async (c) => c.json({ data: (await repository.listStores(c.get("accountId"))).map(storeJson) }));
+  app.patch("/v1/stores/:id", merchant, async (c) => {
+    const body = await readJson(c, z.object({ name: name.optional(), country: country.optional(), description: z.string().trim().max(200).optional(), shop_enabled: z.boolean().optional() }));
+    if (body.country) parseCountry(body.country);
+    if (body.shop_enabled) await assertCanReceive(repository, c.get("accountId"));
+    const { shop_enabled: shopEnabled, ...changes } = body;
+    const store = await repository.updateStore(c.get("accountId"), c.req.param("id"), { ...changes, shopEnabled });
+    if (!store) throw new ApiError(404, "not_found", "Store not found");
+    return c.json(storeJson(store));
+  });
+
+  app.get("/v1/stores", staff, async (c) => {
+    const stores = await repository.listStores(c.get("accountId"));
+    return c.json({ data: stores.filter((store) => canSeeStore(c, store.id)).map(storeJson) });
+  });
 }

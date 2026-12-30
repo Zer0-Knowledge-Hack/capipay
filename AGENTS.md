@@ -20,8 +20,9 @@ CapiPay is an **API-first, multichain crypto payment gateway for stablecoins**, 
 | --- | --- | --- | --- |
 | `packages/domain/` | Money, memos, session state machine, reconciliation rules, ports | Pure TypeScript | `bun test` (unit) |
 | `apps/api/` | Public `/v1` API, Postgres adapter, Horizon adapter, payment watcher and payout sender (Durable Objects) | Cloudflare Workers, Hono (Proposed, to confirm), Postgres (Neon via Hyperdrive) | Unit and integration tests |
-| `apps/checkout/` | Hosted checkout: the page where a buyer pays, in `en`, `es`, `pt-BR` | React + Vite, Cloudflare Workers | Unit tests, `bun run build` |
-| `apps/landing/` | Marketing landing in `en`, `es`, `pt-BR` | React + Vite, own lockfile | `bun run typecheck`, `bun run build` |
+| `apps/checkout/` | Hosted checkout: the pages where a buyer pays and the public shop of a store, in `en`, `es`, `pt-BR` | React + Vite, Cloudflare Workers | Unit tests, `bun run build` |
+| `apps/merchant/` | Merchant app: sign-in, stores, team, products, charges, links, sales and reports, in `en`, `es`, `pt-BR` | React + Vite, Cloudflare Workers | Unit tests, `bun run build` |
+| `apps/landing/` | Marketing landing and public documentation (`/docs`) in `en`, `es`, `pt-BR` | React + Vite, own lockfile | `bun run typecheck`, `bun run build` |
 | `docs/` | Product definition, brand guide | Markdown | Review |
 | `odd/tasks/` | Specs for multi-PR work: scope, tasks, progress, evidence | Markdown | Review |
 
@@ -37,7 +38,9 @@ bun run typecheck
 bun run test
 ```
 
-The checkout is part of the root workspace: `cd apps/checkout && bun run build`. `bun run dev` needs the API running (`apps/api`).
+`bun run demo` makes real payments on Stellar testnet against the deployed API. It is not part of the checks: run it only to try the whole flow.
+
+The checkout is part of the root workspace: `cd apps/checkout && bun run build`. `bun run dev` needs the API running (`apps/api`). The merchant app works the same way (`cd apps/merchant`), on port 5174; its sign-in needs `GOOGLE_CLIENT_ID` and `PIN_SECRET` in the API.
 
 The landing has its own workspace: `cd apps/landing && bun install && bun run build`.
 

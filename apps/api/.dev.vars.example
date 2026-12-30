@@ -9,12 +9,21 @@
 ADMIN_TOKEN=
 
 # Public key (G...) of CapiPay's testnet receiving account, created by the T4 setup script.
-# Any valid account ID works for local work without payments.
-RECEIVING_ACCOUNT=
+# Any valid account ID works for local work without payments, so the one in wrangler.jsonc is used by default.
+# To receive payments, uncomment it and set your own. Left empty, every request fails.
+# RECEIVING_ACCOUNT=
 
 # Secret seed (S...) of RECEIVING_ACCOUNT. Testnet only. Only the payout sender reads it, to forward payments to merchants.
 # Leave it empty to detect payments without sending payouts.
 PAYOUT_SECRET=
+
+# Client ID of the Google client for sign-in. It is public, and it needs no secret. Without it nobody can sign in,
+# and API keys keep working. Its authorized origins must include the address of the page.
+GOOGLE_CLIENT_ID=
+
+# Keys the hashes of the PINs. At least 32 characters, or PINs stay off. Changing it makes every PIN stop working.
+# Generate one with: openssl rand -hex 32
+PIN_SECRET=
 
 # Only for the integration tests (bun run test), not read by the Worker.
 # TEST_DATABASE_URL=postgres://capipay:capipay@127.0.0.1:54329/capipay

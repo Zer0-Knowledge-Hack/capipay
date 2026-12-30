@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@capipay/domain": "workspace:*",
+    "@stellar/stellar-sdk": "17.5.0",
+    "@stellar/varial-sdk": "7.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "uqr": "0.1.3"

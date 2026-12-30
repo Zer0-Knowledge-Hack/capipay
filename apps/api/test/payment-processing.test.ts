@@ -153,6 +153,32 @@ describe.skipIf(!hasDatabase)("payment processing", () => {
     expect(await db.sql()`select 1 from payments where operation_id = ${payment.operationId}`).toHaveLength(1);
   });
 
+  test("two different payments to one session at once are both counted", async () => {
+    const s = await session();
+    const sql = db.sql();
+    // Both hold a lock on `payments` from their first query, and each must be waiting for another one.
+    const bothWait = async () => {
+      const [row] = await sql`
+        select count(distinct pid)::int as n from pg_locks
+        where not granted and pid in (select pid from pg_locks where relation = 'payments'::regclass)
+      `;
+      return row?.n === 2;
+    };
+    let results: Promise<unknown[]> | undefined;
+    // No payment can be stored until this ends, so neither can finish before the other has started.
+    await sql.begin(async (tx) => {
+      await tx`lock table payments in exclusive mode`;
+      results = Promise.all(["6.00", "7.00"].map((amount) => process(page([incoming(s.memo, amount, before(s))], new Date(0)))));
+      for (let i = 0; !(await bothWait()); i++) {
+        if (i === 100) throw new Error("The two payments never ran at the same time");
+        await Bun.sleep(20);
+      }
+    });
+    expect(await results).toMatchObject([{ applied: 1 }, { applied: 1 }]);
+    expect(await s.read()).toMatchObject({ status: "paid", paid_total: "13.00", overpaid_amount: "3.00" });
+    expect(await s.timeline()).toEqual(["created", "pending", "partially_paid", "paid"]);
+  });
+
   test("the same operation ID on another network is a different payment", async () => {
     const s = await session();
     const first = incoming(null, "5.00", before(s));

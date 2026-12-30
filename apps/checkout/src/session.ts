@@ -14,6 +14,13 @@ export interface Instructions {
   sep7_uri: string;
 }
 
+export interface SoldItem {
+  name: string;
+  variant_name: string;
+  unit_price: string;
+  quantity: number;
+}
+
 /** A checkout session as the public API sends it. Amounts are decimal strings and are shown as they come. */
 export interface PublicSession {
   id: string;
@@ -23,6 +30,8 @@ export interface PublicSession {
   currency: string;
   expires_at: string;
   instructions: Instructions | null;
+  /** What is being bought. Null, or missing in an older API, when it is only an amount. */
+  items?: SoldItem[] | null;
 }
 
 /** What the page shows. `checking`: the time is up, but a payment sent at the last moment may still appear. */

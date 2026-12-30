@@ -1,4 +1,3 @@
-import { useState, type FormEvent } from "react";
 import { useI18n } from "../i18n";
 import { Lockup } from "./Header";
 import {
@@ -13,6 +12,12 @@ import {
   type PaymentStatus,
 } from "./Ornaments";
 
+const REPOSITORY = "https://github.com/Zer0-Knowledge-Hack/capipay";
+const CHECKOUT = "https://capipay-checkout.pages.dev";
+const DEMO_LINK = `${CHECKOUT}/pay/plink_wastndwklmg3dohbnddees7hwa`;
+const DEMO_SHOP = `${CHECKOUT}/shop/store_3i6ifidagb7f43biaeihcj7b2b`;
+const MERCHANT_APP = "https://capipay-app.pages.dev";
+
 export function Hero() {
   const { t } = useI18n();
   const h = t.hero;
@@ -26,7 +31,7 @@ export function Hero() {
           </h1>
           <p className="lead">{h.sub}</p>
           <div className="actions">
-            <a className="btn btn--primary" href="#waitlist">
+            <a className="btn btn--primary" href="#testnet">
               {h.primary}
             </a>
             <a className="btn btn--outline" href="#developers">
@@ -175,7 +180,7 @@ export function Developers() {
           </h2>
           <p className="muted">{d.text}</p>
           <div className="actions">
-            <a className="btn btn--light" href="#">
+            <a className="btn btn--light" href="/docs#try">
               {d.cta}
             </a>
           </div>
@@ -189,13 +194,10 @@ export function Developers() {
               {'  "amount": '}
               <span className="code__value">"25.00"</span>
               {",\n"}
-              {'  "currency": '}
-              <span className="code__value">"USDC"</span>
-              {",\n"}
-              {'  "expires_in": '}
+              {'  "session_ttl_seconds": '}
               <span className="code__value">600</span>
               {"\n}\n\n"}
-              <span className="code__comment">// Webhook</span>
+              <span className="code__comment">// Signed webhook</span>
               {'\n"type": '}
               <span className="code__ok">"checkout_session.paid"</span>
             </code>
@@ -235,60 +237,30 @@ export function Pricing() {
   );
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export function Waitlist() {
+export function Testnet() {
   const { t } = useI18n();
-  const w = t.waitlist;
-  const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "invalid" | "done">("idle");
-
-  // Non-functional MVP: validate locally and confirm. No network, no storage.
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setState(EMAIL_PATTERN.test(email.trim()) ? "done" : "invalid");
-  }
-
   return (
-    <section id="waitlist" className="section section--monte waitlist" aria-labelledby="waitlist-title">
-      <div className="container waitlist__inner">
+    <section id="testnet" className="section section--monte testnet" aria-labelledby="testnet-title">
+      <div className="container testnet__inner">
         <div>
-          <h2 id="waitlist-title" className="h2">
-            {w.title}
+          <h2 id="testnet-title" className="h2">
+            {t.testnet.title}
           </h2>
-          <p>{w.sub}</p>
-          <div aria-live="polite">
-            {state === "done" ? (
-              <p className="waitlist__success" role="status">
-                {w.success}
-              </p>
-            ) : (
-              <form className="waitlist__form" onSubmit={onSubmit} noValidate>
-                <label htmlFor="waitlist-email">{w.label}</label>
-                <div className="waitlist__row">
-                  <input
-                    id="waitlist-email"
-                    type="email"
-                    name="email"
-                    autoComplete="email"
-                    placeholder={w.placeholder}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    aria-invalid={state === "invalid"}
-                    aria-describedby={state === "invalid" ? "waitlist-error" : undefined}
-                  />
-                  <button className="btn btn--primary" type="submit">
-                    {w.submit}
-                  </button>
-                </div>
-                {state === "invalid" && (
-                  <p id="waitlist-error" className="waitlist__error">
-                    {w.invalid}
-                  </p>
-                )}
-              </form>
-            )}
+          <p>{t.testnet.sub}</p>
+          <div className="actions">
+            <a className="btn btn--primary" href={DEMO_LINK}>
+              {t.testnet.pay}
+            </a>
+            <a className="btn btn--light" href={DEMO_SHOP}>
+              {t.testnet.shop}
+            </a>
+            <a className="btn btn--light" href={MERCHANT_APP}>
+              {t.testnet.app}
+            </a>
           </div>
+          <p className="testnet__code">
+            <a href={`${REPOSITORY}#how-to-run`}>{t.testnet.cta}</a>
+          </p>
         </div>
         <SunReflection />
       </div>
@@ -307,19 +279,9 @@ export function Footer() {
           <p className="site-footer__tagline">{f.tagline}</p>
           <p className="site-footer__copy">{f.copyright}</p>
         </div>
-        <div className="site-footer__columns">
-          {f.columns.map((col) => (
-            <nav key={col.title} aria-label={col.title}>
-              <h2>{col.title}</h2>
-              <ul>
-                {col.links.map((link) => (
-                  <li key={link}>
-                    <a href="#">{link}</a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ))}
+        <div className="site-footer__links">
+          <a href="/docs">{t.header.nav.docs}</a>
+          <a href={REPOSITORY}>{f.source}</a>
         </div>
       </div>
     </footer>

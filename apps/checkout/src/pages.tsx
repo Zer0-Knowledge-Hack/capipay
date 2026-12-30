@@ -1,10 +1,14 @@
+import { lineTotal } from "./cart";
 import { useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
 import type { FailureReason } from "./api";
+import { isBusy } from "./attempts";
 import type { Dict } from "./i18n";
+import "./shop.css";
 import { StateOrnament } from "./ornaments";
 import { findLinkId, linkPath } from "./route";
 import { formatRemaining, viewOf, type Instructions, type PublicSession } from "./session";
+import type { ExtensionPay } from "./use-extension-pay";
 import { watchWalletOpen } from "./wallet";
 
 function QrCode({ text, label }: { text: string; label: string }) {
@@ -55,6 +59,26 @@ function CopyRow({ t, label, value, copyValue = value, note }: { t: Dict; label:
   );
 }
 
+/** Pays from a wallet extension of this browser, which opens on its own with the payment ready to approve. */
+function ExtensionButton({ t, extension: { status, wallets, pay } }: { t: Dict; extension: ExtensionPay }) {
+  if (status === "choosing") {
+    return (
+      <>
+        <p className="note" role="status">{t.extension.choose}</p>
+        {wallets.map((name) => <button key={name} type="button" className="button" onClick={() => pay(name)}>{name}</button>)}
+      </>
+    );
+  }
+  const help = wallets.length > 1 ? t.extension.helpMany : t.extension.help;
+  const text = status === "idle" ? help : t.extension[status];
+  return (
+    <>
+      <button type="button" className="button" onClick={() => pay()} disabled={isBusy(status)}>{t.extension.pay}</button>
+      <p className="note" role="status">{text}</p>
+    </>
+  );
+}
+
 /** Shown when the wallet button seems to have opened nothing: the way to pay that always works. */
 export function WalletNotOpened({ t, amount, address }: { t: Dict; amount: string; address: string }) {
   // No clipboard access: the steps below show the address, to copy it by hand.
@@ -67,8 +91,10 @@ export function WalletNotOpened({ t, amount, address }: { t: Dict; amount: strin
   );
 }
 
-function PayDetails({ t, instructions }: { t: Dict; instructions: Instructions }) {
+function PayDetails({ t, instructions, extension }: { t: Dict; instructions: Instructions; extension: ExtensionPay | null }) {
   const { amount, asset_code: asset, asset_issuer: issuer, destination, muxed_destination: muxed, memo, network, sep7_uri: uri } = instructions;
+  // A payment may be on its way from the wallet of this browser: nothing here may invite to make another one.
+  const paying = extension !== null && isBusy(extension.status);
   const [notOpened, setNotOpened] = useState(false);
   const stopWatching = useRef(() => {});
   useEffect(() => () => stopWatching.current(), []);
@@ -82,12 +108,18 @@ function PayDetails({ t, instructions }: { t: Dict; instructions: Instructions }
   return (
     <>
       <section className="card scan">
+        {extension && <ExtensionButton t={t} extension={extension} />}
         <h2>{t.scan}</h2>
         <QrCode text={uri} label={t.qrLabel} />
-        <a className="button" href={uri} onClick={onOpenWallet}>{t.openWallet}</a>
-        {!notOpened && <p className="note computer-only">{t.openWalletHelp}</p>}
+        {/* Not while a payment may be on its way: this would make another one. */}
+        {!paying && (
+          <>
+            <a className="button" href={uri} onClick={onOpenWallet}>{t.openWallet}</a>
+            {!notOpened && <p className="note computer-only">{t.openWalletHelp}</p>}
+          </>
+        )}
         <div className="wallet-status" role="status">
-          {notOpened && <WalletNotOpened t={t} amount={`${amount} ${asset}`} address={muxed} />}
+          {notOpened && !paying && <WalletNotOpened t={t} amount={`${amount} ${asset}`} address={muxed} />}
         </div>
       </section>
       <section className="card">
@@ -140,9 +172,14 @@ export interface SessionPageProps {
   offline: boolean;
   /** The payment link this session came from, if the page knows it. */
   restartHref?: string | undefined;
+  fromShop?: boolean;
+  /** The shop of the cart. The API never tells a buyer who a payment is for. */
+  seller?: string | undefined;
+  /** Paying from a wallet extension of this browser, if it has one that can. */
+  extension?: ExtensionPay | null;
 }
 
-export function SessionPage({ t, session, now, offline, restartHref }: SessionPageProps) {
+export function SessionPage({ t, session, now, offline, restartHref, fromShop = false, seller, extension = null }: SessionPageProps) {
   const view = viewOf(session, now);
   const amount = `${session.amount} ${session.currency}`;
   const paid = `${session.paid_total} ${session.currency}`;
@@ -156,6 +193,7 @@ export function SessionPage({ t, session, now, offline, restartHref }: SessionPa
       {instructions?.network === "testnet" && <p className="warning notice">{t.testPayment}</p>}
       <section className={instructions ? "card summary summary--payable" : "card summary"}>
         <StateOrnament view={view} />
+        {seller && <p className="note seller">{t.shop.buyingAt} <strong>{seller}</strong></p>}
         {/* Announced when the state changes. The countdown stays out of it. */}
         <div role="status">
           {copy.title === copy.label ? <h1 className="label">{copy.label}</h1> : <><p className="label">{copy.label}</p><h1>{copy.title}</h1></>}
@@ -170,10 +208,18 @@ export function SessionPage({ t, session, now, offline, restartHref }: SessionPa
         )}
         {instructions && Date.parse(session.expires_at) - now < HURRY_MS && <p className="hurry" role="alert">{t.hurry}</p>}
         {instructions && <p className="note">{t.keepOpen}</p>}
+        {session.items && (
+          <ul className="lines" aria-label={t.shop.cart}>
+            {session.items.map((item, i) => (
+              <li key={i}><span>{item.quantity} × {item.name} {item.variant_name}</span><span className="data">{lineTotal(item)}</span></li>
+            ))}
+          </ul>
+        )}
         {offline && <p className="note offline" role="alert">{t.offline}</p>}
         {view === "expired" && nothingPaid && restartHref && <a className="button" href={restartHref}>{t.restart}</a>}
+        {view === "paid" && fromShop && restartHref && <a className="button" href={restartHref}>{t.shop.again}</a>}
       </section>
-      {instructions && <PayDetails t={t} instructions={instructions} />}
+      {instructions && <PayDetails t={t} instructions={instructions} extension={extension} />}
     </>
   );
 }
@@ -229,17 +275,20 @@ function RetryButton({ t, wait, onRetry }: { t: Dict; wait: number; onRetry(): v
 
 export interface Failure {
   reason: FailureReason;
-  kind: "link" | "session";
+  kind: "link" | "session" | "shop";
   online?: boolean;
 }
 
 export function failureCopy(t: Dict, { reason, kind, online = true }: Failure): { title: string; text: string } {
-  const { linkIncomplete, linkNotFound, sessionNotFound, inactive, rateLimited, noInternet, unavailable } = t.failures;
+  const { linkIncomplete, linkNotFound, sessionNotFound, shopNotFound, inactive, rateLimited, noInternet, unavailable } = t.failures;
   return {
     link_incomplete: linkIncomplete,
-    not_found: kind === "link" ? linkNotFound : sessionNotFound,
+    not_found: { link: linkNotFound, session: sessionNotFound, shop: shopNotFound }[kind],
     link_inactive: inactive,
     rate_limited: rateLimited,
+    // These two only happen with a cart, and the shop page explains them.
+    price_changed: unavailable,
+    out_of_stock: unavailable,
     unavailable: online ? unavailable : noInternet,
   }[reason];
 }

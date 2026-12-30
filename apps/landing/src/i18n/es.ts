@@ -9,20 +9,20 @@ export const es: Dict = {
   },
   header: {
     skip: "Saltar al contenido",
-    nav: { how: "Cómo funciona", pricing: "Precios", developers: "Desarrolladores" },
+    nav: { how: "Cómo funciona", pricing: "Precios", developers: "Desarrolladores", docs: "Documentación" },
     navLabel: "Principal",
     languageLabel: "Idioma",
-    cta: "Pedir acceso anticipado",
+    cta: "Probar en testnet",
   },
   hero: {
     eyebrow: "Links de pago y API en USDC · Stellar",
-    badge: "Testnet · muy pronto",
+    badge: "Activo en testnet · sin dinero real",
     title: "Cobra en USDC. Tu negocio sigue solo.",
-    sub: "Comparte un link por WhatsApp o Instagram. El pago se verifica en la red, no en una captura, y el neto llega a tu wallet en segundos.",
-    primary: "Pedir acceso anticipado",
+    sub: "Comparte un link por WhatsApp o Instagram. El pago se verifica en la red, no en una captura, y el neto se envía a tu wallet automáticamente.",
+    primary: "Probar en testnet",
     secondary: "Ver la API",
     previewLabel: "Vista previa del checkout",
-    merchant: "Tienda de Lu · Velas de soja",
+    merchant: "Ejemplo · Velas de soja",
     timer: "Tiempo para pagar",
     pay: "Pagar con wallet",
     paid: "Pagado",
@@ -38,11 +38,11 @@ export const es: Dict = {
       },
       {
         title: "Tu negocio sigue solo",
-        text: "Cuando el pago se confirma, te llega un webhook y una notificación. Tu proceso continúa sin que revises nada.",
+        text: "Cuando el pago se confirma, su estado cambia solo. Un webhook firmado avisa a tu sistema para que también continúe.",
       },
       {
         title: "Directo a tu wallet",
-        text: "El neto se reenvía automáticamente a tu wallet de cobro. No guardamos tu dinero.",
+        text: "El neto se reenvía automáticamente a tu wallet de cobro. Solo guardamos dinero mientras se resuelve un problema con un pago.",
       },
     ],
   },
@@ -52,7 +52,7 @@ export const es: Dict = {
     steps: [
       {
         title: "Crea tu link",
-        text: "Pon el monto en USDC y conecta tu wallet de cobro. Empiezas en minutos, sin papeles.",
+        text: "Pon el monto en USDC y conecta tu wallet de cobro. El registro todavía no está abierto.",
       },
       {
         title: "Compártelo",
@@ -60,7 +60,7 @@ export const es: Dict = {
       },
       {
         title: "Cobra y sigue",
-        text: "El pago se verifica en Stellar, te avisamos y el neto llega a tu wallet. Tú sigues con lo tuyo.",
+        text: "El pago se verifica en Stellar y el neto se envía a tu wallet. Tú sigues con lo tuyo.",
       },
     ],
   },
@@ -76,37 +76,32 @@ export const es: Dict = {
   developers: {
     eyebrow: "Para desarrolladores",
     title: "Una API. El mismo motor que usan los links.",
-    text: "Crea sesiones de checkout desde tu SaaS y recibe webhooks firmados cuando el pago se confirma. Links, dashboard y widgets usan esta misma API pública.",
+    text: "Crea sesiones de checkout desde tu SaaS y consulta su estado. Los links de pago usan esta misma API pública. Los webhooks firmados te avisan cada cambio de estado.",
     codeLabel: "Ejemplo ilustrativo",
     cta: "Leer la documentación",
   },
   pricing: {
     eyebrow: "Precios",
     title: "1% por pago exitoso. Sin cargo fijo.",
-    sub: "Sin costo de alta, sin mensualidad y sin recargo por cobrar al instante. La comisión baja cuando vendes más.",
+    sub: "Sin costo de alta, sin mensualidad y sin recargo por cobrar al instante. Está previsto bajar la comisión a mayor volumen.",
     tiers: [
       { fee: "1%", range: "Hasta 10.000 USDC al mes" },
       { fee: "0.8%", range: "De 10.000 a 50.000 USDC al mes" },
       { fee: "0.6%", range: "Más de 50.000 USDC al mes" },
     ],
-    note: "Los tramos son mensuales y automáticos.",
+    note: "Hoy todos los pagos tienen la comisión de 1%. Los otros tramos todavía no están activos.",
   },
-  waitlist: {
-    title: "Tu primer link, en minutos.",
-    sub: "Únete a la lista de espera de la testnet.",
-    label: "Correo electrónico",
-    placeholder: "tu@negocio.com",
-    submit: "Pedir acceso anticipado",
-    invalid: "Escribe un correo válido, como tu@negocio.com.",
-    success: "Ya estás en la lista. Te escribiremos cuando abra la testnet.",
+  testnet: {
+    title: "Mira cómo funciona en testnet.",
+    sub: "Paga un link de prueba, llena un carrito en la tienda de demostración o abre tu propia tienda. Todo funciona en la testnet de Stellar, con dinero de prueba.",
+    pay: "Pagar un link de prueba",
+    shop: "Ver la tienda de demostración",
+    app: "Abrir la app para comercios",
+    cta: "Para desarrolladores: haz un pago con un solo comando",
   },
   footer: {
     tagline: "Pagos en USDC verificados en Stellar · Hecho en Latinoamérica",
-    columns: [
-      { title: "Producto", links: ["Links de pago", "Checkout", "API"] },
-      { title: "Empresa", links: ["Precios", "Seguridad", "Contacto"] },
-      { title: "Legal", links: ["Términos", "Privacidad"] },
-    ],
+    source: "Código fuente",
     copyright: "© 2026 CapiPay",
   },
 };

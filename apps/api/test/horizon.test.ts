@@ -50,6 +50,117 @@ function fakeHorizon(records: unknown[], extra: Record<string, unknown> = {}) {
   return { urls, source: createHorizonSource({ network: "stellar:testnet", horizonUrl: HORIZON, account: RECEIVING, fetch: fetcher }) };
 }
 
+const NEWEST = BigInt(LEDGER.sequence);
+/** Ledgers before this one are gone, as on a Horizon that keeps only part of the history. */
+const ELDEST = NEWEST - 10_000n;
+/** The newest ledger closed this many seconds after 03:00, and one closes every second. */
+const NEWEST_AT = 711;
+/** `n` seconds after 03:00. */
+const at = (n: number) => new Date(Date.parse("2026-12-20T03:00:00Z") + n * 1000);
+/** The ledger that closed at `at(n)`. */
+const ledgerAt = (n: number) => NEWEST - BigInt(NEWEST_AT - n);
+/** Payment `n`, in the ledger that closed at `at(n)`. */
+const numbered = (n: number) =>
+  payment(String(n), { paging_token: ((ledgerAt(n) << 32n) + 1n).toString(), created_at: at(n).toISOString() });
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => numbered(from + i));
+
+/** A fake that pages like Horizon and answers for single ledgers. `broken` is the status of every one of those. */
+function pagingHorizon(records: Array<ReturnType<typeof payment>>, broken?: number) {
+  const paths: string[] = [];
+  const fetcher = async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    paths.push(url.pathname);
+    const respond = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+    if (url.pathname === "/ledgers") return respond({ _embedded: { records: [LEDGER] } });
+    if (url.pathname.startsWith("/ledgers/")) {
+      const sequence = BigInt(url.pathname.slice("/ledgers/".length));
+      if (broken !== undefined) return new Response("no", { status: broken });
+      if (sequence < ELDEST) return new Response("before history", { status: 410 });
+      const closed = at(NEWEST_AT - Number(NEWEST - sequence)).toISOString();
+      return respond({ paging_token: (sequence << 32n).toString(), closed_at: closed });
+    }
+    const after = BigInt(url.searchParams.get("cursor")!);
+    const limit = Number(url.searchParams.get("limit"));
+    return respond({ _embedded: { records: records.filter((r) => BigInt(r.paging_token) > after).slice(0, limit) } });
+  };
+  return { paths, source: createHorizonSource({ network: "stellar:testnet", horizonUrl: HORIZON, account: RECEIVING, fetch: fetcher }) };
+}
+
+describe("Horizon cursor recovery", () => {
+  const ids = (page: { payments: Array<{ operationId: string }> }) => page.payments.map((p) => p.operationId);
+
+  test("with no cursor and a watermark, reads every payment from the watermark on", async () => {
+    const page = await pagingHorizon(range(1, 5)).source.fetchPayments(null, 200, at(3));
+    expect(ids(page)).toEqual(["3", "4", "5"]);
+    expect(page.nextCursor).toBe(numbered(5).paging_token);
+  });
+
+  test("asks for few ledgers, however many payments came after the watermark", async () => {
+    const { paths, source } = pagingHorizon(range(1, 700));
+    const page = await source.fetchPayments(null, 200, at(10));
+    expect(page.payments[0]?.operationId).toBe("10");
+    // One binary search over the ledgers and one page: no walk through the payments.
+    expect(paths.length).toBeLessThanOrEqual(26);
+    expect(paths.filter((p) => p.endsWith("/payments"))).toHaveLength(1);
+  });
+
+  test("reads the whole history when the watermark is older than what Horizon keeps", async () => {
+    const page = await pagingHorizon(range(5, 6)).source.fetchPayments(null, 200, at(-100_000));
+    expect(ids(page)).toEqual(["5", "6"]);
+  });
+
+  test("a failed ledger lookup is an error, never a guess", async () => {
+    for (const status of [404, 500]) {
+      const { paths, source } = pagingHorizon(range(1, 5), status);
+      await expect(source.fetchPayments(null, 200, at(3))).rejects.toBeInstanceOf(HorizonError);
+      expect(paths.filter((p) => p.endsWith("/payments"))).toEqual([]);
+    }
+  });
+
+  const failure = async (ledgersAhead: bigint) => {
+    const cursor = ((NEWEST + ledgersAhead) << 32n).toString();
+    return String(await pagingHorizon([]).source.fetchPayments(cursor, 200).catch((e: unknown) => e));
+  };
+
+  test("a cursor a few ledgers ahead is an error that says to wait", async () => {
+    expect(await failure(1n)).toContain("behind");
+    expect(await failure(12n)).not.toContain("move the cursor");
+  });
+
+  test("a cursor far ahead is an error that says to move it back", async () => {
+    expect(await failure(13n)).toContain("move the cursor back");
+  });
+
+  test("a cursor inside the newest ledger is not ahead of it", async () => {
+    const inside = ((NEWEST << 32n) + 1n).toString();
+    expect((await pagingHorizon([]).source.fetchPayments(inside, 200)).nextCursor).toBe(inside);
+  });
+});
+
+describe.skipIf(!hasDatabase)("reading the same payments twice", () => {
+  const { db, call, newMerchant } = useApi();
+
+  test("records nothing twice", async () => {
+    const { api_key } = await newMerchant();
+    const session = (await call("POST", "/v1/checkout_sessions", api_key, { amount: "18.00" })).body;
+    const { source } = pagingHorizon([payment("1", { created_at: new Date().toISOString(), transaction: tx("id", session.memo) })]);
+    const deps = { network: STELLAR_TESTNET, payments: createPaymentRepository(db.sql()), accepted: ACCEPTED_TOKENS };
+    const ledger = async () => [...(await db.sql()`select account, amount::text from ledger_entries order by account, amount`)];
+    expect(await processPage(deps, await source.fetchPayments("0", 200))).toMatchObject({ applied: 1 });
+    const before = await ledger();
+    expect(before.length).toBeGreaterThan(0);
+    expect(await processPage(deps, await source.fetchPayments("0", 200))).toMatchObject({ applied: 0, duplicates: 1 });
+    expect(await ledger()).toEqual(before);
+  });
+
+  test("the stored watermark can be read back", async () => {
+    const payments = createPaymentRepository(db.sql());
+    expect(await payments.readWatermark("stellar:other")).toBeNull();
+    await payments.expireSessions("stellar:other", at(7));
+    expect(await payments.readWatermark("stellar:other")).toEqual(at(7));
+  });
+});
+
 describe("Horizon payment source", () => {
   test("starts from the newest ledger when there is no cursor, never from 'now'", async () => {
     const { urls, source } = fakeHorizon([]);
