@@ -168,7 +168,7 @@ The `Issue gate` check reads the `- [ ]` checkboxes under **Acceptance criteria*
 | `Secrets` | Every PR, push to `main` and merge queue run | Gitleaks 8.30.1 with the Stellar seed rule |
 | `Issue gate` | Every PR to `main` | `issue-gate`: `Closes #N` needs every acceptance criterion of #N ticked; code changes need an issue reference |
 | `Auto assign` | Opened, edited or reopened PRs to `main` | `auto-assign`: assigns the author and flags overlaps; not a required check |
-| `Deploy` | Every push to `main`, and manual runs from `main` | Deploys to testnet the apps that changed since the last deployment that went well: `landing`, `api` (with its migrations) and `checkout`, each after its own typecheck, tests and build. A migration marked `-- Manual steps:` waits for a person ([runbook](docs/runbooks/testnet-deployment.md#automatic-deployment)) |
+| `Deploy` | Every push to `main`, and manual runs from `main` | Deploys to testnet the apps that changed since the last deployment that went well: `landing`, `api` (with its migrations), `checkout` and `merchant`, each after its own typecheck, tests and build. A migration marked `-- Manual steps:` waits for a person ([runbook](docs/runbooks/testnet-deployment.md#automatic-deployment)) |
 
 ### Required `main` protection (repository admin)
 

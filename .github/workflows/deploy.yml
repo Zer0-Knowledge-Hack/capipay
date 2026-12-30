@@ -11,7 +11,7 @@ on:
       app:
         description: App to deploy again
         type: choice
-        options: [all, landing, api, checkout]
+        options: [all, landing, api, checkout, merchant]
         default: all
       approved_migrations:
         description: Migrations whose manual steps are done, by file name
@@ -40,6 +40,8 @@ jobs:
       api_gateway: ${{ steps.plan.outputs.api_gateway }}
       checkout: ${{ steps.plan.outputs.checkout }}
       checkout_gateway: ${{ steps.plan.outputs.checkout_gateway }}
+      merchant: ${{ steps.plan.outputs.merchant }}
+      merchant_gateway: ${{ steps.plan.outputs.merchant_gateway }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -223,6 +225,66 @@ jobs:
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
         with:
           script: |
-            const { checkCheckout } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.js`);
+            const { checkPage } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.js`);
             const html = require('node:fs').readFileSync('apps/checkout/dist/client/index.html', 'utf8');
-            await checkCheckout({ url: 'https://capipay-checkout.pages.dev', html, fetch });
+            await checkPage({ url: 'https://capipay-checkout.pages.dev', hidden: '/v1/payment_links', html, fetch });
+
+  merchant:
+    # After the API it uses, and not at all if the API fails.
+    needs: [plan, api]
+    if: ${{ !cancelled() && needs.plan.outputs.merchant == 'true' && (needs.api.result == 'success' || needs.api.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    defaults:
+      run:
+        working-directory: apps/merchant
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Running the failed jobs of an old run again would skip the plan and put an old version back.
+      - name: Only the newest commit can be run again
+        if: github.run_attempt > 1
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ||
+            { echo "::error::main has a newer commit. Start a new run with Run workflow."; exit 1; }
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+      # The merchant app and the package it uses.
+      - run: bun run --filter @capipay/domain --filter @capipay/merchant typecheck
+        working-directory: .
+      - run: bun run --filter @capipay/domain --filter @capipay/merchant test
+        working-directory: .
+      - run: bun run build
+
+      # Wrangler is the version in bun.lock. Only these steps see the token.
+      - name: Deploy the Worker
+        run: bunx wrangler deploy --message "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # The build writes config.json, and Wrangler refuses to deploy a Pages project while it exists.
+      - name: Deploy the public address
+        if: needs.plan.outputs.merchant_gateway == 'true'
+        run: |
+          rm -f .wrangler/deploy/config.json
+          cd gateway
+          bunx wrangler pages deploy --branch main --commit-hash "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Check the public page
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const { checkPage } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.js`);
+            const html = require('node:fs').readFileSync('apps/merchant/dist/client/index.html', 'utf8');
+            await checkPage({ url: 'https://capipay-app.pages.dev', hidden: '/v1/webhook_endpoints', html, fetch });

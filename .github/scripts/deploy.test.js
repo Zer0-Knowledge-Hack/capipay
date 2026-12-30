@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { planOf, run, checkCheckout } = require('./deploy.js');
+const { planOf, run, checkPage } = require('./deploy.js');
 
 const plan = (...targets) => ({
   landing: targets.includes('landing'),
@@ -14,26 +14,30 @@ const plan = (...targets) => ({
   api_gateway: targets.includes('api_gateway'),
   checkout: targets.includes('checkout'),
   checkout_gateway: targets.includes('checkout_gateway'),
+  merchant: targets.includes('merchant'),
+  merchant_gateway: targets.includes('merchant_gateway'),
 });
 
 test('only what changed is deployed', () => {
   assert.deepEqual(planOf(['apps/landing/src/App.tsx']), plan('landing'));
   assert.deepEqual(planOf(['apps/checkout/src/App.tsx']), plan('checkout'));
+  assert.deepEqual(planOf(['apps/merchant/src/App.tsx']), plan('merchant'));
   assert.deepEqual(planOf(['apps/api/src/index.ts', 'apps/api/migrations/0017_a.sql']), plan('api'));
   assert.deepEqual(planOf(['docs/product-definition.md', '.github/workflows/deploy.yml']), plan());
   assert.deepEqual(planOf(['apps/landing-old/a.ts', 'docs/apps/checkout/a.md']), plan());
   assert.deepEqual(planOf([]), plan());
 });
 
-test('a change in what the API and the checkout share deploys both, not the landing', () => {
+test('a change in what the API, the checkout and the merchant app share deploys them, not the landing', () => {
   for (const file of ['packages/domain/src/money.ts', 'bun.lock', 'package.json']) {
-    assert.deepEqual(planOf([file]), plan('api', 'checkout'), file);
+    assert.deepEqual(planOf([file]), plan('api', 'checkout', 'merchant'), file);
   }
 });
 
 test('the address of an app is deployed only when it changes', () => {
   assert.deepEqual(planOf(['apps/api/gateway/wrangler.jsonc']), plan('api', 'api_gateway'));
   assert.deepEqual(planOf(['apps/checkout/gateway/public/_worker.js']), plan('checkout', 'checkout_gateway'));
+  assert.deepEqual(planOf(['apps/merchant/gateway/public/_worker.js']), plan('merchant', 'merchant_gateway'));
 });
 
 const HEAD = 'head';
@@ -123,7 +127,7 @@ test('in a real repository, every commit since that deployment counts, even one 
 });
 
 test('the first run deploys everything', async () => {
-  assert.deepEqual((await runWith({ last: null })).out, plan('landing', 'api', 'api_gateway', 'checkout', 'checkout_gateway'));
+  assert.deepEqual((await runWith({ last: null })).out, plan('landing', 'api', 'api_gateway', 'checkout', 'checkout_gateway', 'merchant', 'merchant_gateway'));
 });
 
 test('running an old run again does not put an old version back', async () => {
@@ -137,7 +141,8 @@ test('by hand, the chosen app is deployed without looking at what changed', asyn
   assert.deepEqual(landing.out, plan('landing'));
   assert.deepEqual(landing.calls, []);
   assert.deepEqual((await runWith({ event: 'workflow_dispatch', app: 'checkout' })).out, plan('checkout', 'checkout_gateway'));
-  assert.deepEqual((await runWith({ event: 'workflow_dispatch', app: 'all' })).out, plan('landing', 'api', 'api_gateway', 'checkout', 'checkout_gateway'));
+  assert.deepEqual((await runWith({ event: 'workflow_dispatch', app: 'merchant' })).out, plan('merchant', 'merchant_gateway'));
+  assert.deepEqual((await runWith({ event: 'workflow_dispatch', app: 'all' })).out, plan('landing', 'api', 'api_gateway', 'checkout', 'checkout_gateway', 'merchant', 'merchant_gateway'));
   const unknown = await runWith({ event: 'workflow_dispatch', app: 'nope' });
   assert.deepEqual(unknown.out, {});
   assert.equal(unknown.failed.length, 1);
@@ -160,7 +165,7 @@ const site = (pages, ...routes) => {
     return { status: page.status ?? 200, ok: !page.status, text: async () => page.html ?? '' };
   };
 };
-const check = (fetch) => checkCheckout({ url: 'https://x.test', html: HTML, fetch, sleep: async () => {} });
+const check = (fetch) => checkPage({ url: 'https://x.test', hidden: '/v1/payment_links', html: HTML, fetch, sleep: async () => {} });
 
 test('the check waits until the page serves this build', async () => {
   await check(site([{ html: HTML }]));
@@ -178,5 +183,5 @@ test('the check fails if the page never serves this build, or the private API ca
   await assert.rejects(check(site([{ html: HTML.replaceAll('NEW', 'OLD') }])), /this build/);
   await assert.rejects(check(site([{ status: 500, html: HTML }])), /this build/);
   await assert.rejects(check(site([{ html: HTML }], 401)), /401/);
-  await assert.rejects(checkCheckout({ url: 'https://x.test', html: '', fetch: site([{ html: '' }]), sleep: async () => {} }), /no script/);
+  await assert.rejects(checkPage({ url: 'https://x.test', hidden: '/v1/payment_links', html: '', fetch: site([{ html: '' }]), sleep: async () => {} }), /no script/);
 });

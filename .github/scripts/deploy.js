@@ -1,6 +1,6 @@
 'use strict';
 
-// Decides which apps a push to `main` deploys, and checks the checkout afterwards.
+// Decides which apps a push to `main` deploys, and checks their pages afterwards.
 // Run by deploy.yml. Rules: docs/runbooks/testnet-deployment.md. Node 20+, no dependencies.
 
 // What the apps of the root workspace share.
@@ -12,11 +12,14 @@ const TARGETS = {
   api_gateway: ['apps/api/gateway/'],
   checkout: ['apps/checkout/', ...SHARED],
   checkout_gateway: ['apps/checkout/gateway/'],
+  merchant: ['apps/merchant/', ...SHARED],
+  merchant_gateway: ['apps/merchant/gateway/'],
 };
 const APPS = {
   landing: ['landing'],
   api: ['api', 'api_gateway'],
   checkout: ['checkout', 'checkout_gateway'],
+  merchant: ['merchant', 'merchant_gateway'],
   all: Object.keys(TARGETS),
 };
 
@@ -71,8 +74,9 @@ async function run({ github, context, core, exec }) {
 const ATTEMPTS = 24;
 const WAIT_MS = 5000;
 
-// Fails unless `url` serves the build whose index.html is `html` and hides the private API.
-async function checkCheckout({ url, html, fetch, sleep = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
+// Fails unless `url` serves the build whose index.html is `html`, and answers 404 to `hidden`,
+// a private route of the API that the page does not need.
+async function checkPage({ url, hidden, html, fetch, sleep = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
   const script = html.match(/\/assets\/[^"]+\.js/)?.[0];
   if (!script) throw new Error('The build has no script');
   // Asks until `accept` takes the answer. Returns the last thing it said.
@@ -89,8 +93,8 @@ async function checkCheckout({ url, html, fetch, sleep = (ms) => new Promise((do
     return res.ok && (await res.text()).includes(script);
   };
   if ((await retry(isLive, (live) => live === true)) !== true) throw new Error(`${url} does not serve this build (${script})`);
-  const status = await retry(async () => (await fetch(`${url}/v1/payment_links`)).status, (code) => code < 500);
+  const status = await retry(async () => (await fetch(`${url}${hidden}`)).status, (code) => code < 500);
   if (status !== 404) throw new Error(`A private route of the API answers ${status} through ${url}, not 404`);
 }
 
-module.exports = { planOf, run, checkCheckout };
+module.exports = { planOf, run, checkPage };

@@ -19,11 +19,11 @@ How a maintainer deploys `apps/api`, `apps/checkout` and `apps/merchant` for the
 
 ## Automatic deployment
 
-The `Deploy` workflow deploys the API when a change in `apps/api`, or in a package it uses, reaches `main`: tests, migrations, Worker, and then the public address if it changed. It ends when `/health` answers and the watcher reads past the deployment. The checkout is deployed after the API, and not at all if the API fails.
+The `Deploy` workflow deploys the API when a change in `apps/api`, or in a package it uses, reaches `main`: tests, migrations, Worker, and then the public address if it changed. It ends when `/health` answers and the watcher reads past the deployment. The checkout and the merchant app are deployed after the API, and not at all if the API fails.
 
 The code that is live must keep working with the new schema: it runs between the migrations and the new Worker.
 
-It needs three secrets in the `production` environment of GitHub: `CLOUDFLARE_API_TOKEN` (it must be able to edit Workers and Pages), `CLOUDFLARE_ACCOUNT_ID`, and `TESTNET_DATABASE_URL`, the connection string of step 1.
+It needs three secrets in the `production` environment of GitHub: `CLOUDFLARE_API_TOKEN` (it must be able to edit Workers, Pages and Queues), `CLOUDFLARE_ACCOUNT_ID`, and `TESTNET_DATABASE_URL`, the connection string of step 1.
 
 To deploy it again, open **Actions → Deploy → Run workflow** on `main` and choose `api`.
 
@@ -140,7 +140,9 @@ To go back to the version before, run `bunx wrangler rollback` in `apps/checkout
 
 The page where a business signs in, charges and manages its stores and team. It needs the API deployed first, with `GOOGLE_CLIENT_ID` (the ID of a Google web client whose authorized origins include `https://capipay-app.pages.dev`) and the secret `PIN_SECRET`. Without them, signing in answers `503` and the rest of the API works as before.
 
-The steps are the ones of the checkout, from `apps/merchant`. The first time, create its Pages project: `bunx wrangler pages project create capipay-app --production-branch main --force`.
+The `Deploy` workflow deploys it when a change in `apps/merchant`, or in a package it uses, reaches `main`. To deploy it again, choose `merchant` in **Run workflow**.
+
+By hand, the steps are the ones of the checkout, from `apps/merchant`. The first time, create its Pages project: `bunx wrangler pages project create capipay-app --production-branch main --force`.
 
 Check it:
 
