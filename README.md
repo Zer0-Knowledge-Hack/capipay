@@ -164,6 +164,26 @@ LINK_ID=plink_...      # the id of the answer above
 curl -X POST localhost:8787/v1/public/payment_links/$LINK_ID/sessions   # instructions + SEP-7 URI
 ```
 
+Every sale belongs to a store. An account starts with a default one (`is_default`), used when a link or a session names no `store_id`. A store can have a `country`, a two-letter ISO 3166-1 code:
+
+```bash
+curl -X POST localhost:8787/v1/stores -H "authorization: Bearer $API_KEY" \
+  -d '{"name":"Cusco","country":"PE"}'
+STORE_ID=store_...     # the id of the answer above
+curl -X PATCH localhost:8787/v1/stores/$STORE_ID -H "authorization: Bearer $API_KEY" \
+  -d '{"name":"Cusco Centro"}'   # changes only what you send; "country": null removes it
+curl -X POST localhost:8787/v1/payment_links -H "authorization: Bearer $API_KEY" \
+  -d "{\"name\":\"Latte\",\"amount\":\"4.50\",\"store_id\":\"$STORE_ID\"}"
+```
+
+| Error (`422`) | When |
+| --- | --- |
+| `invalid_country` | The country is not an ISO 3166-1 code |
+| `invalid_store` | The store is not of this account, or not one of the person who is signed in |
+| `store_required` | The person who is signed in has several stores, and the request names none |
+
+`created_by` is the person who made the sale. It is `null` for a sale from a link or an API key.
+
 This is enough to use the API. To detect a real payment and pay the merchant, you need your own testnet accounts: follow [the testnet payments runbook](docs/runbooks/testnet-payments.md).
 
 Register a webhook endpoint (public `https` only). The response is the only one that carries its signing secret, and `GET` and `DELETE /v1/webhook_endpoints` list and remove endpoints. An account holds at most 10; an eleventh is rejected with `webhook_endpoint_limit`. Status changes are recorded as pending deliveries; sending them is not built yet.
