@@ -160,7 +160,7 @@ bunx wrangler tail capipay-api                 # terminal 1
 bunx wrangler secret delete PAYOUT_SECRET      # terminal 2
 ```
 
-Also stop the automatic deployments: `gh workflow disable deploy.yml`. A merge during the stop would deploy new code.
+Also stop the automatic deployments: `gh workflow disable deploy.yml`. A merge during the stop would deploy new code. That does not stop a run that already started: look for one with `gh run list --workflow deploy.yml` and cancel it with `gh run cancel <id>`.
 
 Wrangler asks you to confirm: answer yes. This deploys at once. Payments are still detected, and new payouts wait as `pending`.
 

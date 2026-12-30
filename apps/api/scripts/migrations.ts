@@ -15,8 +15,11 @@ export async function loadMigrations(dir = MIGRATIONS_DIR): Promise<Migration[]>
   return Promise.all(names.map(async (name) => ({ name, sql: await Bun.file(join(dir, name)).text() })));
 }
 
-/** What a line `-- Manual steps: ...` of a migration says: a deployment waits until a person approves it. */
-const manualSteps = ({ sql }: Migration): string | undefined => /^-- Manual steps: *(.+)$/im.exec(sql)?.[1]?.trim();
+/** A line `-- Manual steps: ...` in a migration makes a deployment wait until a person approves it. Returns null without one. */
+function manualSteps({ sql }: Migration): string | null {
+  const mark = /^[ \t]*--[ \t]*manual steps\b:?(.*)$/im.exec(sql);
+  return mark && (mark[1]!.trim() || "see the file");
+}
 
 /** Fails if a deployment must not go on. `pending` are the migrations it would apply. */
 function assertDeployable(migrations: Migration[], applied: Set<string>, pending: Migration[], approved: string[]): void {
@@ -27,7 +30,7 @@ function assertDeployable(migrations: Migration[], applied: Set<string>, pending
   }
   for (const migration of pending) {
     const steps = manualSteps(migration);
-    if (steps && !approved.includes(migration.name)) throw new Error(`${migration.name} needs manual steps: ${steps}`);
+    if (steps !== null && !approved.includes(migration.name)) throw new Error(`${migration.name} needs manual steps: ${steps}`);
   }
 }
 

@@ -10,7 +10,7 @@ type Sleep = (ms: number) => Promise<void>;
 
 const WAIT_MS = 5_000;
 const HEALTH_ATTEMPTS = 12;
-/** 5 minutes: the watcher records how far it read every 30 seconds, and the cron starts it again within a minute. */
+/** 5 minutes, or 10 if the database does not answer: the watcher records how far it read every 30 seconds, and the cron starts it again within a minute. */
 const WATCHER_ATTEMPTS = 60;
 /** The old code can run about 30 seconds more, so what is read before this proves nothing. */
 const OLD_CODE_MS = 60_000;
@@ -60,16 +60,24 @@ if (import.meta.main) {
     process.exit(1);
   }
   const sleep: Sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+  const sql = postgres(databaseUrl, { max: 1, connect_timeout: 5, onnotice: () => {} });
+  // A database that hangs must not hide the problem until the job runs out of time.
+  const read = () =>
+    Promise.race([
+      sql<Progress[]>`select network, watermark from network_watermarks`,
+      sleep(5_000).then((): never => {
+        throw new Error("The database does not answer");
+      }),
+    ]);
   try {
     await checkHealth({ url, fetch: (address) => fetch(address, { signal: AbortSignal.timeout(10_000) }), sleep });
     console.log("The API answers");
-    await checkWatcher({ start, sleep, read: () => sql<Progress[]>`select network, watermark from network_watermarks` });
+    await checkWatcher({ start, sleep, read });
     console.log("The watcher is reading");
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   } finally {
-    await sql.end();
+    await sql.end({ timeout: 5 });
   }
 }

@@ -115,6 +115,14 @@ describe.skipIf(!hasDatabase)("migrate for a deployment", () => {
     expect(await migrate(sql, all, { approved: [] })).toEqual([]);
   });
 
+  test("the mark is enough, wherever the steps are written", async () => {
+    const all = await loadMigrations();
+    for (const mark of ["-- Manual steps:", "-- Manual steps:   ", "--manual steps", "  -- MANUAL STEPS:\r"]) {
+      const next = { name: "9050_mark.sql", sql: `${mark}\n-- Stop the Worker first.\ncreate table marked (id int);` };
+      await expect(migrate(db.sql(), [...all, plain, manual, next], { approved: [] })).rejects.toThrow("9050_mark.sql needs manual steps: see the file");
+    }
+  });
+
   test("a database that is ahead of the code is not touched", async () => {
     const sql = db.sql();
     const next = { name: "9300_next.sql", sql: "create table next_one (id int);" };
