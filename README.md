@@ -84,7 +84,7 @@ Real testnet transactions of the deployed API. The merchant receives what the bu
 | Path | What it is |
 |---|---|
 | [`packages/domain`](packages/domain) | Backend domain: money, memos, the session state machine and payment reconciliation. Pure TypeScript, no framework or SDK imports |
-| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys, sign-in and teams, stores, products and carts, reports, Payment Links and Checkout Sessions, payment detection on Stellar, a double-entry ledger, automatic payouts and signed webhooks with retries |
+| [`apps/api`](apps/api) | HTTP API on Cloudflare Workers: Hono, Postgres (postgres.js), Zod at the boundary. Accounts, API keys with scopes, sign-in and teams, stores, products and carts, reports, Payment Links and Checkout Sessions, payment detection on Stellar, a double-entry ledger, automatic payouts and signed webhooks with retries |
 | [`apps/checkout`](apps/checkout) | Hosted checkout: the page a payment link opens, with the QR code and the live status, and the public shop of a store with its cart |
 | [`apps/merchant`](apps/merchant) | Merchant app: home, charge, sales and reports, products and settings, in English, Spanish and Brazilian Portuguese |
 | [`apps/landing`](apps/landing) | Marketing landing and [documentation](https://capipay.pages.dev/docs) in English, Spanish and Brazilian Portuguese |
@@ -161,10 +161,22 @@ curl -X POST localhost:8787/v1/accounts \
   -H "authorization: Bearer $ADMIN_TOKEN" -d '{"name":"My shop"}'
 ```
 
-Then set a payout address (a Stellar account), create a Payment Link and open it as a buyer:
+That key has the `owner` scope: it can do everything. Give your server a `payments` key instead. It creates links, sessions and stores, changes products and prices, manages the brand, and reads sales and payouts. It cannot change the payout address, the API keys or the webhook endpoints:
 
 ```bash
 API_KEY=cpk_test_...   # the api_key of the answer above
+curl -X POST localhost:8787/v1/api_keys -H "authorization: Bearer $API_KEY" \
+  -d '{"name":"My server","scope":"payments"}'
+curl localhost:8787/v1/api_keys -H "authorization: Bearer $API_KEY"
+KEY_ID=key_...   # the id of the key to revoke, from the list
+curl -X POST localhost:8787/v1/api_keys/$KEY_ID/revoke -H "authorization: Bearer $API_KEY"
+```
+
+A revoked key stops working at once. To rotate a key, create the new one first: the last `owner` key cannot be revoked. An account holds at most 10 active keys.
+
+Then, with the `owner` key, set a payout address (a Stellar account), create a Payment Link and open it as a buyer:
+
+```bash
 curl -X PUT localhost:8787/v1/account/payout_address -H "authorization: Bearer $API_KEY" \
   -d '{"address":"G..."}'
 curl -X POST localhost:8787/v1/payment_links -H "authorization: Bearer $API_KEY" \

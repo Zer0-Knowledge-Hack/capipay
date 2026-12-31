@@ -1,7 +1,7 @@
 import { generateWebhookSecret } from "@capipay/domain";
 import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { ApiError, readJson, type AppEnv } from "./app";
+import { ApiError, readJson, requireOwnerAccess, type AppEnv } from "./app";
 import { newId } from "./auth";
 import type { WebhookDelivery, WebhookEndpoint, WebhookRepository } from "./webhook-repository";
 import { parseMerchantWebhookUrl } from "./webhook-url";
@@ -31,7 +31,7 @@ const deliveryJson = (delivery: WebhookDelivery) => ({
 });
 
 export function mountWebhookRoutes(app: Hono<AppEnv>, { merchant, webhooks }: WebhookRouteDeps): void {
-  app.post("/v1/webhook_endpoints", merchant, async (c) => {
+  app.post("/v1/webhook_endpoints", merchant, requireOwnerAccess, async (c) => {
     const url = parseMerchantWebhookUrl((await readJson(c, createEndpointBody)).url);
     const secret = generateWebhookSecret((length) => crypto.getRandomValues(new Uint8Array(length)));
     const endpoint = await webhooks.createEndpoint({ id: newId("we"), accountId: c.get("accountId"), url, secret });
@@ -39,15 +39,17 @@ export function mountWebhookRoutes(app: Hono<AppEnv>, { merchant, webhooks }: We
     return c.json({ ...endpointJson(endpoint), secret }, 201);
   });
 
-  app.get("/v1/webhook_endpoints", merchant, async (c) => c.json({ data: (await webhooks.listEndpoints(c.get("accountId"))).map(endpointJson) }));
+  app.get("/v1/webhook_endpoints", merchant, requireOwnerAccess, async (c) =>
+    c.json({ data: (await webhooks.listEndpoints(c.get("accountId"))).map(endpointJson) }),
+  );
 
-  app.get("/v1/webhook_endpoints/:id/deliveries", merchant, async (c) => {
+  app.get("/v1/webhook_endpoints/:id/deliveries", merchant, requireOwnerAccess, async (c) => {
     const deliveries = await webhooks.listDeliveries(c.get("accountId"), c.req.param("id"));
     if (!deliveries) throw new ApiError(404, "not_found", "Webhook endpoint not found");
     return c.json({ data: deliveries.map(deliveryJson) });
   });
 
-  app.delete("/v1/webhook_endpoints/:id", merchant, async (c) => {
+  app.delete("/v1/webhook_endpoints/:id", merchant, requireOwnerAccess, async (c) => {
     const id = c.req.param("id");
     if (!(await webhooks.deleteEndpoint(c.get("accountId"), id))) throw new ApiError(404, "not_found", "Webhook endpoint not found");
     return c.json({ id, deleted: true });

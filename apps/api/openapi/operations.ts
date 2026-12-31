@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createEndpointBody } from "../src/webhook-routes";
+import { createKeyBody } from "../src/api-key-routes";
 import { createLinkBody } from "../src/link-routes";
 import { createSessionBody } from "../src/session-routes";
 import { createStoreBody, payoutBody, updateStoreBody } from "../src/routes";
@@ -36,7 +37,7 @@ export interface Operation {
   status: 200 | 201;
   response: z.ZodType | "csv" | "photo";
   /** The codes of its errors by status. 401, 429 and 500 are added to the ones that can have them. */
-  errors?: Partial<Record<400 | 404 | 409 | 410 | 413 | 422, readonly string[]>>;
+  errors?: Partial<Record<400 | 403 | 404 | 409 | 410 | 413 | 422, readonly string[]>>;
 }
 
 type Details = Omit<Operation, "method" | "path" | "tag" | "access" | "limits" | "status"> & { status?: 201 };
@@ -62,6 +63,8 @@ const open = (tag: string, method: Operation["method"], path: string, limits: re
 
 const NOT_FOUND = ["not_found"] as const;
 const INVALID = ["invalid_request"] as const;
+/** The operation needs a key with the `owner` scope. */
+const OWNER = ["insufficient_scope"] as const;
 const OPENING = ["OPEN_IP_LIMITER", "OPEN_LINK_LIMITER", "LINK_SESSION_LIMITER"] as const;
 const payoutsQuery = z.object({
   limit: z.int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
@@ -75,7 +78,29 @@ export const OPERATIONS: readonly Operation[] = [
     description: "A Stellar account with a trustline to USDC. Send a memo if the account is shared, as in an exchange.",
     body: payoutBody,
     response: schemas.account,
-    errors: { 400: INVALID, 422: ["invalid_address", "invalid_memo"] },
+    errors: { 400: INVALID, 403: OWNER, 422: ["invalid_address", "invalid_memo"] },
+  }),
+
+  withKey("API keys", "post", "/v1/api_keys", {
+    summary: "Create an API key",
+    description:
+      "An `owner` key can do everything. A `payments` key is for your server: it takes payments, manages stores, products and the brand, and reads sales and payouts. It cannot change the payout address, the API keys or the webhook endpoints. Up to 10 active keys.",
+    body: createKeyBody,
+    status: 201,
+    response: schemas.newApiKey,
+    errors: { 400: INVALID, 403: OWNER, 422: ["api_key_limit"] },
+  }),
+  withKey("API keys", "get", "/v1/api_keys", {
+    summary: "List your API keys",
+    description: "The oldest first, with the revoked ones. Never the keys themselves.",
+    response: schemas.apiKeys,
+    errors: { 403: OWNER },
+  }),
+  withKey("API keys", "post", "/v1/api_keys/:id/revoke", {
+    summary: "Revoke an API key",
+    description: "It stops working at once. The last active `owner` key cannot be revoked: create another one first.",
+    response: schemas.apiKey,
+    errors: { 403: OWNER, 404: NOT_FOUND, 422: ["last_owner_key"] },
   }),
 
   withKey("Stores", "post", "/v1/stores", {
@@ -163,18 +188,22 @@ export const OPERATIONS: readonly Operation[] = [
     body: createEndpointBody,
     status: 201,
     response: schemas.newWebhookEndpoint,
-    errors: { 400: INVALID, 422: ["invalid_webhook_url", "webhook_endpoint_limit"] },
+    errors: { 400: INVALID, 403: OWNER, 422: ["invalid_webhook_url", "webhook_endpoint_limit"] },
   }),
-  withKey("Webhooks", "get", "/v1/webhook_endpoints", { summary: "List your webhook endpoints", response: schemas.webhookEndpoints }),
+  withKey("Webhooks", "get", "/v1/webhook_endpoints", {
+    summary: "List your webhook endpoints",
+    response: schemas.webhookEndpoints,
+    errors: { 403: OWNER },
+  }),
   withKey("Webhooks", "get", "/v1/webhook_endpoints/:id/deliveries", {
     summary: "List the deliveries of an endpoint, with their attempts",
     response: schemas.webhookDeliveries,
-    errors: { 404: NOT_FOUND },
+    errors: { 403: OWNER, 404: NOT_FOUND },
   }),
   withKey("Webhooks", "delete", "/v1/webhook_endpoints/:id", {
     summary: "Remove a webhook endpoint",
     response: schemas.deletedEndpoint,
-    errors: { 404: NOT_FOUND },
+    errors: { 403: OWNER, 404: NOT_FOUND },
   }),
 
   withKey("Products", "get", "/v1/products", { summary: "List your products", response: schemas.products }),

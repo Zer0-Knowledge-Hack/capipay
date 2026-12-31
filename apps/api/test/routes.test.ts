@@ -16,7 +16,7 @@ describe.skipIf(!hasDatabase)("accounts and stores API", () => {
     const repository = createRepository(db.sql());
     const merchant = requireApiKey({
       apiKeyLimiter: fakeLimiter(),
-      findAccountIdByKeyHash: (hash) => repository.findAccountIdByKeyHash(hash),
+      findApiKeyByHash: (hash) => repository.findApiKeyByHash(hash),
     });
     return createApp((root) => mountRoutes(root, { merchant, staff: merchant, adminToken: ADMIN, repository }));
   };

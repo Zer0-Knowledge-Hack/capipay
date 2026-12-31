@@ -1,4 +1,4 @@
-import { DomainError } from "@capipay/domain";
+import { DomainError, type ApiKeyScope } from "@capipay/domain";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -8,8 +8,11 @@ import type { RateLimiter } from "./env";
 import type { Member } from "./member-repository";
 
 export interface AppEnv {
-  /** `member` is set only for a signed-in person, never for an API key. */
-  Variables: { accountId: string; member?: Member };
+  /**
+   * `member` is set only for a signed-in person, never for an API key. `apiKeyId` and `apiKeyScope` are set only for
+   * an API key, never for a person.
+   */
+  Variables: { accountId: string; member?: Member; apiKeyId?: string; apiKeyScope?: ApiKeyScope };
 }
 
 /** An error meant for the client: its status, code and message are sent as they are. */
@@ -24,10 +27,17 @@ export class ApiError extends Error {
   }
 }
 
+/** An API key that is not revoked. */
+export interface ActiveApiKey {
+  id: string;
+  accountId: string;
+  scope: ApiKeyScope;
+}
+
 export interface ApiKeyDeps {
   /** Requests with an API key: per client IP. Runs before the key is looked up. */
   apiKeyLimiter: RateLimiter;
-  findAccountIdByKeyHash(hash: string): Promise<string | null>;
+  findApiKeyByHash(hash: string): Promise<ActiveApiKey | null>;
 }
 
 /**
@@ -50,12 +60,28 @@ export function requireApiKey(auth: ApiKeyDeps): MiddlewareHandler<AppEnv> {
     const key = parseBearer(c.req.header("authorization"));
     if (key === null || !isApiKeyFormat(key)) throw unauthorized();
     await enforce(auth.apiKeyLimiter, clientIp(c));
-    const accountId = await auth.findAccountIdByKeyHash(await hashApiKey(key));
-    if (accountId === null) throw unauthorized();
-    c.set("accountId", accountId);
+    const found = await auth.findApiKeyByHash(await hashApiKey(key));
+    if (found === null) throw unauthorized();
+    c.set("accountId", found.accountId);
+    c.set("apiKeyId", found.id);
+    c.set("apiKeyScope", found.scope);
     await next();
   };
 }
+
+const insufficientScope = () => new ApiError(403, "insufficient_scope", "This needs an API key with the owner scope");
+
+/** Goes after the merchant check, on whatever a key kept in a merchant's server must not do. A signed-in owner passes. */
+export const requireOwnerAccess: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get("member")?.role !== "owner" && c.get("apiKeyScope") !== "owner") throw insufficientScope();
+  await next();
+};
+
+/** The same, only for an API key: a signed-in person does not manage the keys yet. */
+export const requireOwnerKey: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get("apiKeyScope") !== "owner") throw insufficientScope();
+  await next();
+};
 
 export function requireAdmin(auth: { adminToken: string | null }): MiddlewareHandler<AppEnv> {
   return async (c, next) => {

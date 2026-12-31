@@ -118,6 +118,23 @@ describe.skipIf(!hasDatabase)("0007 keeps existing payout destinations", () => {
   });
 });
 
+describe.skipIf(!hasDatabase)("0013 keeps existing API keys", () => {
+  const db = useTestDatabase("0013");
+
+  test("they become owner keys, so no integration loses access", async () => {
+    const sql = db.sql();
+    await sql`insert into accounts (id, name) values ('acct_1', 'Cafe Lima')`;
+    await sql`insert into api_keys (id, account_id, key_hash) values ('key_1', 'acct_1', ${"a".repeat(64)})`;
+    await migrate(
+      sql,
+      (await loadMigrations()).filter((m) => m.name < "0014"),
+    );
+    expect([...(await sql`select id, name, scope, revoked_at from api_keys`)]).toEqual([
+      { id: "key_1", name: "Initial key", scope: "owner", revoked_at: null },
+    ]);
+  });
+});
+
 describe.skipIf(!hasDatabase)("migrate", () => {
   const db = useTestDatabase();
 

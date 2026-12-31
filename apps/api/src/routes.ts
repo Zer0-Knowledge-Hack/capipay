@@ -1,7 +1,7 @@
 import { formatUsdc, parseCountry, parsePayoutDestination } from "@capipay/domain";
 import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { ApiError, canSeeStore, readJson, requireAdmin, type AppEnv } from "./app";
+import { ApiError, canSeeStore, readJson, requireAdmin, requireOwnerAccess, type AppEnv } from "./app";
 import { generateApiKey, hashApiKey, newId } from "./auth";
 import { STELLAR_TESTNET } from "./networks";
 import { assertCanReceive } from "./link-routes";
@@ -78,7 +78,7 @@ export function mountRoutes(app: Hono<AppEnv>, { merchant, staff, adminToken, re
 
   app.get("/v1/account", merchant, async (c) => c.json(accountJson(await currentAccount(c.get("accountId")))));
 
-  app.put("/v1/account/payout_address", merchant, async (c) => {
+  app.put("/v1/account/payout_address", merchant, requireOwnerAccess, async (c) => {
     const body = await readJson(c, payoutBody);
     const destination = parsePayoutDestination({ address: body.address, memo: body.memo ?? null });
     const account = await repository.setPayoutDestination(c.get("accountId"), STELLAR_TESTNET, destination);

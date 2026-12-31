@@ -1,5 +1,7 @@
 import type { Hono, MiddlewareHandler } from "hono";
 import type { Sql } from "postgres";
+import { createApiKeyRepository } from "./api-key-repository";
+import { mountApiKeyRoutes } from "./api-key-routes";
 import { createApp, requireApiKey, type AppEnv } from "./app";
 import type { Bindings, Config } from "./env";
 import { createGoogleIdentity, googleKeys, type GoogleKeys } from "./google";
@@ -50,7 +52,7 @@ export function buildApp(config: Config, sql: Sql, keys: GoogleKeys = googleKeys
   const owner = requireRole(signedIn, ["owner"]);
   const apiKey = requireApiKey({
     apiKeyLimiter: config.apiKeyLimiter,
-    findAccountIdByKeyHash: (hash) => accounts.findAccountIdByKeyHash(hash),
+    findApiKeyByHash: (hash) => accounts.findApiKeyByHash(hash),
   });
   // An API key, or a signed-in person with one of the roles. A request with an authorization header is never treated as a person's.
   const allow = (...roles: Role[]): MiddlewareHandler<AppEnv> => {
@@ -78,6 +80,7 @@ export function buildApp(config: Config, sql: Sql, keys: GoogleKeys = googleKeys
       hashPin: config.pinSecret === null ? null : createPinHasher(config.pinSecret),
     });
     mountRoutes(app, { merchant, staff, adminToken: config.adminToken, repository: accounts });
+    mountApiKeyRoutes(app, { merchant, keys: createApiKeyRepository(sql) });
     mountWatcherRoutes(app, { adminToken: config.adminToken, watcher: config.paymentWatcher });
     const links = createPaymentLinkRepository(sql);
     mountLinkRoutes(app, { manager, accounts, links });

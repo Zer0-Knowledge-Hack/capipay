@@ -1,4 +1,4 @@
-import { SESSION_STATUSES } from "@capipay/domain";
+import { API_KEY_SCOPES, SESSION_STATUSES } from "@capipay/domain";
 import { z } from "zod";
 
 // The answers of the API, for its OpenAPI description. The tests check every real answer against them, and they
@@ -155,6 +155,20 @@ export const payout = z
   })
   .meta({ id: "Payout" });
 export const payouts = z.strictObject({ data: z.array(payout), has_more: z.boolean() });
+
+const key = {
+  id: id("key"),
+  name: z.string(),
+  scope: z.enum(API_KEY_SCOPES),
+  created_at: date,
+  revoked_at: date.nullable().meta({ description: "Null while the key works." }),
+};
+export const apiKey = z.strictObject(key).meta({ id: "ApiKey" });
+export const apiKeys = listOf(apiKey);
+export const newApiKey = z.strictObject({
+  ...key,
+  api_key: z.string().meta({ description: "The key itself. This is the only answer that has it.", examples: ["cpk_test_…"] }),
+});
 
 const endpoint = { id: id("we"), url: z.url(), created_at: date };
 export const webhookEndpoints = listOf(z.strictObject(endpoint).meta({ id: "WebhookEndpoint" }));
