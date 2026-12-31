@@ -38,6 +38,36 @@ describe("the OpenAPI document", () => {
     );
   });
 
+  test("has the limits of the numbers and carts that the API checks after reading the body", () => {
+    type Schema = {
+      type?: string;
+      minimum?: number;
+      maximum?: number;
+      minItems?: number;
+      maxItems?: number;
+      properties: Record<string, Schema>;
+      items: Schema;
+    };
+    type Operation = { requestBody: { content: Record<string, { schema: Schema }> } };
+    const paths = openApiDocument().paths as Record<string, Record<string, Operation>>;
+    const body = (method: string, path: string) => paths[path]![method]!.requestBody.content["application/json"]!.schema.properties;
+
+    for (const path of ["/v1/checkout_sessions", "/v1/public/shops/{id}/sessions"]) {
+      const { items } = body("post", path);
+      expect(items).toMatchObject({ minItems: 1, maxItems: 50 });
+      expect(items!.items.properties.quantity).toMatchObject({ type: "integer", minimum: 1, maximum: 99 });
+    }
+    for (const [method, path] of [
+      ["post", "/v1/products"],
+      ["put", "/v1/products/{id}"],
+    ] as const) {
+      expect(body(method, path).discount_percent).toMatchObject({ type: "integer", minimum: 0, maximum: 90 });
+    }
+    for (const path of ["/v1/checkout_sessions", "/v1/payment_links"]) {
+      expect(body("post", path).session_ttl_seconds).toMatchObject({ type: "integer", minimum: 300, maximum: 86_400 });
+    }
+  });
+
   test("names each operation once", () => {
     const ids = Object.values(openApiDocument().paths as Record<string, Record<string, { operationId: string }>>).flatMap((path) =>
       Object.values(path).map((o) => o.operationId),

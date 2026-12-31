@@ -494,8 +494,10 @@
                     ]
                   },
                   "session_ttl_seconds": {
-                    "description": "How long a buyer has to pay: from 300 to 86400 seconds.",
-                    "type": "number"
+                    "type": "integer",
+                    "minimum": 300,
+                    "maximum": 86400,
+                    "description": "How long a buyer has to pay: from 300 to 86400 seconds."
                   }
                 },
                 "required": [
@@ -771,14 +773,17 @@
                           "maxLength": 64
                         },
                         "quantity": {
-                          "type": "number"
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
                         }
                       },
                       "required": [
                         "variant_id",
                         "quantity"
                       ]
-                    }
+                    },
+                    "minItems": 1
                   },
                   "store_id": {
                     "type": [
@@ -787,8 +792,10 @@
                     ]
                   },
                   "session_ttl_seconds": {
-                    "description": "How long the buyer has to pay: from 300 to 86400 seconds.",
-                    "type": "number"
+                    "type": "integer",
+                    "minimum": 300,
+                    "maximum": 86400,
+                    "description": "How long the buyer has to pay: from 300 to 86400 seconds."
                   }
                 }
               }
@@ -1542,7 +1549,9 @@
                   },
                   "discount_percent": {
                     "default": 0,
-                    "type": "number"
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 90
                   },
                   "discount_ends_at": {
                     "default": null,
@@ -1693,7 +1702,9 @@
                   },
                   "discount_percent": {
                     "default": 0,
-                    "type": "number"
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 90
                   },
                   "discount_ends_at": {
                     "default": null,
@@ -3703,14 +3714,17 @@
                           "maxLength": 64
                         },
                         "quantity": {
-                          "type": "number"
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
                         }
                       },
                       "required": [
                         "variant_id",
                         "quantity"
                       ]
-                    }
+                    },
+                    "minItems": 1
                   },
                   "expected_total": {
                     "type": "string"

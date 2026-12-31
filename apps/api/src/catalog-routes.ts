@@ -1,4 +1,4 @@
-import { discounted, formatUsdc, MAX_ITEM_QUANTITY, parsePaymentAmount, parseUsdc, validateSessionTtl } from "@capipay/domain";
+import { discounted, formatUsdc, MAX_DISCOUNT_PERCENT, MAX_ITEM_QUANTITY, parsePaymentAmount, parseUsdc, validateSessionTtl } from "@capipay/domain";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -31,7 +31,8 @@ export const productBody = z.object({
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().max(1000).default(""),
   category: z.string().trim().max(50).nullable().default(null),
-  discount_percent: z.number().default(0),
+  // `discounted` checks it: this only describes it.
+  discount_percent: z.number().meta({ type: "integer", minimum: 0, maximum: MAX_DISCOUNT_PERCENT }).default(0),
   discount_ends_at: z.iso.datetime({ offset: true }).nullable().default(null),
   variants: z
     .array(z.object({ id: z.string().optional(), name: z.string().trim().max(60), price: z.string() }))

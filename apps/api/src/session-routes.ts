@@ -6,7 +6,7 @@ import { sha256Hex } from "./auth";
 import { cartBody, priceCart } from "./carts";
 import type { CatalogRepository } from "./catalog-repository";
 import type { PaymentLinkRepository } from "./link-repository";
-import { assertCanReceive } from "./link-routes";
+import { assertCanReceive, sessionTtlLimits } from "./link-routes";
 import type { Repository } from "./repository";
 import type { SessionItem, SessionRepository } from "./session-repository";
 import { createOnce, eventJson, idempotencyKey, insertSession, sessionJson } from "./sessions";
@@ -26,7 +26,10 @@ export const createSessionBody = z
     amount: z.string().optional(),
     items: cartBody.optional(),
     store_id: z.string().nullable().optional(),
-    session_ttl_seconds: z.number().optional().meta({ description: "How long the buyer has to pay: from 300 to 86400 seconds." }),
+    session_ttl_seconds: z
+      .number()
+      .optional()
+      .meta({ ...sessionTtlLimits, description: "How long the buyer has to pay: from 300 to 86400 seconds." }),
   })
   .refine((body) => (body.amount === undefined) !== (body.items === undefined), "Send an amount or items, and not both");
 
