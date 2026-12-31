@@ -1,4 +1,5 @@
 import { SESSION_STATUSES } from "@capipay/domain";
+import { agrees } from "./agreement";
 import type { Shop } from "./cart";
 import type { PublicSession } from "./session";
 
@@ -6,7 +7,11 @@ import type { PublicSession } from "./session";
 export type FailureReason = "link_incomplete" | "not_found" | "link_inactive" | "rate_limited" | "price_changed" | "out_of_stock" | "unavailable";
 
 export class ApiFailure extends Error {
-  constructor(readonly reason: FailureReason) {
+  constructor(
+    readonly reason: FailureReason,
+    /** The answer arrived, but its payment details contradict each other: what was shown before is not safe either. */
+    readonly disagrees = false,
+  ) {
     super(reason);
     this.name = "ApiFailure";
   }
@@ -37,6 +42,7 @@ const CLOCK_TOLERANCE_MS = 3000;
 const hasStrings = (value: unknown, keys: string[]): value is Record<string, string> =>
   typeof value === "object" && value !== null && keys.every((key) => typeof (value as Record<string, unknown>)[key] === "string");
 
+/** Null when a part is missing. Throws when the payment details contradict each other. */
 function parseSession(body: unknown): PublicSession | null {
   if (!hasStrings(body, ["id", "status", "amount", "paid_total", "currency", "expires_at"])) return null;
   if (!(SESSION_STATUSES as readonly string[]).includes(body.status!) || Number.isNaN(Date.parse(body.expires_at!))) return null;
@@ -44,9 +50,10 @@ function parseSession(body: unknown): PublicSession | null {
   if (instructions !== null) {
     if (!hasStrings(instructions, ["network", "destination", "muxed_destination", "amount", "asset_code", "asset_issuer", "memo", "sep7_uri"]))
       return null;
-    if (!instructions.sep7_uri!.startsWith("web+stellar:pay?")) return null;
   }
-  return body as unknown as PublicSession;
+  const session = body as unknown as PublicSession;
+  if (!agrees(session)) throw new ApiFailure("unavailable", true);
+  return session;
 }
 
 function parseShop(body: unknown): Shop | null {
@@ -90,7 +97,11 @@ export function createApi(
 
   return {
     openLink: (linkId) => request("POST", `payment_links/${linkId}/sessions`, parseSession),
-    getSession: (sessionId) => request("GET", `checkout_sessions/${sessionId}`, parseSession),
+    getSession: async (sessionId) => {
+      const session = await request("GET", `checkout_sessions/${sessionId}`, parseSession);
+      if (session.id !== sessionId) throw new ApiFailure("unavailable", true);
+      return session;
+    },
     getShop: (shopId) => request("GET", `shops/${shopId}`, parseShop),
     buy: (shopId, items, total, key) => request("POST", `shops/${shopId}/sessions`, parseSession, { items, expected_total: total }, key),
     now: () => clock() + (offset ?? 0),

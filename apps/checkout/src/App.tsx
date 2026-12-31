@@ -9,7 +9,7 @@ import { linkPath, parseRoute, sessionPath, shopPath, type Route } from "./route
 import { forgetCart, ShopPage } from "./shop";
 import type { Shop } from "./cart";
 import { viewOf, type PublicSession } from "./session";
-import { afterFailure, type State } from "./state";
+import { onFailure, type State } from "./state";
 import { useExtensionPay } from "./use-extension-pay";
 
 const HOME = "https://capipay.pages.dev";
@@ -32,15 +32,11 @@ function useCheckout(route: Route): State {
     let stopWatching = () => {};
     setState({ kind: "loading" });
 
-    const follow = (sessionId: string, first?: PublicSession) => {
-      let session = first;
+    const follow = (sessionId: string) => {
       const watcher = watchSession({
         load: () => api.getSession(sessionId),
-        onSession: (next) => {
-          session = next;
-          setState({ kind: "session", session, offline: false });
-        },
-        onFailure: ({ reason }) => setState(afterFailure(session, reason)),
+        onSession: (session) => setState({ kind: "session", session, offline: false }),
+        onFailure: (failure) => setState((shown) => onFailure(shown, failure)),
         timers,
       });
       const onVisible = () => document.visibilityState === "visible" && watcher.wake();
@@ -63,7 +59,7 @@ function useCheckout(route: Route): State {
           // A reload must come back to this session instead of opening another one.
           history.replaceState({ linkId: route.id }, "", sessionPath(session.id) + location.search);
           setState({ kind: "session", session, offline: false });
-          follow(session.id, session);
+          follow(session.id);
         },
         ({ reason }: { reason: FailureReason }) => !left && setState({ kind: "failed", reason, page: "link" }),
       );

@@ -156,7 +156,8 @@ describe("a session that can be paid", () => {
     test(`the asset issuer is in its own closed section, which says when to use it (${lang})`, () => {
       const t = DICTS[lang];
       const [before, section] = render(session(), { lang }).split(`<details><summary>${t.checkAsset("USDC")}</summary>`);
-      expect(before).not.toContain(INSTRUCTIONS.asset_issuer);
+      // The link of the wallet button has it, but nobody reads that.
+      expect(before!.replaceAll(/ href="[^"]*"/g, "")).not.toContain(INSTRUCTIONS.asset_issuer);
       expect(section).toContain(t.checkAssetWhen("USDC"));
       expect(section).toContain(INSTRUCTIONS.asset_issuer);
     });

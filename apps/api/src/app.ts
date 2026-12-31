@@ -117,9 +117,16 @@ const HTTP_ERRORS: Partial<Record<number, { code: string; message: string }>> = 
   413: { code: "payload_too_large", message: "Payload Too Large" },
 };
 
+/** On every answer, unless its route sets its own. They carry payment details, and once an API key or a webhook secret: no browser or proxy may keep them. */
+export const ANSWER_HEADERS = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+
 /** The root app: error format, 404s and health. `mount` adds the routes. */
 export function createApp(mount: (app: Hono<AppEnv>) => void = () => {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  app.use(async (c, next) => {
+    await next();
+    for (const [name, value] of Object.entries(ANSWER_HEADERS)) if (!c.res.headers.has(name)) c.header(name, value);
+  });
   app.onError((error, c) => {
     if (error instanceof ApiError) return c.json(errorBody(error.code, error.message), error.status);
     if (error instanceof DomainError) {
