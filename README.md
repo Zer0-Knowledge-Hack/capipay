@@ -161,7 +161,7 @@ curl -X POST localhost:8787/v1/accounts \
   -H "authorization: Bearer $ADMIN_TOKEN" -d '{"name":"My shop"}'
 ```
 
-That key has the `owner` scope: it can do everything. Give your server a `payments` key instead. It creates links, sessions and stores, but it cannot change the payout address, the API keys or the webhook endpoints:
+That key has the `owner` scope: it can do everything. Give your server a `payments` key instead. It creates links, sessions and stores, changes products and prices, manages the brand, and reads sales and payouts. It cannot change the payout address, the API keys or the webhook endpoints:
 
 ```bash
 API_KEY=cpk_test_...   # the api_key of the answer above

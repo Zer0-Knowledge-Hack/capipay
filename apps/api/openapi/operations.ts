@@ -84,7 +84,7 @@ export const OPERATIONS: readonly Operation[] = [
   withKey("API keys", "post", "/v1/api_keys", {
     summary: "Create an API key",
     description:
-      "An `owner` key can do everything. A `payments` key is for your server: it cannot change the payout address, the API keys or the webhook endpoints. Up to 10 active keys.",
+      "An `owner` key can do everything. A `payments` key is for your server: it takes payments, manages stores, products and the brand, and reads sales and payouts. It cannot change the payout address, the API keys or the webhook endpoints. Up to 10 active keys.",
     body: createKeyBody,
     status: 201,
     response: schemas.newApiKey,

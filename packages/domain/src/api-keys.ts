@@ -1,14 +1,15 @@
 import { DomainError } from "./errors";
 
 /**
- * What an API key may do. `payments` is for a merchant's server: it takes payments. Only `owner` also changes where
+ * What an API key may do. `payments` is for a merchant's server: it takes payments, and also manages
+ * stores, products and the brand, and reads sales and payouts. Only `owner` also changes where
  * the money goes, the API keys and the webhook endpoints.
  */
 export const API_KEY_SCOPES = ["owner", "payments"] as const;
 
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
-/** Proposed default, not a product decision yet. */
+/** Decided in #102. */
 export const MAX_ACTIVE_API_KEYS = 10;
 
 /** Throws when an account that already has `active` keys cannot add another. */
