@@ -4,10 +4,13 @@ import { INSTRUCTIONS, LINK_ID, NOW, session, SESSION_ID } from "./fixtures";
 
 const answering = (status: number, body: unknown, headers: Record<string, string> = {}) => {
   const requests: string[] = [];
-  const api = createApi(async (url, init) => {
-    requests.push(`${init?.method ?? "GET"} ${url}`);
-    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
-  }, () => NOW);
+  const api = createApi(
+    async (url, init) => {
+      requests.push(`${init?.method ?? "GET"} ${url}`);
+      return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
+    },
+    () => NOW,
+  );
   return { api, requests };
 };
 
@@ -19,14 +22,24 @@ describe("api", () => {
     expect(requests).toEqual([`POST /v1/public/payment_links/${LINK_ID}/sessions`, `GET /v1/public/checkout_sessions/${SESSION_ID}`]);
   });
 
-  for (const [status, reason] of [[404, "not_found"], [410, "link_inactive"], [429, "rate_limited"], [500, "unavailable"]] as const) {
+  for (const [status, reason] of [
+    [404, "not_found"],
+    [410, "link_inactive"],
+    [429, "rate_limited"],
+    [500, "unavailable"],
+  ] as const) {
     test(`a ${status} is ${reason}`, async () => {
       await expect(answering(status, { error: {} }).api.openLink(LINK_ID)).rejects.toMatchObject({ reason });
     });
   }
 
   test("the code of the API says why a cart was refused", async () => {
-    for (const [code, reason] of [["price_changed", "price_changed"], ["item_unavailable", "out_of_stock"], ["out_of_stock", "out_of_stock"], ["x", "unavailable"]] as const) {
+    for (const [code, reason] of [
+      ["price_changed", "price_changed"],
+      ["item_unavailable", "out_of_stock"],
+      ["out_of_stock", "out_of_stock"],
+      ["x", "unavailable"],
+    ] as const) {
       await expect(answering(422, { error: { code } }).api.buy("store_a", [], "1.00", "key")).rejects.toMatchObject({ reason });
     }
   });
@@ -41,7 +54,12 @@ describe("api", () => {
   });
 
   test("a broken connection or an answer that is not a session is unavailable", async () => {
-    const offline = createApi(async () => { throw new TypeError("offline"); }, () => NOW);
+    const offline = createApi(
+      async () => {
+        throw new TypeError("offline");
+      },
+      () => NOW,
+    );
     await expect(offline.getSession(SESSION_ID)).rejects.toMatchObject({ reason: "unavailable" });
     const bad = [
       "<html>",

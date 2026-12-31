@@ -1,4 +1,5 @@
-export type Route = { kind: "link"; id: string } | { kind: "session"; id: string } | { kind: "shop"; id: string } | { kind: "incomplete" } | { kind: "unknown" };
+export type Route =
+  { kind: "link"; id: string } | { kind: "session"; id: string } | { kind: "shop"; id: string } | { kind: "incomplete" } | { kind: "unknown" };
 
 /** What every link ID has after `plink_`: 16 random bytes in base32. */
 const LINK_ID = "plink_[a-z2-7]{26}";

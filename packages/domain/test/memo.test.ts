@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { MAX_MEMO_ID, generateMemoId, isValidMemoId } from "../src";
 
-const fixed = (...bytes: number[]) => () => Uint8Array.from(bytes);
+const fixed =
+  (...bytes: number[]) =>
+  () =>
+    Uint8Array.from(bytes);
 
 describe("generateMemoId", () => {
   test("reads 8 random bytes as a big-endian number", () => {

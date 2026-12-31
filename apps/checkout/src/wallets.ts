@@ -42,7 +42,9 @@ type Ask = () => Promise<unknown>;
 
 /** What the other extensions put in the page. Their calls follow the modules of Stellar Wallets Kit 2.8.0. */
 interface Injected {
-  hanaWallet?: { stellar?: { getPublicKey: Ask; signTransaction(request: { xdr: string; accountToSign: string; networkPassphrase: string }): Promise<unknown> } };
+  hanaWallet?: {
+    stellar?: { getPublicKey: Ask; signTransaction(request: { xdr: string; accountToSign: string; networkPassphrase: string }): Promise<unknown> };
+  };
   rabet?: { connect: Ask; sign(xdr: string, network: "testnet"): Promise<unknown> };
   kleverWallet?: { stellar?: { getAddress: Ask; signTransaction(xdr: string, options: SignOptions): Promise<unknown> } };
   $onekey?: { stellar?: { getPublicKey: Ask; signTransaction(xdr: string, options: SignOptions): Promise<unknown> } };
@@ -60,7 +62,12 @@ async function ask(request: Ask, ...keys: string[]): Promise<WalletAnswer> {
   }
 }
 
-function injected<T>(name: string, find: () => T | undefined, connect: (api: T) => Promise<unknown>, sign: (api: T, xdr: string, options: SignOptions) => Promise<unknown>): BrowserWallet {
+function injected<T>(
+  name: string,
+  find: () => T | undefined,
+  connect: (api: T) => Promise<unknown>,
+  sign: (api: T, xdr: string, options: SignOptions) => Promise<unknown>,
+): BrowserWallet {
   return {
     name,
     installed: async () => !!find(),
@@ -72,13 +79,37 @@ function injected<T>(name: string, find: () => T | undefined, connect: (api: T) 
 }
 
 export const injectedWallets = (page: Injected): BrowserWallet[] => [
-  injected("Hana", () => page.hanaWallet?.stellar, (api) => api.getPublicKey(), (api, xdr, { address, networkPassphrase }) =>
-    api.signTransaction({ xdr, accountToSign: address, networkPassphrase })),
+  injected(
+    "Hana",
+    () => page.hanaWallet?.stellar,
+    (api) => api.getPublicKey(),
+    (api, xdr, { address, networkPassphrase }) => api.signTransaction({ xdr, accountToSign: address, networkPassphrase }),
+  ),
   // Payments are on testnet only (see NETWORKS in extension.ts).
-  injected("Rabet", () => page.rabet, (api) => api.connect(), (api, xdr) => api.sign(xdr, "testnet")),
-  injected("Klever", () => page.kleverWallet?.stellar, (api) => api.getAddress(), (api, xdr, options) => api.signTransaction(xdr, options)),
-  injected("OneKey", () => page.$onekey?.stellar, (api) => api.getPublicKey(), (api, xdr, options) => api.signTransaction(xdr, options)),
-  injected("Bitget Wallet", () => page.bitkeep?.stellar, (api) => api.connect(), (api, xdr, options) => api.signTransaction(xdr, options)),
+  injected(
+    "Rabet",
+    () => page.rabet,
+    (api) => api.connect(),
+    (api, xdr) => api.sign(xdr, "testnet"),
+  ),
+  injected(
+    "Klever",
+    () => page.kleverWallet?.stellar,
+    (api) => api.getAddress(),
+    (api, xdr, options) => api.signTransaction(xdr, options),
+  ),
+  injected(
+    "OneKey",
+    () => page.$onekey?.stellar,
+    (api) => api.getPublicKey(),
+    (api, xdr, options) => api.signTransaction(xdr, options),
+  ),
+  injected(
+    "Bitget Wallet",
+    () => page.bitkeep?.stellar,
+    (api) => api.connect(),
+    (api, xdr, options) => api.signTransaction(xdr, options),
+  ),
 ];
 
 /**

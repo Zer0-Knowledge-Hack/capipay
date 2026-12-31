@@ -69,7 +69,15 @@ export function createWebhookRepository(sql: Sql): WebhookRepository {
       const [endpoint] = await sql`select 1 from webhook_endpoints where id = ${endpointId} and account_id = ${accountId}`;
       if (!endpoint) return null;
       const rows = await sql<
-        { id: string; session_id: string; payload: string; status: WebhookDelivery["status"]; created_at: Date; next_attempt_at: Date; attempts: string }[]
+        {
+          id: string;
+          session_id: string;
+          payload: string;
+          status: WebhookDelivery["status"];
+          created_at: Date;
+          next_attempt_at: Date;
+          attempts: string;
+        }[]
       >`
         select d.id, s.session_id, d.payload, d.status, d.created_at, d.next_attempt_at,
           (select coalesce(json_agg(json_build_object('attemptedAt', a.attempted_at, 'responseStatus', a.response_status,

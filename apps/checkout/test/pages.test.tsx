@@ -8,10 +8,19 @@ import type { PublicSession } from "../src/session";
 import type { ExtensionStatus } from "../src/attempts";
 import { INSTRUCTIONS, NOW, session } from "./fixtures";
 
-const render = (s: PublicSession, { now = NOW, offline = false, lang = "en" as (typeof LANGS)[number], restart = undefined as string | undefined } = {}) =>
-  renderToStaticMarkup(<SessionPage t={DICTS[lang]} session={s} now={now} offline={offline} restartHref={restart} />);
+const render = (
+  s: PublicSession,
+  { now = NOW, offline = false, lang = "en" as (typeof LANGS)[number], restart = undefined as string | undefined } = {},
+) => renderToStaticMarkup(<SessionPage t={DICTS[lang]} session={s} now={now} offline={offline} restartHref={restart} />);
 
-const PAY_DETAILS = [INSTRUCTIONS.muxed_destination, INSTRUCTIONS.destination, INSTRUCTIONS.asset_issuer, INSTRUCTIONS.memo, "web+stellar", "<svg class=\"qr\""];
+const PAY_DETAILS = [
+  INSTRUCTIONS.muxed_destination,
+  INSTRUCTIONS.destination,
+  INSTRUCTIONS.asset_issuer,
+  INSTRUCTIONS.memo,
+  "web+stellar",
+  '<svg class="qr"',
+];
 
 describe("a session that can be paid", () => {
   for (const lang of LANGS) {
@@ -118,7 +127,9 @@ describe("a session that can be paid", () => {
 
   test("that help is hidden unless the main pointer is a mouse, so phones do not show it", async () => {
     const css = await Bun.file(new URL("../src/app.css", import.meta.url)).text();
-    expect(css).toMatch(/^\.computer-only \{ display: none; \}\s+@media \(hover: hover\) and \(pointer: fine\) \{ \.computer-only \{ display: block; \} \}/m);
+    expect(css).toMatch(
+      /^\.computer-only \{\s*display: none;\s*\}\s+@media \(hover: hover\) and \(pointer: fine\) \{\s*\.computer-only \{\s*display: block;\s*\}\s*\}/m,
+    );
   });
 
   for (const lang of LANGS) {
@@ -126,7 +137,8 @@ describe("a session that can be paid", () => {
       const t = DICTS[lang];
       const html = render(session(), { lang });
       expect(html).toContain(t.testPayment);
-      for (const detail of ['class="amount"', INSTRUCTIONS.muxed_destination, 'class="qr"']) expect(html.indexOf(t.testPayment)).toBeLessThan(html.indexOf(detail));
+      for (const detail of ['class="amount"', INSTRUCTIONS.muxed_destination, 'class="qr"'])
+        expect(html.indexOf(t.testPayment)).toBeLessThan(html.indexOf(detail));
       expect(render(session({ instructions: { ...INSTRUCTIONS, network: "mainnet" } }), { lang })).not.toContain(t.testPayment);
     });
 
@@ -176,7 +188,8 @@ describe("a session that can be paid", () => {
   });
 
   test("every state has a heading", () => {
-    for (const status of ["pending", "partially_paid", "paid", "expired", "late_payment"] as const) expect(render(session({ status }))).toContain("<h1");
+    for (const status of ["pending", "partially_paid", "paid", "expired", "late_payment"] as const)
+      expect(render(session({ status }))).toContain("<h1");
   });
 
   test("says when the connection is lost", () => {

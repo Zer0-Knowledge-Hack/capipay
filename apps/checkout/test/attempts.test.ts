@@ -13,10 +13,14 @@ function buyer(wallets = ["Varial"]) {
     paid,
     dueChanged: attempts.dueChanged,
     press: (name?: string) =>
-      attempts.pay(wallets.map((w) => ({ name: w })), name, (wallet) => {
-        paid.push(wallet.name);
-        return new Promise((resolve, reject) => ends.push((o) => (o instanceof Error ? reject(o) : resolve(o))));
-      }),
+      attempts.pay(
+        wallets.map((w) => ({ name: w })),
+        name,
+        (wallet) => {
+          paid.push(wallet.name);
+          return new Promise((resolve, reject) => ends.push((o) => (o instanceof Error ? reject(o) : resolve(o))));
+        },
+      ),
     finish: async (outcome: PayOutcome | Error) => {
       ends.shift()!(outcome);
       await new Promise((done) => setTimeout(done));

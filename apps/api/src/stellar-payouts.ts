@@ -1,4 +1,12 @@
-import { formatUsdc, parseUsdc, PaymentSourceError, TESTNET_NETWORK_PASSPHRASE, USDC_DECIMALS, type PayoutChannel, type PayoutMemo } from "@capipay/domain";
+import {
+  formatUsdc,
+  parseUsdc,
+  PaymentSourceError,
+  TESTNET_NETWORK_PASSPHRASE,
+  USDC_DECIMALS,
+  type PayoutChannel,
+  type PayoutMemo,
+} from "@capipay/domain";
 import { Account, Asset, Keypair, Memo, Operation, Transaction, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
 import { createHorizonClient, HorizonError, horizonError, latestLedger, type HorizonFetch } from "./horizon";
@@ -35,9 +43,7 @@ const ownAccountBody = accountBody.extend({
   subentry_count: z.number().int(),
   num_sponsoring: z.number().int(),
   num_sponsored: z.number().int(),
-  balances: z.array(
-    accountBody.shape.balances.element.extend({ asset_type: z.string(), selling_liabilities: z.string().optional() }),
-  ),
+  balances: z.array(accountBody.shape.balances.element.extend({ asset_type: z.string(), selling_liabilities: z.string().optional() })),
 });
 const transactionBody = z.object({ successful: z.boolean(), result_xdr: z.string() });
 
@@ -144,7 +150,8 @@ export function createStellarPayouts(options: StellarPayoutOptions): PayoutChann
       if (previous !== null && isBehind(own, account, previous, now())) {
         throw new PaymentSourceError("Horizon is behind the last payout: signing waits until it catches up", null);
       }
-      if (parseUsdc(trustlineOf(own, asset)?.balance ?? "0") < amount) throw new Error(`CapiPay does not hold enough ${asset.getCode()} to send this payout`);
+      if (parseUsdc(trustlineOf(own, asset)?.balance ?? "0") < amount)
+        throw new Error(`CapiPay does not hold enough ${asset.getCode()} to send this payout`);
       // Without the fee the network refuses the transaction, and one that is signed holds the queue until it expires.
       // No payout can be sent until the account gets XLM, so the whole queue waits, not just this payout.
       if (spendableXlm(own) < BigInt(MAX_FEE_STROOPS)) {

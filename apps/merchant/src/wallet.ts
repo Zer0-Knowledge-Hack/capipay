@@ -31,7 +31,10 @@ export async function createWallet(request: Send = send): Promise<{ address: str
   const res = await request(`${HORIZON}/accounts/${address}`);
   if (!res.ok) throw new Error(`Horizon answered ${res.status}`);
   const { sequence } = (await res.json()) as { sequence: string };
-  const tx = new TransactionBuilder(new Account(address, sequence), { fee: String(Number(BASE_FEE) * 100), networkPassphrase: TESTNET_NETWORK_PASSPHRASE })
+  const tx = new TransactionBuilder(new Account(address, sequence), {
+    fee: String(Number(BASE_FEE) * 100),
+    networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
+  })
     .addOperation(Operation.changeTrust({ asset: new Asset(USDC.code, USDC.issuer) }))
     .setTimeout(60)
     .build();

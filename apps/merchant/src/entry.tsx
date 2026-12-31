@@ -11,7 +11,12 @@ export function Join({ token, onEnter }: { token: string; onEnter: Enter }) {
   const invitation = useLoad(() => api.invitation(token));
   const [pin, setPin] = useState("");
   const { busy, failure, run } = useAction();
-  if (invitation.failure === "not_found" || invitation.failure === "invalid_request") return <section className="card"><p>{t.joinGone}</p></section>;
+  if (invitation.failure === "not_found" || invitation.failure === "invalid_request")
+    return (
+      <section className="card">
+        <p>{t.joinGone}</p>
+      </section>
+    );
   return (
     <Loaded of={invitation}>
       {({ account, name, role }) => (
@@ -21,7 +26,9 @@ export function Join({ token, onEnter }: { token: string; onEnter: Enter }) {
           <Form onSubmit={() => void run(async () => onEnter(await api.accept(token, pin)))}>
             <PinField label={t.pin} value={pin} onChange={setPin} />
             <Failure code={failure === "invalid_request" ? "weak_pin" : failure} />
-            <button className="button" disabled={busy || pin.length < 6}>{t.join}</button>
+            <button type="submit" className="button" disabled={busy || pin.length < 6}>
+              {t.join}
+            </button>
           </Form>
         </section>
       )}
@@ -33,10 +40,18 @@ export function SignIn({ onEnter }: { onEnter: Enter }) {
   const device = useLoad(api.device);
   const [other, setOther] = useState(false);
   // Without the list of people there is still Google. Whoever only has a PIN needs the list, so it can be asked for again.
-  if (device.failure !== null) return <><Loaded of={device}>{() => null}</Loaded><Google onEnter={onEnter} /></>;
+  if (device.failure !== null)
+    return (
+      <>
+        <Loaded of={device}>{() => null}</Loaded>
+        <Google onEnter={onEnter} />
+      </>
+    );
   return (
     <Loaded of={device}>
-      {(people) => (people.length > 0 && !other ? <Pin people={people} onEnter={onEnter} onOther={() => setOther(true)} /> : <Google onEnter={onEnter} />)}
+      {(people) =>
+        people.length > 0 && !other ? <Pin people={people} onEnter={onEnter} onOther={() => setOther(true)} /> : <Google onEnter={onEnter} />
+      }
     </Loaded>
   );
 }
@@ -56,13 +71,27 @@ function Pin({ people, onEnter, onOther }: { people: { id: string; name: string 
         <Form onSubmit={() => void enter()}>
           <PinField label={t.pin} value={pin} onChange={setPin} current autoFocus />
           <Failure code={failure} />
-          <button className="button" disabled={busy || pin.length < 6}>{t.enter}</button>
+          <button type="submit" className="button" disabled={busy || pin.length < 6}>
+            {t.enter}
+          </button>
         </Form>
       ) : (
-        <div className="people">{people.map((p) => <button key={p.id} type="button" className="button button--quiet" onClick={() => setPerson(p)}>{p.name}</button>)}</div>
+        <div className="people">
+          {people.map((p) => (
+            <button key={p.id} type="button" className="button button--quiet" onClick={() => setPerson(p)}>
+              {p.name}
+            </button>
+          ))}
+        </div>
       )}
-      {person && people.length > 1 && <button type="button" className="text" onClick={() => (setPerson(null), setPin(""))}>{t.whoIsIt}</button>}
-      <button type="button" className="text" onClick={onOther}>{t.otherAccount}</button>
+      {person && people.length > 1 && (
+        <button type="button" className="text" onClick={() => (setPerson(null), setPin(""))}>
+          {t.whoIsIt}
+        </button>
+      )}
+      <button type="button" className="text" onClick={onOther}>
+        {t.otherAccount}
+      </button>
     </section>
   );
 }
@@ -95,11 +124,15 @@ function Google({ onEnter }: { onEnter: Enter }) {
     api.startGoogle().then(
       ({ client_id, nonce }) => {
         if (left || !place.current) return;
-        return googleButton(place.current, { clientId: client_id, nonce, lang, onCredential: (answer) => void send(answer) }).catch(() => !left && setBlocked(true));
+        return googleButton(place.current, { clientId: client_id, nonce, lang, onCredential: (answer) => void send(answer) }).catch(
+          () => !left && setBlocked(true),
+        );
       },
       (error: unknown) => !left && setFailure(error instanceof ApiFailure ? error.code : "other"),
     );
-    return () => void (left = true);
+    return () => {
+      left = true;
+    };
   }, [lang, attempt, signingUp]);
 
   const signUp = async () => {
@@ -120,7 +153,9 @@ function Google({ onEnter }: { onEnter: Enter }) {
         <Form onSubmit={() => void run(signUp)}>
           <Field label={t.businessName} value={business} onChange={setBusiness} autoComplete="organization" />
           <Failure code={failure} />
-          <button className="button" disabled={busy || !business.trim()}>{t.createAccount}</button>
+          <button type="submit" className="button" disabled={busy || !business.trim()}>
+            {t.createAccount}
+          </button>
         </Form>
       </section>
     );
@@ -130,9 +165,17 @@ function Google({ onEnter }: { onEnter: Enter }) {
       <h1>{t.welcome}</h1>
       <p>{t.signInIntro}</p>
       <div ref={place} className="google" />
-      {blocked && <p className="failure" role="alert">{t.googleFailed}</p>}
+      {blocked && (
+        <p className="failure" role="alert">
+          {t.googleFailed}
+        </p>
+      )}
       <Failure code={failure} />
-      {(blocked || failure) && <button type="button" className="text" onClick={() => (setFailure(null), setAttempt(attempt + 1))}>{t.retry}</button>}
+      {(blocked || failure) && (
+        <button type="button" className="text" onClick={() => (setFailure(null), setAttempt(attempt + 1))}>
+          {t.retry}
+        </button>
+      )}
     </section>
   );
 }

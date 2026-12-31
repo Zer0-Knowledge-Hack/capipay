@@ -21,13 +21,17 @@ export interface Product {
   variants: Variant[];
 }
 export interface Shop {
-  store: { id: string; name: string; business: string; country: string | null; /** Missing in an older API. */ description?: string };
+  store: { id: string; name: string; business: string; country: string | null /** Missing in an older API. */; description?: string };
   products: Product[];
 }
 
 /** Quantity of each variant. */
 export type Cart = Readonly<Record<string, number>>;
-export interface CartLine { product: Product; variant: Variant; quantity: number }
+export interface CartLine {
+  product: Product;
+  variant: Variant;
+  quantity: number;
+}
 
 export function withQuantity(cart: Cart, variant: Variant, quantity: number): Cart {
   const { [variant.id]: _, ...rest } = cart;
@@ -51,7 +55,8 @@ export const totalOf = (lines: CartLine[]): string =>
   formatUsdc(lines.reduce((sum, { variant, quantity }) => sum + parseUsdc(variant.price) * BigInt(quantity), 0n));
 
 /** What one line of a payment adds up to. */
-export const lineTotal = ({ unit_price, quantity }: { unit_price: string; quantity: number }): string => formatUsdc(parseUsdc(unit_price) * BigInt(quantity));
+export const lineTotal = ({ unit_price, quantity }: { unit_price: string; quantity: number }): string =>
+  formatUsdc(parseUsdc(unit_price) * BigInt(quantity));
 
 export const toItems = (lines: CartLine[]) => lines.map(({ variant, quantity }) => ({ variant_id: variant.id, quantity }));
 

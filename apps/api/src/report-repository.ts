@@ -268,7 +268,10 @@ export function createReportRepository(sql: Sql): ReportRepository {
         order by l.created_at, a.id
       `;
       const brand = rows.find((r) => r.is_brand);
-      return { brand: brand ? { name: brand.name } : null, franchises: rows.filter((r) => !r.is_brand).map(({ id, name, since }) => ({ id, name, since })) };
+      return {
+        brand: brand ? { name: brand.name } : null,
+        franchises: rows.filter((r) => !r.is_brand).map(({ id, name, since }) => ({ id, name, since })),
+      };
     },
 
     async createBrandInvitation(brandId, tokenHash, ttlSeconds) {
@@ -297,7 +300,8 @@ export function createReportRepository(sql: Sql): ReportRepository {
         `;
         if (!invitation) return "gone";
         if (invitation.used_by !== null) {
-          const same = await tx`select 1 from brand_links where account_id = ${accountId} and account_id = ${invitation.used_by} and brand_account_id = ${invitation.brand_account_id}`;
+          const same =
+            await tx`select 1 from brand_links where account_id = ${accountId} and account_id = ${invitation.used_by} and brand_account_id = ${invitation.brand_account_id}`;
           return same.length > 0 ? "joined" : "gone";
         }
         const linked = await tx`

@@ -36,7 +36,10 @@ function useCheckout(route: Route): State {
       let session = first;
       const watcher = watchSession({
         load: () => api.getSession(sessionId),
-        onSession: (next) => setState({ kind: "session", session: (session = next), offline: false }),
+        onSession: (next) => {
+          session = next;
+          setState({ kind: "session", session, offline: false });
+        },
         onFailure: ({ reason }) => setState(afterFailure(session, reason)),
         timers,
       });
@@ -104,7 +107,7 @@ export function App() {
   const t = DICTS[lang];
   const view = state.kind === "session" ? viewOf(state.session, now) : null;
   const failure = state.kind === "failed" ? failureCopy(t, { reason: state.reason, kind: state.page, online }) : null;
-  const title = view ? t.views[view].label : failure?.title ?? (route.kind === "shop" ? t.shop.title : t.loading);
+  const title = view ? t.views[view].label : (failure?.title ?? (route.kind === "shop" ? t.shop.title : t.loading));
   // A shop is the place of its merchant: CapiPay only takes the payment.
   const inShop = route.kind === "shop" && closed === null;
 
@@ -142,9 +145,17 @@ export function App() {
   }, [unavailable, online]);
 
   return (
-    <div className={`page page--${inShop ? "shop" : view ?? state.kind}`}>
+    <div className={`page page--${inShop ? "shop" : (view ?? state.kind)}`}>
       <header>
-        {!inShop && <><LakePattern /><span className="lockup"><img src={markCrema} alt="" width="52" />CapiPay</span></>}
+        {!inShop && (
+          <>
+            <LakePattern />
+            <span className="lockup">
+              <img src={markCrema} alt="" width="52" />
+              CapiPay
+            </span>
+          </>
+        )}
         <select
           aria-label={t.language}
           value={lang}
@@ -155,20 +166,51 @@ export function App() {
             history.replaceState(history.state, "", location.pathname + searchWithLang(location.search, next));
           }}
         >
-          {LANGS.map((code) => <option key={code} value={code}>{LANG_NAMES[code]}</option>)}
+          {LANGS.map((code) => (
+            <option key={code} value={code}>
+              {LANG_NAMES[code]}
+            </option>
+          ))}
         </select>
       </header>
       <main>
-        {route.kind === "shop" && (closed
-          ? <FailurePage t={t} reason={closed} kind="shop" online={online} onRetry={restart} />
-          : <ShopPage key={route.id} t={t} api={api} shopId={route.id} lang={lang} onOpen={setShop} onSession={(session) => openSession(route.id, session)} onFailure={setClosed} />)}
-        {route.kind !== "shop" && state.kind === "loading" && <section className="card summary" role="status"><p>{t.loading}</p></section>}
+        {route.kind === "shop" &&
+          (closed ? (
+            <FailurePage t={t} reason={closed} kind="shop" online={online} onRetry={restart} />
+          ) : (
+            <ShopPage
+              key={route.id}
+              t={t}
+              api={api}
+              shopId={route.id}
+              lang={lang}
+              onOpen={setShop}
+              onSession={(session) => openSession(route.id, session)}
+              onFailure={setClosed}
+            />
+          ))}
+        {route.kind !== "shop" && state.kind === "loading" && (
+          <section className="card summary" role="status">
+            <p>{t.loading}</p>
+          </section>
+        )}
         {state.kind === "failed" && <FailurePage t={t} reason={state.reason} kind={state.page} online={online} onRetry={restart} />}
         {state.kind === "session" && (
-          <SessionPage t={t} session={state.session} now={now} offline={state.offline} restartHref={origin} fromShop={shopId !== undefined} seller={shopName} extension={extension} />
+          <SessionPage
+            t={t}
+            session={state.session}
+            now={now}
+            offline={state.offline}
+            restartHref={origin}
+            fromShop={shopId !== undefined}
+            seller={shopName}
+            extension={extension}
+          />
         )}
       </main>
-      <footer>{t.verifiedBy} <a href={HOME}>CapiPay</a></footer>
+      <footer>
+        {t.verifiedBy} <a href={HOME}>CapiPay</a>
+      </footer>
     </div>
   );
 }

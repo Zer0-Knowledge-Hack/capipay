@@ -64,7 +64,12 @@ describe.skipIf(!hasDatabase)("webhooks", () => {
   test("a merchant creates, lists and deletes its endpoints; the secret is shown once", async () => {
     const { api_key } = await newMerchant();
     const created = await register(api_key);
-    expect(created).toEqual({ id: expect.stringMatching(/^we_/), url: URL_A, created_at: expect.any(String), secret: expect.stringMatching(/^whsec_/) });
+    expect(created).toEqual({
+      id: expect.stringMatching(/^we_/),
+      url: URL_A,
+      created_at: expect.any(String),
+      secret: expect.stringMatching(/^whsec_/),
+    });
     // The secret is usable to sign.
     expect(await signWebhook(created.secret, "msg_1", 1, "{}")).toStartWith("v1,");
 
@@ -153,13 +158,22 @@ describe.skipIf(!hasDatabase)("webhooks", () => {
     // Never opened by the buyer, so one payment takes it from created through pending to paid.
     const onTime = await openSession(api_key);
     await pay(onTime.id, 50_000_000n, "301");
-    expect(await events()).toEqual([["created", "0.00"], ["pending", "0.00"], ["paid", "5.00"]]);
+    expect(await events()).toEqual([
+      ["created", "0.00"],
+      ["pending", "0.00"],
+      ["paid", "5.00"],
+    ]);
 
     await db.sql()`delete from webhook_deliveries where endpoint_id = ${endpoint.id}`;
     const late = await openSession(api_key);
     // Paid an hour from now, past its expiry, before the sweep saw it.
     await pay(late.id, 50_000_000n, "302", new Date(Date.now() + 3_600_000));
-    expect(await events()).toEqual([["created", "0.00"], ["expired", "0.00"], ["late_payment", "5.00"], ["paid", "5.00"]]);
+    expect(await events()).toEqual([
+      ["created", "0.00"],
+      ["expired", "0.00"],
+      ["late_payment", "5.00"],
+      ["paid", "5.00"],
+    ]);
   });
 
   test("expiry creates a delivery", async () => {

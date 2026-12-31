@@ -9,12 +9,9 @@ describe("parseUsdc", () => {
     expect(parseUsdc("0.0000001")).toBe(1n);
   });
 
-  test.each(["", " 1", "1 ", "-1", "+1", "1e3", ".5", "5.", "01", "1,5", "0.12345678", "abc"])(
-    "rejects %p",
-    (input) => {
-      expect(() => parseUsdc(input)).toThrow(DomainError);
-    },
-  );
+  test.each(["", " 1", "1 ", "-1", "+1", "1e3", ".5", "5.", "01", "1,5", "0.12345678", "abc"])("rejects %p", (input) => {
+    expect(() => parseUsdc(input)).toThrow(DomainError);
+  });
 
   test("rejects a whole part longer than any int64 amount before parsing it", () => {
     expect(() => parseUsdc("1".repeat(10_000))).toThrow(DomainError);

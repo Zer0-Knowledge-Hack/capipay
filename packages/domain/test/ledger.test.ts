@@ -67,15 +67,33 @@ describe("settle", () => {
 
   test("the excess is measured across networks, and a small one goes with the part it was paid with", () => {
     const nets = (base: string) =>
-      settle({ ...input, held: [{ ...STELLAR, amount: parseUsdc("10.00") }, { ...BASE, amount: parseUsdc(base) }] }).map((p) => p.net);
+      settle({
+        ...input,
+        held: [
+          { ...STELLAR, amount: parseUsdc("10.00") },
+          { ...BASE, amount: parseUsdc(base) },
+        ],
+      }).map((p) => p.net);
     expect(nets("8.05")).toEqual([parseUsdc("9.90"), parseUsdc("7.97")]);
     expect(nets("8.10")).toEqual([parseUsdc("9.90"), parseUsdc("7.92")]);
-    const [first, ...rest] = settle({ ...input, held: [{ ...STELLAR, amount: parseUsdc("18.05") }, { ...BASE, amount: parseUsdc("0.05") }] });
+    const [first, ...rest] = settle({
+      ...input,
+      held: [
+        { ...STELLAR, amount: parseUsdc("18.05") },
+        { ...BASE, amount: parseUsdc("0.05") },
+      ],
+    });
     expect([first!.gross, rest]).toEqual([parseUsdc("18.00"), []]);
   });
 
   test("a session paid on two networks settles each part where it was paid", () => {
-    const parts = settle({ ...input, held: [{ ...STELLAR, amount: parseUsdc("10.00") }, { ...BASE, amount: parseUsdc("9.00") }] });
+    const parts = settle({
+      ...input,
+      held: [
+        { ...STELLAR, amount: parseUsdc("10.00") },
+        { ...BASE, amount: parseUsdc("9.00") },
+      ],
+    });
     expect(parts.map((p) => [p.network, p.gross, p.net])).toEqual([
       ["stellar:testnet", parseUsdc("10.00"), parseUsdc("9.90")],
       ["eip155:84532", parseUsdc("8.00"), parseUsdc("7.92")],
@@ -83,7 +101,14 @@ describe("settle", () => {
   });
 
   test("no part is created for a balance that is not needed or is empty", () => {
-    const parts = settle({ ...input, held: [{ ...BASE, amount: 0n }, { ...STELLAR, amount: parseUsdc("18.00") }, { ...BASE, amount: 5n }] });
+    const parts = settle({
+      ...input,
+      held: [
+        { ...BASE, amount: 0n },
+        { ...STELLAR, amount: parseUsdc("18.00") },
+        { ...BASE, amount: 5n },
+      ],
+    });
     expect(parts.map((p) => p.network)).toEqual(["stellar:testnet"]);
   });
 

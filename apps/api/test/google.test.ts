@@ -46,7 +46,10 @@ describe("Google's keys", () => {
   test("are kept for as long as Google says", async () => {
     let calls = 0;
     let now = 0;
-    const keys = createGoogleKeys(async () => (calls++, answer("public, max-age=60, must-revalidate")), () => now);
+    const keys = createGoogleKeys(
+      async () => (calls++, answer("public, max-age=60, must-revalidate")),
+      () => now,
+    );
     await keys();
     now = 59_000;
     expect(await keys()).toHaveLength(1);

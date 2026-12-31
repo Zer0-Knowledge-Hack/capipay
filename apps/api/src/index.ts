@@ -9,8 +9,7 @@ export { PayoutSender } from "./payout-sender";
 export { PaymentWatcher } from "./watcher";
 export { WebhookDispatcher } from "./webhook-dispatcher";
 
-const internalError = () =>
-  Response.json({ error: { code: "internal_error", message: "Something went wrong" } }, { status: 500 });
+const internalError = () => Response.json({ error: { code: "internal_error", message: "Something went wrong" } }, { status: 500 });
 
 /** Starts the alarm loop of a Durable Object if it is not running. */
 async function ensureLoop(namespace: AlarmNamespace | undefined, binding: string, name: "watcher" | "sender" | "dispatcher"): Promise<void> {

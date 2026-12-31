@@ -12,7 +12,16 @@ export const ptBR: Dict = {
   name: "Nome",
   roles: { owner: "Dono", manager: "Gerente", cashier: "Caixa" },
   nav: { home: "Início", charge: "Cobrar", sales: "Vendas", products: "Produtos", settings: "Ajustes" },
-  tabs: { charge: "Cobrar agora", links: "Links de pagamento", sales: "Todas as vendas", reports: "Relatórios", stores: "Lojas", team: "Equipe", wallet: "Recebimentos", account: "Seu acesso" },
+  tabs: {
+    charge: "Cobrar agora",
+    links: "Links de pagamento",
+    sales: "Todas as vendas",
+    reports: "Relatórios",
+    stores: "Lojas",
+    team: "Equipe",
+    wallet: "Recebimentos",
+    account: "Seu acesso",
+  },
   menu: "Menu",
 
   welcome: "Receba em USDC. Seu negócio segue em frente.",
@@ -182,8 +191,14 @@ export const ptBR: Dict = {
   online: "Online",
   status: "Status",
   statuses: {
-    created: "Criada", pending: "Aguardando o pagamento", partially_paid: "Paga em parte", paid: "Paga", expired: "Expirada",
-    late_payment: "Paga com atraso", refunded: "Reembolsada", partially_refunded: "Reembolsada em parte",
+    created: "Criada",
+    pending: "Aguardando o pagamento",
+    partially_paid: "Paga em parte",
+    paid: "Paga",
+    expired: "Expirada",
+    late_payment: "Paga com atraso",
+    refunded: "Reembolsada",
+    partially_refunded: "Reembolsada em parte",
   },
   download: "Baixar CSV",
   more: "Ver mais",
@@ -201,7 +216,8 @@ export const ptBR: Dict = {
   franchiseLink: "Envie este link ao dono. Funciona uma única vez, por 7 dias.",
   franchiseRemoveSure: (name) => `Remover ${name}? Você não vai mais ver os totais dela.`,
   brandJoinTitle: (name) => `Entre em ${name}`,
-  brandJoinIntro: (name) => `${name} vai ver quanto você vende no total, por loja e por país. Nunca vê sua equipe nem cada venda, e nunca toca no seu dinheiro. Você pode sair quando quiser.`,
+  brandJoinIntro: (name) =>
+    `${name} vai ver quanto você vende no total, por loja e por país. Nunca vê sua equipe nem cada venda, e nunca toca no seu dinheiro. Você pode sair quando quiser.`,
   brandAccept: "Aceitar",
 
   errors: {

@@ -72,15 +72,32 @@ export function App() {
   let body: ReactNode;
   // An invitation wins over the current session: a store's device may belong to somebody else.
   if (token !== null) body = <Join token={token} onEnter={enter} />;
-  else if (session.kind === "loading") body = <p className="note" role="status">{t.loading}</p>;
+  else if (session.kind === "loading")
+    body = (
+      <p className="note" role="status">
+        {t.loading}
+      </p>
+    );
   else if (session.kind === "failed") {
-    body = <section className="card"><p>{errorText(t, session.code)}</p><button type="button" className="button" onClick={load}>{t.retry}</button></section>;
+    body = (
+      <section className="card">
+        <p>{errorText(t, session.code)}</p>
+        <button type="button" className="button" onClick={load}>
+          {t.retry}
+        </button>
+      </section>
+    );
   } else if (session.kind === "out") body = <SignIn onEnter={enter} />;
   else {
     const { profile } = session;
     body = (
       <Signed
-        profile={profile} page={pageOf(path, profile.member.role)} sale={chargeOf(path)} brand={brand} go={go} onLeave={() => (setSession({ kind: "out" }), go("/"))}
+        profile={profile}
+        page={pageOf(path, profile.member.role)}
+        sale={chargeOf(path)}
+        brand={brand}
+        go={go}
+        onLeave={() => (setSession({ kind: "out" }), go("/"))}
         onMember={(member) => setSession({ kind: "in", profile: { ...profile, member } })}
       />
     );
@@ -91,9 +108,20 @@ export function App() {
       <div className="page">
         <header>
           <LakePattern />
-          <span className="lockup"><img src={markCrema} alt="" width="44" />CapiPay</span>
-          <select aria-label={t.language} value={lang} onChange={(event) => (setLang(event.target.value as Lang), saveLang(event.target.value as Lang))}>
-            {LANGS.map((code) => <option key={code} value={code}>{LANG_NAMES[code]}</option>)}
+          <span className="lockup">
+            <img src={markCrema} alt="" width="44" />
+            CapiPay
+          </span>
+          <select
+            aria-label={t.language}
+            value={lang}
+            onChange={(event) => (setLang(event.target.value as Lang), saveLang(event.target.value as Lang))}
+          >
+            {LANGS.map((code) => (
+              <option key={code} value={code}>
+                {LANG_NAMES[code]}
+              </option>
+            ))}
           </select>
         </header>
         {body && (signedIn ? body : <main className="entry">{body}</main>)}
@@ -135,17 +163,30 @@ function Signed({ profile, page, sale, brand, go, onLeave, onMember }: SignedPro
       <nav aria-label={t.menu}>
         {sectionsFor(member.role).map((section) => {
           const path = pathOf(tabsOf(section, member.role)[0]!);
-          return <a key={section} href={path} onClick={follow(path)} aria-current={section === sectionOf(page) ? "page" : undefined}><Icon of={section} />{nameOf(section)}</a>;
+          return (
+            <a key={section} href={path} onClick={follow(path)} aria-current={section === sectionOf(page) ? "page" : undefined}>
+              <Icon of={section} />
+              {nameOf(section)}
+            </a>
+          );
         })}
       </nav>
-      {joining !== null && <main><JoinBrand key={joining} token={joining} onDone={() => go("/stores")} /></main>}
+      {joining !== null && (
+        <main>
+          <JoinBrand key={joining} token={joining} onDone={() => go("/stores")} />
+        </main>
+      )}
       <main hidden={joining !== null} className={["home", "sales", "reports", "products"].includes(page) ? "wide" : undefined}>
         {page !== "home" && (
           <div className="top">
             <h1>{title}</h1>
             {tabs.length > 1 && (
               <div className="subnav">
-                {tabs.map((tab) => <a key={tab} href={pathOf(tab)} onClick={follow(pathOf(tab))} aria-current={tab === page ? "page" : undefined}>{t.tabs[tab as keyof typeof t.tabs]}</a>)}
+                {tabs.map((tab) => (
+                  <a key={tab} href={pathOf(tab)} onClick={follow(pathOf(tab))} aria-current={tab === page ? "page" : undefined}>
+                    {t.tabs[tab as keyof typeof t.tabs]}
+                  </a>
+                ))}
               </div>
             )}
           </div>

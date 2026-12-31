@@ -34,11 +34,15 @@ From the repository root (Bun 1.4.2):
 
 ```bash
 bun install --frozen-lockfile
+bun run format:check
+bun run lint
 bun run typecheck
 bun run test
 ```
 
 `bun run demo` makes real payments on Stellar testnet against the deployed API. It is not part of the checks: run it only to try the whole flow.
+
+`bun run format` applies the formatting. Biome (`biome.jsonc`) covers `apps/`, `packages/` and the root JSON files, including `apps/landing`; `.github/scripts`, `docs/` and `odd/` are out of scope.
 
 The checkout is part of the root workspace: `cd apps/checkout && bun run build`. `bun run dev` needs the API running (`apps/api`). The merchant app works the same way (`cd apps/merchant`), on port 5174; its sign-in needs `GOOGLE_CLIENT_ID` and `PIN_SECRET` in the API.
 

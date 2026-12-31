@@ -49,7 +49,9 @@ function CopyRow({ t, label, value, copyValue = value, note }: { t: Dict; label:
     <div className="row">
       <dt>{label}</dt>
       <dd>
-        <span ref={valueRef} className="data">{value}</span>
+        <span ref={valueRef} className="data">
+          {value}
+        </span>
         <button type="button" className="copy" onClick={copy} aria-label={copied ? t.copied : t.copyLabel(label)}>
           {copied ? t.copied : t.copy}
         </button>
@@ -64,8 +66,14 @@ function ExtensionButton({ t, extension: { status, wallets, pay } }: { t: Dict; 
   if (status === "choosing") {
     return (
       <>
-        <p className="note" role="status">{t.extension.choose}</p>
-        {wallets.map((name) => <button key={name} type="button" className="button" onClick={() => pay(name)}>{name}</button>)}
+        <p className="note" role="status">
+          {t.extension.choose}
+        </p>
+        {wallets.map((name) => (
+          <button key={name} type="button" className="button" onClick={() => pay(name)}>
+            {name}
+          </button>
+        ))}
       </>
     );
   }
@@ -73,8 +81,12 @@ function ExtensionButton({ t, extension: { status, wallets, pay } }: { t: Dict; 
   const text = status === "idle" ? help : t.extension[status];
   return (
     <>
-      <button type="button" className="button" onClick={() => pay()} disabled={isBusy(status)}>{t.extension.pay}</button>
-      <p className="note" role="status">{text}</p>
+      <button type="button" className="button" onClick={() => pay()} disabled={isBusy(status)}>
+        {t.extension.pay}
+      </button>
+      <p className="note" role="status">
+        {text}
+      </p>
     </>
   );
 }
@@ -86,7 +98,9 @@ export function WalletNotOpened({ t, amount, address }: { t: Dict; amount: strin
   return (
     <div className="warning not-opened">
       <p>{t.walletNotOpened(amount)}</p>
-      <button type="button" className="copy" onClick={copy}>{copied ? t.copied : t.copyAddress}</button>
+      <button type="button" className="copy" onClick={copy}>
+        {copied ? t.copied : t.copyAddress}
+      </button>
     </div>
   );
 }
@@ -114,7 +128,9 @@ function PayDetails({ t, instructions, extension }: { t: Dict; instructions: Ins
         {/* Not while a payment may be on its way: this would make another one. */}
         {!paying && (
           <>
-            <a className="button" href={uri} onClick={onOpenWallet}>{t.openWallet}</a>
+            <a className="button" href={uri} onClick={onOpenWallet}>
+              {t.openWallet}
+            </a>
             {!notOpened && <p className="note computer-only">{t.openWalletHelp}</p>}
           </>
         )}
@@ -128,19 +144,27 @@ function PayDetails({ t, instructions, extension }: { t: Dict; instructions: Ins
         <ol className="steps">
           <li>
             <p>{t.stepAddress}</p>
-            <dl><CopyRow t={t} label={t.addressWithMemo} value={muxed} /></dl>
+            <dl>
+              <CopyRow t={t} label={t.addressWithMemo} value={muxed} />
+            </dl>
           </li>
-          <li><p>{t.chooseAsset(asset)}</p></li>
+          <li>
+            <p>{t.chooseAsset(asset)}</p>
+          </li>
           <li>
             <p>{t.stepAmount}</p>
-            <dl><CopyRow t={t} label={t.amountToSend} value={`${amount} ${asset}`} copyValue={amount} /></dl>
+            <dl>
+              <CopyRow t={t} label={t.amountToSend} value={`${amount} ${asset}`} copyValue={amount} />
+            </dl>
           </li>
         </ol>
         <p className="warning">{t.networkOnly(asset)}</p>
         <dl>
           <div className="row">
             <dt>{t.network}</dt>
-            <dd><span className="data">Stellar ({network})</span></dd>
+            <dd>
+              <span className="data">Stellar ({network})</span>
+            </dd>
           </div>
         </dl>
         {/* Closed at first: this address without its memo is a payment we cannot match. */}
@@ -155,7 +179,9 @@ function PayDetails({ t, instructions, extension }: { t: Dict; instructions: Ins
         <details>
           <summary>{t.checkAsset(asset)}</summary>
           <p>{t.checkAssetWhen(asset)}</p>
-          <dl><CopyRow t={t} label={t.assetIssuer} value={issuer} /></dl>
+          <dl>
+            <CopyRow t={t} label={t.assetIssuer} value={issuer} />
+          </dl>
         </details>
       </section>
     </>
@@ -193,31 +219,65 @@ export function SessionPage({ t, session, now, offline, restartHref, fromShop = 
       {instructions?.network === "testnet" && <p className="warning notice">{t.testPayment}</p>}
       <section className={instructions ? "card summary summary--payable" : "card summary"}>
         <StateOrnament view={view} />
-        {seller && <p className="note seller">{t.shop.buyingAt} <strong>{seller}</strong></p>}
+        {seller && (
+          <p className="note seller">
+            {t.shop.buyingAt} <strong>{seller}</strong>
+          </p>
+        )}
         {/* Announced when the state changes. The countdown stays out of it. */}
         <div role="status">
-          {copy.title === copy.label ? <h1 className="label">{copy.label}</h1> : <><p className="label">{copy.label}</p><h1>{copy.title}</h1></>}
+          {copy.title === copy.label ? (
+            <h1 className="label">{copy.label}</h1>
+          ) : (
+            <>
+              <p className="label">{copy.label}</p>
+              <h1>{copy.title}</h1>
+            </>
+          )}
           {text && <p>{text}</p>}
         </div>
         <p className="amount">{instructions ? `${instructions.amount} ${instructions.asset_code}` : amount}</p>
         {instructions && (
           <p className="timer">
             <span>{t.timeLeft}</span>
-            <span className="data" role="timer">{formatRemaining(Date.parse(session.expires_at) - now)}</span>
+            <span className="data" role="timer">
+              {formatRemaining(Date.parse(session.expires_at) - now)}
+            </span>
           </p>
         )}
-        {instructions && Date.parse(session.expires_at) - now < HURRY_MS && <p className="hurry" role="alert">{t.hurry}</p>}
+        {instructions && Date.parse(session.expires_at) - now < HURRY_MS && (
+          <p className="hurry" role="alert">
+            {t.hurry}
+          </p>
+        )}
         {instructions && <p className="note">{t.keepOpen}</p>}
         {session.items && (
           <ul className="lines" aria-label={t.shop.cart}>
             {session.items.map((item, i) => (
-              <li key={i}><span>{item.quantity} × {item.name} {item.variant_name}</span><span className="data">{lineTotal(item)}</span></li>
+              <li key={i}>
+                <span>
+                  {item.quantity} × {item.name} {item.variant_name}
+                </span>
+                <span className="data">{lineTotal(item)}</span>
+              </li>
             ))}
           </ul>
         )}
-        {offline && <p className="note offline" role="alert">{t.offline}</p>}
-        {view === "expired" && nothingPaid && restartHref && <a className="button" href={restartHref}>{t.restart}</a>}
-        {view === "paid" && fromShop && restartHref && <a className="button" href={restartHref}>{t.shop.again}</a>}
+        {offline && (
+          <p className="note offline" role="alert">
+            {t.offline}
+          </p>
+        )}
+        {view === "expired" && nothingPaid && restartHref && (
+          <a className="button" href={restartHref}>
+            {t.restart}
+          </a>
+        )}
+        {view === "paid" && fromShop && restartHref && (
+          <a className="button" href={restartHref}>
+            {t.shop.again}
+          </a>
+        )}
       </section>
       {instructions && <PayDetails t={t} instructions={instructions} extension={extension} />}
     </>
@@ -250,7 +310,11 @@ function PasteLink({ t }: { t: Dict }) {
       <p id="paste-result" className={linkId ? "note good" : "note"} role="status">
         {text.trim() && (linkId ? t.pastedComplete : t.pastedIncomplete)}
       </p>
-      {linkId && <button type="submit" className="button">{t.openPayment}</button>}
+      {linkId && (
+        <button type="submit" className="button">
+          {t.openPayment}
+        </button>
+      )}
     </form>
   );
 }
@@ -270,7 +334,11 @@ function RetryButton({ t, wait, onRetry }: { t: Dict; wait: number; onRetry(): v
     }, 1000);
     return () => clearInterval(timer);
   }, [wait]);
-  return <button type="button" className="button" disabled={left > 0} onClick={onRetry}>{left > 0 ? t.retryIn(formatRemaining(left)) : t.retry}</button>;
+  return (
+    <button type="button" className="button" disabled={left > 0} onClick={onRetry}>
+      {left > 0 ? t.retryIn(formatRemaining(left)) : t.retry}
+    </button>
+  );
 }
 
 export interface Failure {

@@ -120,7 +120,9 @@ export function createTeamRepository(sql: Sql): TeamRepository {
     },
 
     async findInvitation(tokenHash) {
-      const [row] = await sql<InvitationRow[]>`${invitations} where i.token_hash = ${tokenHash} and i.accepted_at is null and i.expires_at > clock_timestamp()`;
+      const [row] = await sql<
+        InvitationRow[]
+      >`${invitations} where i.token_hash = ${tokenHash} and i.accepted_at is null and i.expires_at > clock_timestamp()`;
       return row ? toInvitation(row) : null;
     },
 

@@ -1,0 +1,52 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  // One config for the backend workspace and apps/landing. .github/scripts, docs and odd are out of scope.
+  "files": { "includes": ["apps/**/*.{ts,tsx,js,css,json,jsonc}", "packages/**/*.{ts,json}", "*.{json,jsonc}"] },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 150,
+    // CRLF on Windows (core.autocrlf=true checkouts), LF elsewhere.
+    "lineEnding": "auto"
+  },
+  "javascript": {
+    "formatter": { "quoteStyle": "double", "semicolons": "always", "trailingCommas": "all" }
+  },
+  "linter": {
+    "rules": {
+      "style": { "noNonNullAssertion": "off" },
+      "complexity": {
+        "noCommaOperator": "off",
+        // Math.min and Math.max do not accept bigint, which is how money is typed.
+        "useMathMinMax": "off"
+      },
+      // TypeScript's strict mode already checks implicit any.
+      "suspicious": { "noImplicitAnyLet": "off" }
+    }
+  },
+  "overrides": [
+    {
+      // Spies and loose response bodies are deliberate in tests.
+      "includes": ["**/test/**"],
+      "linter": { "rules": { "suspicious": { "noAssignInExpressions": "off", "noExplicitAny": "off" } } }
+    },
+    {
+      // Fixing these changes landing markup or the CSS cascade, so it is left to a behavior change.
+      "includes": ["apps/landing/**"],
+      "linter": {
+        "rules": {
+          "a11y": { "noSvgWithoutTitle": "off", "useSemanticElements": "off", "useValidAnchor": "off" }
+        }
+      }
+    },
+    {
+      // Reordering rules or dropping !important changes the cascade, so it is left to a behavior change.
+      "includes": ["apps/**/*.css"],
+      "linter": {
+        "rules": { "style": { "noDescendingSpecificity": "off" }, "complexity": { "noImportantStyles": "off" } }
+      }
+    }
+  ],
+  "assist": { "enabled": false }
+}

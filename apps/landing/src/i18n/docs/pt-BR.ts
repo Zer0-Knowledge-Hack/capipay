@@ -61,7 +61,9 @@ export const ptBR: DocsDict = {
                 `Abra o [pagamento de teste](${DEMO}) e pague. A página muda para pago sozinha.`,
               ],
             },
-            { note: `Não tem wallet? Clone o [repositório](${REPOSITORY}#how-to-run) e execute \`bun run demo\`: ele faz um pagamento real na testnet com um único comando.` },
+            {
+              note: `Não tem wallet? Clone o [repositório](${REPOSITORY}#how-to-run) e execute \`bun run demo\`: ele faz um pagamento real na testnet com um único comando.`,
+            },
           ],
         },
       ],
@@ -99,7 +101,7 @@ export const ptBR: DocsDict = {
             { code: "create", label: "Criar uma sessão" },
             {
               list: [
-                "`amount` é um texto, nunca um número: `\"25.00\"`. O mínimo é 0.10 USDC.",
+                '`amount` é um texto, nunca um número: `"25.00"`. O mínimo é 0.10 USDC.',
                 "`session_ttl_seconds` é opcional: de 300 a 86400. Sem ele, uma sessão dura 10 minutos.",
                 "`Idempotency-Key` permite tentar de novo sem risco. Por 24 horas, a mesma chave com a mesma requisição devolve a mesma sessão.",
                 "`store_id` é opcional. Sem ele, a venda pertence à sua loja principal.",

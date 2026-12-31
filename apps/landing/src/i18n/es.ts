@@ -4,8 +4,7 @@ import type { Dict } from "./en";
 export const es: Dict = {
   meta: {
     title: "CapiPay · Pagos en USDC verificados en Stellar",
-    description:
-      "Links de pago y API en USDC sobre Stellar para comercios de Latinoamérica. Verificados en la red, directo a tu wallet.",
+    description: "Links de pago y API en USDC sobre Stellar para comercios de Latinoamérica. Verificados en la red, directo a tu wallet.",
   },
   header: {
     skip: "Saltar al contenido",

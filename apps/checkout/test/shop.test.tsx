@@ -7,8 +7,12 @@ import { categoriesOf } from "../src/picker";
 import { ShopIdentity } from "../src/shop";
 import { NOW, session } from "./fixtures";
 
-const shop = (store: Partial<Shop["store"]> = {}): Shop => ({ store: { id: "store_a", name: "Centro", business: "Cafe Lima", country: "PE", ...store }, products: [] });
-const identity = (lang: (typeof LANGS)[number], store?: Partial<Shop["store"]>) => renderToStaticMarkup(<ShopIdentity t={DICTS[lang]} lang={lang} shop={shop(store)} />);
+const shop = (store: Partial<Shop["store"]> = {}): Shop => ({
+  store: { id: "store_a", name: "Centro", business: "Cafe Lima", country: "PE", ...store },
+  products: [],
+});
+const identity = (lang: (typeof LANGS)[number], store?: Partial<Shop["store"]>) =>
+  renderToStaticMarkup(<ShopIdentity t={DICTS[lang]} lang={lang} shop={shop(store)} />);
 
 test("a shop says whose it is, where it is, what it sells and that it is a test", () => {
   for (const lang of LANGS) {

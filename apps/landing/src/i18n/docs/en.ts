@@ -2,12 +2,7 @@ import type { SnippetId } from "../../docs/snippets";
 
 /** Text can have `code` and [links](https://...). */
 export type Block =
-  | string
-  | { steps: string[] }
-  | { list: string[] }
-  | { note: string }
-  | { code: SnippetId; label: string }
-  | { head: string[]; rows: string[][] };
+  string | { steps: string[] } | { list: string[] } | { note: string } | { code: SnippetId; label: string } | { head: string[]; rows: string[][] };
 export interface DocsDict {
   title: string;
   description: string;
@@ -26,7 +21,8 @@ const REPOSITORY = "https://github.com/Zer0-Knowledge-Hack/capipay";
 export const en: DocsDict = {
   title: "Documentation · CapiPay",
   description: "Charge in USDC on Stellar with CapiPay: without code, with a link, or from your own system with the API.",
-  intro: "Charge in USDC on Stellar: without code, with a link, or from your own system. Everything here runs on Stellar testnet, with no real money.",
+  intro:
+    "Charge in USDC on Stellar: without code, with a link, or from your own system. Everything here runs on Stellar testnet, with no real money.",
   contents: "Contents",
   copy: "Copy",
   copied: "Copied",
@@ -79,7 +75,9 @@ export const en: DocsDict = {
                 `Open the [test payment](${DEMO}) and pay it. The page changes to paid by itself.`,
               ],
             },
-            { note: `No wallet? Clone the [repository](${REPOSITORY}#how-to-run) and run \`bun run demo\`: it makes a real payment on testnet with one command.` },
+            {
+              note: `No wallet? Clone the [repository](${REPOSITORY}#how-to-run) and run \`bun run demo\`: it makes a real payment on testnet with one command.`,
+            },
           ],
         },
       ],
@@ -117,7 +115,7 @@ export const en: DocsDict = {
             { code: "create", label: "Create a session" },
             {
               list: [
-                "`amount` is a text, never a number: `\"25.00\"`. The minimum is 0.10 USDC.",
+                '`amount` is a text, never a number: `"25.00"`. The minimum is 0.10 USDC.',
                 "`session_ttl_seconds` is optional: from 300 to 86400. Without it, a session lasts 10 minutes.",
                 "`Idempotency-Key` makes it safe to try again. For 24 hours, the same key with the same request returns the same session.",
                 "`store_id` is optional. Without it, the sale belongs to your main store.",

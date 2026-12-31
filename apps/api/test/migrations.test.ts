@@ -23,13 +23,37 @@ describe.skipIf(!hasDatabase)("0005 keeps existing sessions and payments", () =>
     const row = { transaction_hash: "tx", amount: "100000000", ledger_closed_at: new Date("2026-12-20T03:10:00Z") };
     const none = { session_id: null, asset_code: null, asset_issuer: null, memo_type: null, memo: null };
     const old = [
-      { ...row, ...none, id: "pay_1", horizon_operation_id: "1", session_id: "cs_1", asset_code: "USDC", asset_issuer: "GA", memo_type: "id", memo, unallocated_reason: null },
+      {
+        ...row,
+        ...none,
+        id: "pay_1",
+        horizon_operation_id: "1",
+        session_id: "cs_1",
+        asset_code: "USDC",
+        asset_issuer: "GA",
+        memo_type: "id",
+        memo,
+        unallocated_reason: null,
+      },
       { ...row, ...none, id: "pay_2", horizon_operation_id: "2", unallocated_reason: "wrong_asset" },
-      { ...row, ...none, id: "pay_3", horizon_operation_id: "3", asset_code: "USDC", asset_issuer: "GA", memo_type: "text", memo: "hi", unallocated_reason: "unknown_memo" },
+      {
+        ...row,
+        ...none,
+        id: "pay_3",
+        horizon_operation_id: "3",
+        asset_code: "USDC",
+        asset_issuer: "GA",
+        memo_type: "text",
+        memo: "hi",
+        unallocated_reason: "unknown_memo",
+      },
     ];
     for (const payment of old) await sql`insert into payments ${sql(payment)}`;
 
-    await migrate(sql, (await loadMigrations()).filter((m) => m.name < "0006"));
+    await migrate(
+      sql,
+      (await loadMigrations()).filter((m) => m.name < "0006"),
+    );
 
     expect([...(await sql`select * from session_references`)]).toEqual([
       { session_id: "cs_1", network: "stellar:testnet", type: "memo_id", value: memo },
@@ -40,9 +64,36 @@ describe.skipIf(!hasDatabase)("0005 keeps existing sessions and payments", () =>
     `;
     const now = { network: "stellar:testnet", amount: "100000000", settled_at: row.ledger_closed_at };
     expect([...rows]).toEqual([
-      { ...now, id: "pay_1", operation_id: "1", session_id: "cs_1", asset: "USDC:GA", reference_type: "memo_id", reference_value: memo, unallocated_reason: null },
-      { ...now, id: "pay_2", operation_id: "2", session_id: null, asset: "native", reference_type: null, reference_value: null, unallocated_reason: "wrong_asset" },
-      { ...now, id: "pay_3", operation_id: "3", session_id: null, asset: "USDC:GA", reference_type: "memo_text", reference_value: "hi", unallocated_reason: "unknown_reference" },
+      {
+        ...now,
+        id: "pay_1",
+        operation_id: "1",
+        session_id: "cs_1",
+        asset: "USDC:GA",
+        reference_type: "memo_id",
+        reference_value: memo,
+        unallocated_reason: null,
+      },
+      {
+        ...now,
+        id: "pay_2",
+        operation_id: "2",
+        session_id: null,
+        asset: "native",
+        reference_type: null,
+        reference_value: null,
+        unallocated_reason: "wrong_asset",
+      },
+      {
+        ...now,
+        id: "pay_3",
+        operation_id: "3",
+        session_id: null,
+        asset: "USDC:GA",
+        reference_type: "memo_text",
+        reference_value: "hi",
+        unallocated_reason: "unknown_reference",
+      },
     ]);
   });
 });
@@ -56,7 +107,10 @@ describe.skipIf(!hasDatabase)("0007 keeps existing payout destinations", () => {
       insert into accounts (id, name, payout_address, payout_memo_type, payout_memo) values
         ('acct_1', 'With memo', 'GA', 'text', 'hi'), ('acct_2', 'Without memo', 'GB', null, null), ('acct_3', 'None', null, null, null)
     `;
-    await migrate(sql, (await loadMigrations()).filter((m) => m.name < "0008"));
+    await migrate(
+      sql,
+      (await loadMigrations()).filter((m) => m.name < "0008"),
+    );
     expect([...(await sql`select account_id, network, address, memo_type, memo from payout_destinations order by account_id`)]).toEqual([
       { account_id: "acct_1", network: "stellar:testnet", address: "GA", memo_type: "text", memo: "hi" },
       { account_id: "acct_2", network: "stellar:testnet", address: "GB", memo_type: null, memo: null },
@@ -119,7 +173,9 @@ describe.skipIf(!hasDatabase)("migrate for a deployment", () => {
     const all = await loadMigrations();
     for (const mark of ["-- Manual steps:", "-- Manual steps:   ", "--manual steps", "  -- MANUAL STEPS:\r"]) {
       const next = { name: "9050_mark.sql", sql: `${mark}\n-- Stop the Worker first.\ncreate table marked (id int);` };
-      await expect(migrate(db.sql(), [...all, plain, manual, next], { approved: [] })).rejects.toThrow("9050_mark.sql needs manual steps: see the file");
+      await expect(migrate(db.sql(), [...all, plain, manual, next], { approved: [] })).rejects.toThrow(
+        "9050_mark.sql needs manual steps: see the file",
+      );
     }
   });
 

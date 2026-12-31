@@ -34,7 +34,9 @@ export function pageOf(path: string, role: Role): Page {
 export const chargeOf = (path: string): string | null => /^\/charge\/(cs_[a-z2-7]+)$/.exec(path)?.[1] ?? null;
 
 /** The token after the # of a link, which never reaches a server log. */
-const tokenOf = (path: string) => ({ pathname, hash }: { pathname: string; hash: string }): string | null =>
-  pathname === path && hash.length > 1 ? hash.slice(1) : null;
+const tokenOf =
+  (path: string) =>
+  ({ pathname, hash }: { pathname: string; hash: string }): string | null =>
+    pathname === path && hash.length > 1 ? hash.slice(1) : null;
 export const inviteToken = tokenOf("/join");
 export const brandToken = tokenOf("/brand");

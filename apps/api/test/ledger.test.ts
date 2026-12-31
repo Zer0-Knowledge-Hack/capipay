@@ -38,10 +38,13 @@ describe.skipIf(!hasDatabase)("ledger", () => {
       return repeat().then((result) => ({ result, repeat }));
     };
     const balance = async (account: string, owner: string) => {
-      const [row] = await db.sql()`select coalesce(-sum(amount), 0)::text as owed from ledger_entries where account = ${account} and owner_id = ${owner}`;
+      const [row] =
+        await db.sql()`select coalesce(-sum(amount), 0)::text as owed from ledger_entries where account = ${account} and owner_id = ${owner}`;
       return BigInt(row!.owed);
     };
-    const payouts = async () => [...(await db.sql()`select network, asset, gross::text, fee::text, net::text, status from payouts where session_id = ${s.id}`)];
+    const payouts = async () => [
+      ...(await db.sql()`select network, asset, gross::text, fee::text, net::text, status from payouts where session_id = ${s.id}`),
+    ];
     const failures = async () => [...(await db.sql()`select reason from settlement_failures where session_id = ${s.id}`)];
     return { id: s.id as string, accountId: account.id as string, pay, balance, payouts, failures };
   }
@@ -195,7 +198,10 @@ describe.skipIf(!hasDatabase)("0008 opens the ledger with existing payments", ()
     const sql = db.sql();
     const network: NetworkId = STELLAR_TESTNET;
     await sql`insert into accounts (id, name) values ('acct_1', 'Cafe Lima')`;
-    for (const [id, status] of [["cs_part", "partially_paid"], ["cs_paid", "paid"]] as const) {
+    for (const [id, status] of [
+      ["cs_part", "partially_paid"],
+      ["cs_paid", "paid"],
+    ] as const) {
       await sql`
         insert into checkout_sessions (id, account_id, amount, status, paid_total, expires_at, created_at)
         values (${id}, 'acct_1', 100000000, ${status}, 40000000, now() + interval '10 minutes', now())
@@ -209,7 +215,10 @@ describe.skipIf(!hasDatabase)("0008 opens the ledger with existing payments", ()
       insert into payments (id, network, operation_id, transaction_hash, asset, amount, settled_at, unallocated_reason)
       values ('pay_x', ${network}, 'x', 'tx', 'native', 7, now(), 'wrong_asset')
     `;
-    await migrate(sql, (await loadMigrations()).filter((m) => m.name < "0009"));
+    await migrate(
+      sql,
+      (await loadMigrations()).filter((m) => m.name < "0009"),
+    );
     const rows = await sql`
       select t.asset, e.account, e.owner_id, e.amount::int from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
       where e.account <> 'custody' order by e.amount, e.owner_id

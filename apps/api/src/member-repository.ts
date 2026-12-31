@@ -122,7 +122,9 @@ export function createMemberRepository(sql: Sql): MemberRepository {
         `;
         let [device] = await tx<{ id: string }[]>`select id from devices where token_hash = ${deviceHash}`;
         const deviceIsNew = !device;
-        device ??= (await tx<{ id: string }[]>`insert into devices (id, token_hash) values (${newDevice.id}, ${newDevice.tokenHash}) returning id`)[0]!;
+        device ??= (
+          await tx<{ id: string }[]>`insert into devices (id, token_hash) values (${newDevice.id}, ${newDevice.tokenHash}) returning id`
+        )[0]!;
         await tx`insert into device_members (device_id, member_id) values (${device.id}, ${member.id}) on conflict do nothing`;
         return { deviceIsNew };
       });

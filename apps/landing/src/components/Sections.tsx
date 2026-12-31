@@ -1,16 +1,6 @@
 import { useI18n } from "../i18n";
 import { Lockup } from "./Header";
-import {
-  Horizon,
-  LakePattern,
-  LineToSun,
-  MarkShape,
-  Ripples,
-  StatusIcon,
-  SunReflection,
-  WaterLine,
-  type PaymentStatus,
-} from "./Ornaments";
+import { Horizon, LakePattern, LineToSun, MarkShape, Ripples, StatusIcon, SunReflection, WaterLine, type PaymentStatus } from "./Ornaments";
 
 const REPOSITORY = "https://github.com/Zer0-Knowledge-Hack/capipay";
 const CHECKOUT = "https://capipay-checkout.pages.dev";
@@ -197,7 +187,7 @@ export function Developers() {
               {'  "session_ttl_seconds": '}
               <span className="code__value">600</span>
               {"\n}\n\n"}
-              <span className="code__comment">// Signed webhook</span>
+              <span className="code__comment">{"// Signed webhook"}</span>
               {'\n"type": '}
               <span className="code__ok">"checkout_session.paid"</span>
             </code>
