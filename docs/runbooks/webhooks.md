@@ -4,7 +4,7 @@ How webhooks are delivered, how to test them locally and how to send one again.
 
 ## How delivery works
 
-Every change of a session status creates one delivery per webhook endpoint of the account. Every ~5 seconds the dispatcher puts the due ones on the `capipay-webhooks` queue, and the queue consumer posts them, signed in the [Standard Webhooks](https://www.standardwebhooks.com) format.
+Every change of a session status creates one delivery per webhook endpoint of the account. Every ~5 seconds, or ~15 while nothing is due, the dispatcher puts the due ones on the `capipay-webhooks` queue, and the queue consumer posts them, signed in the [Standard Webhooks](https://www.standardwebhooks.com) format.
 
 | Rule | Value (**Proposed**) |
 | --- | --- |

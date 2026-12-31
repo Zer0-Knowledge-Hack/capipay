@@ -33,7 +33,7 @@
   ],
   // One payment watcher. Its alarm polls Horizon every ~5 s; the cron restarts the loop if it ever stops.
   // One payout sender, started by the cron only when PAYOUT_SECRET is set.
-  // One webhook dispatcher, which queues the due deliveries every ~5 s.
+  // One webhook dispatcher, which queues the due deliveries every ~5 s, or ~15 s while nothing is due.
   "durable_objects": {
     "bindings": [
       { "name": "PAYMENT_WATCHER", "class_name": "PaymentWatcher" },
