@@ -61,7 +61,7 @@ export interface DemoIo {
 export async function runDemo(io: DemoIo, { short }: { short: boolean }): Promise<void> {
   const session = await io.openSession();
   const pay = session.instructions;
-  if (!pay || pay.network !== "testnet" || pay.asset_code !== TESTNET_USDC.code || pay.asset_issuer !== TESTNET_USDC.issuer) {
+  if (pay?.network !== "testnet" || pay.asset_code !== TESTNET_USDC.code || pay.asset_issuer !== TESTNET_USDC.issuer) {
     throw new Error("The session does not ask for testnet USDC: nothing was sent");
   }
   const total = parseUsdc(session.amount);
@@ -96,7 +96,9 @@ export async function runDemo(io: DemoIo, { short }: { short: boolean }): Promis
   const start = io.now();
   const payout = await poll(io, PAYOUT_TIMEOUT_MS, () => io.findPayout({ from: pay.destination, amount: net, since: last }));
   if (!payout) {
-    throw new Error(`The session is paid, but no payout of ${net} USDC was seen in ${PAYOUT_TIMEOUT_MS / 1000} seconds: ${EXPLORER}/account/${pay.destination}`);
+    throw new Error(
+      `The session is paid, but no payout of ${net} USDC was seen in ${PAYOUT_TIMEOUT_MS / 1000} seconds: ${EXPLORER}/account/${pay.destination}`,
+    );
   }
   io.log(`${step}. CapiPay sent ${payout.amount} USDC to the merchant ${payout.to}, 1% less (${seconds(io, start)} s)`);
   io.log(`   ${EXPLORER}/tx/${payout.hash}`);
@@ -199,7 +201,10 @@ export function createDemoIo(options: { api: string; linkId: string }): DemoIo {
   async function submit(tx: Transaction): Promise<{ hash: string; at: Date }> {
     tx.sign(keypair);
     const hash = hashOf(tx);
-    const failure = await retry(() => server.submitTransaction(tx), wait).then(() => null, (error: unknown) => error);
+    const failure = await retry(() => server.submitTransaction(tx), wait).then(
+      () => null,
+      (error: unknown) => error,
+    );
     // The network decides, not the answer: a lost answer can hide a transaction that did enter the ledger.
     const landed = await retry(() => server.transactions().transaction(hash).call(), wait).catch(() => null);
     if (!landed?.successful) throw new Error(`The transaction did not enter the ledger: ${hash}`, { cause: failure });

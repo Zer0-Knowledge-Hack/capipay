@@ -57,7 +57,13 @@ describe.skipIf(!hasDatabase)("API keys", () => {
     const { api_key } = await newAccount();
     const { api_key: secret, ...created } = await create(api_key, "payments", "My shop");
     expect(secret).toMatch(/^cpk_test_[a-z2-7]{52}$/);
-    expect(created).toEqual({ id: expect.stringMatching(/^key_/), name: "My shop", scope: "payments", created_at: expect.any(String), revoked_at: null });
+    expect(created).toEqual({
+      id: expect.stringMatching(/^key_/),
+      name: "My shop",
+      scope: "payments",
+      created_at: expect.any(String),
+      revoked_at: null,
+    });
     expect(await works(secret)).toBe(true);
 
     const listed = await list(api_key);
@@ -109,6 +115,7 @@ describe.skipIf(!hasDatabase)("API keys", () => {
       ["POST", `/v1/api_keys/${id}/revoke`],
       ["POST", "/v1/webhook_endpoints", { url: "https://example.org/" }],
       ["GET", "/v1/webhook_endpoints"],
+      ["GET", `/v1/webhook_endpoints/${endpoint.body.id}/deliveries`],
       ["DELETE", `/v1/webhook_endpoints/${endpoint.body.id}`],
     ];
     for (const [method, path, body] of refused) {
@@ -195,9 +202,7 @@ describe.skipIf(!hasDatabase)("API keys", () => {
 
   test("an account holds at most 10 active keys, also when they are requested at once", async () => {
     const { api_key } = await newAccount();
-    const results = await Promise.all(
-      Array.from({ length: 12 }, () => call("POST", "/v1/api_keys", api_key, { name: "x", scope: "payments" })),
-    );
+    const results = await Promise.all(Array.from({ length: 12 }, () => call("POST", "/v1/api_keys", api_key, { name: "x", scope: "payments" })));
     expect(results.map((r) => r.status).sort()).toEqual([...Array<number>(9).fill(201), 422, 422, 422]);
     expect(results.find((r) => r.status === 422)!.body.error.code).toBe("api_key_limit");
     // A revoked key frees its place.

@@ -2,12 +2,11 @@
 export const en = {
   meta: {
     title: "CapiPay · USDC payments verified on Stellar",
-    description:
-      "Payment links and an API in USDC on Stellar for Latin American merchants. Verified on-chain, straight to your wallet.",
+    description: "Payment links and an API in USDC on Stellar for Latin American merchants. Verified on-chain, straight to your wallet.",
   },
   header: {
     skip: "Skip to content",
-    nav: { how: "How it works", pricing: "Pricing", developers: "Developers" },
+    nav: { how: "How it works", pricing: "Pricing", developers: "Developers", docs: "Docs" },
     navLabel: "Main",
     languageLabel: "Language",
     cta: "Try it on testnet",
@@ -36,7 +35,7 @@ export const en = {
       },
       {
         title: "Your business keeps going",
-        text: "When the payment is confirmed, its status changes by itself. Signed webhooks, so your own system continues too, are in progress.",
+        text: "When the payment is confirmed, its status changes by itself. A signed webhook tells your own system, so it continues too.",
       },
       {
         title: "Straight to your wallet",
@@ -74,9 +73,9 @@ export const en = {
   developers: {
     eyebrow: "For developers",
     title: "One API. The same engine the links use.",
-    text: "Create checkout sessions from your SaaS and ask for their status. The payment links run on this same public API. Signed webhooks are in progress.",
+    text: "Create checkout sessions from your SaaS and ask for their status. The payment links run on this same public API. Signed webhooks tell you when each status changes.",
     codeLabel: "Illustrative example",
-    cta: "See the code",
+    cta: "Read the documentation",
   },
   pricing: {
     eyebrow: "Pricing",
@@ -91,8 +90,11 @@ export const en = {
   },
   testnet: {
     title: "See it work on testnet.",
-    sub: "One command makes a real payment on Stellar testnet and shows each transaction. The steps are in the README.",
-    cta: "Open the repository",
+    sub: "Pay a test link, fill a cart in the demo shop or open your own store. Everything runs on Stellar testnet, with test money.",
+    pay: "Pay a test link",
+    shop: "Visit the demo shop",
+    app: "Open the merchant app",
+    cta: "For developers: run a payment with one command",
   },
   footer: {
     tagline: "USDC payments verified on Stellar · Made in Latin America",

@@ -108,10 +108,7 @@ export function reconcile(input: {
 
   // Once the sweep has expired a session there is no way back to paid except through late_payment,
   // even if the payment settled a moment before expiry.
-  const late =
-    status === "expired" ||
-    status === "late_payment" ||
-    isExpiredAt(session.expiresAt, payment.settledAt);
+  const late = status === "expired" || status === "late_payment" || isExpiredAt(session.expiresAt, payment.settledAt);
   if (late) {
     if (isOpen(status)) move("expired");
     if (status === "expired") move("late_payment");

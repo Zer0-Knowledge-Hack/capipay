@@ -18,7 +18,7 @@ describe.skipIf(!hasDatabase)("accounts and stores API", () => {
       apiKeyLimiter: fakeLimiter(),
       findApiKeyByHash: (hash) => repository.findApiKeyByHash(hash),
     });
-    return createApp((root) => mountRoutes(root, { merchant, adminToken: ADMIN, repository }));
+    return createApp((root) => mountRoutes(root, { merchant, staff: merchant, adminToken: ADMIN, repository }));
   };
 
   async function call(method: string, path: string, token?: string, body?: unknown) {
@@ -145,15 +145,15 @@ describe.skipIf(!hasDatabase)("accounts and stores API", () => {
       expect(a.body.account_id).toBe(account.id);
       const list = await call("GET", "/v1/stores", api_key);
       expect(list.status).toBe(200);
-      expect(list.body.data.map((s: Json) => s.name)).toEqual(["Miraflores", "Barranco"]);
-      expect(list.body.data[1]).toEqual(b.body);
+      expect(list.body.data.map((s: Json) => s.name)).toEqual([account.name, "Miraflores", "Barranco"]);
+      expect(list.body.data[2]).toEqual(b.body);
     });
 
     test("never lists another account's stores", async () => {
       const first = await newAccount();
       const second = await newAccount();
       await call("POST", "/v1/stores", first.api_key, { name: "Only mine" });
-      expect((await call("GET", "/v1/stores", second.api_key)).body.data).toEqual([]);
+      expect((await call("GET", "/v1/stores", second.api_key)).body.data.map((s: Json) => s.account_id)).toEqual([second.account.id]);
     });
 
     test("rejects an empty name and needs an API key", async () => {

@@ -36,7 +36,7 @@ describe.skipIf(!hasDatabase)("invitations", () => {
     expect([seen.status, seen.body]).toEqual([200, { account: { name: "Cafe Lima" }, name: "Beto", role: "cashier" }]);
 
     const both = await Promise.all([PIN, "508172"].map((pin) => open().call("POST", "/v1/auth/invitation/accept", { token: body.token, pin })));
-    expect(both.map((r) => r.status).sort()).toEqual([201, 404]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 401]);
     expect(both.find((r) => r.status === 201)!.body.member).toMatchObject({ name: "Beto", role: "cashier", email: null, store_ids: [storeId] });
     expect((await counter.call("POST", "/v1/auth/invitation", { token: body.token })).status).toBe(404);
   });
@@ -46,7 +46,8 @@ describe.skipIf(!hasDatabase)("invitations", () => {
     const accept = (pin: string) => open().call("POST", "/v1/auth/invitation/accept", { token, pin });
     const again = await accept(PIN);
     expect([again.status, again.body.member.id]).toEqual([201, beto.id]);
-    expect((await accept("508172")).status).toBe(404);
+    for (let i = 0; i < 5; i++) expect(code(await accept("508172"))).toEqual([401, "wrong_pin"]);
+    expect(code(await accept(PIN))).toEqual([429, "pin_locked"]);
     await api.db.sql()`update member_invitations set accepted_at = clock_timestamp() - interval '10 minutes' where member_id = ${beto.id}`;
     expect((await accept(PIN)).status).toBe(404);
   });
@@ -146,7 +147,11 @@ describe.skipIf(!hasDatabase)("a PIN", () => {
   test("opens a shift of 12 hours, and each entry keeps the device known for a year more", async () => {
     const { counter, beto } = await team("pin-9");
     const res = await counter.call("POST", "/v1/auth/unlock", { member_id: beto.id, pin: PIN });
-    const maxAge = (name: string) => res.headers.getSetCookie().find((c) => c.startsWith(`__Host-${name}=`))?.match(/Max-Age=(\d+)/)?.[1];
+    const maxAge = (name: string) =>
+      res.headers
+        .getSetCookie()
+        .find((c) => c.startsWith(`__Host-${name}=`))
+        ?.match(/Max-Age=(\d+)/)?.[1];
     expect([maxAge("capipay_session"), maxAge("capipay_device")]).toEqual(["43200", "31536000"]);
   });
 
@@ -170,7 +175,7 @@ describe.skipIf(!hasDatabase)("a PIN", () => {
 });
 
 describe.skipIf(!hasDatabase)("the people of an account", () => {
-  test("only the owner manages them, and nobody else reaches the merchant routes yet", async () => {
+  test("only the owner manages them and the account", async () => {
     for (const role of ["cashier", "manager"]) {
       const { counter, storeId, ownerId } = await team(`role-${role}`, role);
       const refused = [
@@ -179,7 +184,6 @@ describe.skipIf(!hasDatabase)("the people of an account", () => {
         await counter.call("POST", `/v1/members/${ownerId}/remove`),
         await counter.call("GET", "/v1/account"),
         await counter.call("PUT", "/v1/account/payout_address", { address: "G" }),
-        await counter.call("GET", "/v1/payment_links"),
         await counter.call("GET", "/v1/webhook_endpoints"),
       ];
       expect(refused.map(code)).toEqual(refused.map(() => [403, "forbidden"]));
@@ -211,10 +215,18 @@ describe.skipIf(!hasDatabase)("the people of an account", () => {
     const [before] = (await createTeamRepository(api.db.sql()).listMembers(await accountOf(beto.id))).filter((m) => m.id === beto.id);
     await owner.call("POST", `/v1/members/${beto.id}/reset_access`);
     const started = await repository.startSession({
-      member: before!, method: "pin", tokenHash: "a".repeat(64), ttlSeconds: 60, deviceHash: null, newDevice: { id: "dev_race", tokenHash: "b".repeat(64) },
+      member: before!,
+      method: "pin",
+      tokenHash: "a".repeat(64),
+      ttlSeconds: 60,
+      deviceHash: null,
+      newDevice: { id: "dev_race", tokenHash: "b".repeat(64) },
     });
     expect(started).toBeNull();
-    const [row] = await api.db.sql()`select (select count(*) from member_sessions where member_id = ${beto.id})::int as s, (select count(*) from devices where id = 'dev_race')::int as d`;
+    expect(await createTeamRepository(api.db.sql()).setPin(before!, "c".repeat(64), "none")).toBe(false);
+    expect((await api.db.sql()`select pin_hash from members where id = ${beto.id}`)[0]!.pin_hash).toBeNull();
+    const [row] =
+      await api.db.sql()`select (select count(*) from member_sessions where member_id = ${beto.id})::int as s, (select count(*) from devices where id = 'dev_race')::int as d`;
     expect(row).toEqual({ s: 0, d: 0 });
   });
 

@@ -7,8 +7,7 @@ const google = await fakeGoogle();
 const api = useApi({ googleKeys: async () => [google.publicKey] });
 const SAME = { "sec-fetch-site": "same-origin" };
 
-const cookieOf = (headers: Headers, name: string) =>
-  headers.getSetCookie().find((c) => c.startsWith(`__Host-${name}=`)) ?? "";
+const cookieOf = (headers: Headers, name: string) => headers.getSetCookie().find((c) => c.startsWith(`__Host-${name}=`)) ?? "";
 const pair = (cookie: string) => cookie.split(";")[0]!;
 
 /** What the page does: asks for a nonce, then sends what Google returned. */
@@ -87,7 +86,7 @@ describe.skipIf(!hasDatabase)("a signed-in owner", () => {
       const res = await as(cookie, "POST", "/v1/stores", { name: "Centro" }, headers);
       expect([res.status, res.body.error.code]).toEqual([403, "cross_site_request"]);
     }
-    expect((await as(cookie, "GET", "/v1/stores")).body.data).toEqual([]);
+    expect((await as(cookie, "GET", "/v1/stores")).body.data).toHaveLength(1);
   });
 
   test("signs out: the cookie is removed and no longer works", async () => {
@@ -123,11 +122,17 @@ describe.skipIf(!hasDatabase)("a signed-in owner", () => {
 describe.skipIf(!hasDatabase)("limits and configuration", () => {
   const limited = useApi({ googleKeys: async () => [google.publicKey], signIn: 2, member: 1 });
   const off = useApi({ googleClientId: null });
-  const down = useApi({ googleKeys: async () => { throw new Error("Google is down"); } });
+  const down = useApi({
+    googleKeys: async () => {
+      throw new Error("Google is down");
+    },
+  });
 
   test("sign-in is limited per IP, and so is a signed-in member before the database is read", async () => {
     const start = (ip: string) => limited.call("POST", "/v1/auth/google/start", undefined, undefined, { ...SAME, "cf-connecting-ip": ip });
-    expect([(await start("1")).status, (await start("1")).status, (await start("1")).status, (await start("2")).status]).toEqual([200, 200, 429, 200]);
+    expect([(await start("1")).status, (await start("1")).status, (await start("1")).status, (await start("2")).status]).toEqual([
+      200, 200, 429, 200,
+    ]);
     const me = () => limited.call("GET", "/v1/auth/me", undefined, undefined, { cookie: `__Host-capipay_session=${"a".repeat(52)}` });
     expect([(await me()).status, (await me()).status]).toEqual([401, 429]);
   });
@@ -141,7 +146,13 @@ describe.skipIf(!hasDatabase)("limits and configuration", () => {
   test("when Google cannot be reached it says so, and does not blame the person", async () => {
     const start = await down.call("POST", "/v1/auth/google/start", undefined, undefined, SAME);
     const credential = await google.credential({ nonce: start.body.nonce });
-    const res = await down.call("POST", "/v1/auth/google", undefined, { credential }, { ...SAME, cookie: pair(cookieOf(start.headers, "capipay_nonce")) });
+    const res = await down.call(
+      "POST",
+      "/v1/auth/google",
+      undefined,
+      { credential },
+      { ...SAME, cookie: pair(cookieOf(start.headers, "capipay_nonce")) },
+    );
     expect([res.status, res.body.error.code]).toEqual([503, "sign_in_unavailable"]);
   });
 });

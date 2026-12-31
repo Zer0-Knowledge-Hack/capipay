@@ -37,6 +37,7 @@ describe.skipIf(!hasDatabase)("with a database", () => {
       API_KEY_LIMITER: fakeLimiter(),
       SIGN_IN_LIMITER: fakeLimiter(),
       MEMBER_LIMITER: fakeLimiter(),
+      PHOTO_LIMITER: fakeLimiter(),
     };
     const res = await worker.fetch(new Request("http://api.test/v1/account"), env, ctx);
     expect(res.status).toBe(401);

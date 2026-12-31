@@ -104,11 +104,25 @@ test("the wallet trusts USDC and buys it with test XLM in one testnet transactio
   expect(tx.networkPassphrase).toBe(Networks.TESTNET);
   expect(hashOf(tx)).toMatch(/^[0-9a-f]{64}$/);
   expect(tx.operations.map((op) => op.type)).toEqual(["changeTrust", "pathPaymentStrictReceive"]);
-  expect(tx.operations[1]).toMatchObject({ destination: BUYER, destAmount: "0.5000000", sendMax: "0.4000000", destAsset: { code: "USDC", issuer: TESTNET_USDC.issuer } });
+  expect(tx.operations[1]).toMatchObject({
+    destination: BUYER,
+    destAmount: "0.5000000",
+    sendMax: "0.4000000",
+    destAsset: { code: "USDC", issuer: TESTNET_USDC.issuer },
+  });
 });
 
 describe("pickPayout", () => {
-  const payout = { type: "payment", from: RECEIVING, to: MERCHANT, asset_code: "USDC", asset_issuer: TESTNET_USDC.issuer, amount: "0.4950000", created_at: "2026-12-27T10:00:20Z", transaction_hash: "right" };
+  const payout = {
+    type: "payment",
+    from: RECEIVING,
+    to: MERCHANT,
+    asset_code: "USDC",
+    asset_issuer: TESTNET_USDC.issuer,
+    amount: "0.4950000",
+    created_at: "2026-12-27T10:00:20Z",
+    transaction_hash: "right",
+  };
   const wanted = { from: RECEIVING, amount: "0.495", since: new Date("2026-12-27T10:00:00Z") };
 
   test("takes the first payout after the payment, with its exact amount", () => {
@@ -132,16 +146,31 @@ describe("retry", () => {
   const noWait = async () => {};
   test("tries again when the connection fails, and gives up with the last error", async () => {
     let calls = 0;
-    expect(await retry(async () => { if (++calls < 3) throw new Error("timeout"); return "ok"; }, noWait)).toBe("ok");
+    expect(
+      await retry(async () => {
+        if (++calls < 3) throw new Error("timeout");
+        return "ok";
+      }, noWait),
+    ).toBe("ok");
     calls = 0;
-    await expect(retry(async () => { calls++; throw new Error("timeout"); }, noWait)).rejects.toThrow("timeout");
+    await expect(
+      retry(async () => {
+        calls++;
+        throw new Error("timeout");
+      }, noWait),
+    ).rejects.toThrow("timeout");
     expect(calls).toBe(5);
   });
 
   test("does not repeat what the server refused", async () => {
     let calls = 0;
     const refused = Object.assign(new Error("bad request"), { response: { status: 400 } });
-    await expect(retry(async () => { calls++; throw refused; }, noWait)).rejects.toThrow("bad request");
+    await expect(
+      retry(async () => {
+        calls++;
+        throw refused;
+      }, noWait),
+    ).rejects.toThrow("bad request");
     expect(calls).toBe(1);
   });
 });

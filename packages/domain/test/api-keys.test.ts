@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assertApiKeyRevocable, assertApiKeyRoom, DomainError, MAX_ACTIVE_API_KEYS } from "../src";
+import { assertApiKeyRevocable, assertApiKeyRoom, type DomainError, MAX_ACTIVE_API_KEYS } from "../src";
 
 const codeOf = (run: () => void) => {
   try {

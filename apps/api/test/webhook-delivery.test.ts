@@ -1,5 +1,6 @@
 import { MAX_WEBHOOK_ATTEMPTS, signWebhook, WEBHOOK_RETRY_DELAYS_MS, type WebhookQueue } from "@capipay/domain";
 import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { resendDelivery } from "../scripts/resend-webhook";
 import { deliverWebhook, dispatchWebhooks } from "../src/webhook-delivery";
 import { createWebhookDeliveryRepository, MAX_IN_FLIGHT_PER_ENDPOINT } from "../src/webhook-delivery-repository";
 import { createWebhookSender } from "../src/webhook-sender";
@@ -141,12 +142,15 @@ describe.skipIf(!hasDatabase)("webhook delivery", () => {
 
   test("the answer's body is never read", async () => {
     let cancelled = false;
-    const body = new ReadableStream({
-      pull: () => {
-        throw new Error("the body was read");
+    const body = new ReadableStream(
+      {
+        pull: () => {
+          throw new Error("the body was read");
+        },
+        cancel: () => void (cancelled = true),
       },
-      cancel: () => void (cancelled = true),
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     const send = createWebhookSender({ fetch: async () => new Response(body, { status: 200 }) });
     const request = { messageId: "msg_1", url: "https://example.com/", secret: "whsec_AAAA", payload: "{}" };
     expect(await send.send(request)).toEqual({ responseStatus: 200, error: null });
@@ -251,6 +255,77 @@ describe.skipIf(!hasDatabase)("webhook delivery", () => {
       for (const spy of logs) spy.mockRestore();
     }
     expect(JSON.stringify(await attempts())).not.toContain(endpoint.secret);
+  });
+
+  test("the merchant reads each attempt of its own deliveries, newest first", async () => {
+    const { api_key, endpoint } = await waiting();
+    const path = `/v1/webhook_endpoints/${endpoint.id}/deliveries`;
+    answer = () => new Response(null, { status: 500 });
+    const [id] = await dispatch();
+    await deliver(id!);
+    await makeDue();
+    answer = () => new Response(null);
+    await deliver(id!);
+    await call("POST", "/v1/checkout_sessions", api_key, { amount: "5.00" });
+
+    const res = await call("GET", path, api_key);
+    expect(res.status).toBe(200);
+    const [newest, oldest] = res.body.data;
+    expect(newest).toMatchObject({ status: "pending", type: "checkout_session.created", attempts: [] });
+    expect(newest.next_attempt_at).toEqual(expect.any(String));
+    expect(oldest).toMatchObject({ id, status: "delivered", next_attempt_at: null });
+    expect(oldest.session_id).toStartWith("cs_");
+    expect(oldest.attempts).toEqual([
+      { attempted_at: expect.any(String), response_status: 500, error: null, duration_ms: expect.any(Number) },
+      { attempted_at: expect.any(String), response_status: 200, error: null, duration_ms: expect.any(Number) },
+    ]);
+    expect(JSON.stringify(res.body)).not.toContain(endpoint.secret);
+
+    const other = await newMerchant();
+    expect((await call("GET", path, other.api_key)).status).toBe(404);
+    expect((await call("GET", "/v1/webhook_endpoints/we_none/deliveries", api_key)).status).toBe(404);
+    expect((await call("GET", path)).status).toBe(401);
+  });
+
+  test("a delivery can be sent again with the same ID and keeps its history", async () => {
+    await waiting();
+    const [id] = await dispatch();
+    await deliver(id!);
+    expect(await resendDelivery(db.sql(), id!)).toBe("due");
+    expect((await rows())[0]).toMatchObject({ status: "pending", attempts: 0 });
+    expect(await dispatch()).toEqual([id!]);
+    expect(await deliver(id!)).toBe("delivered");
+    expect(received.map((r) => r.headers.get("webhook-id"))).toEqual([id!, id!]);
+    expect(await attempts()).toHaveLength(2);
+    expect(await resendDelivery(db.sql(), "msg_none")).toBe("not_found");
+  });
+
+  test("a delivery is not sent again while an attempt is in flight, so that attempt is recorded", async () => {
+    await waiting();
+    const [id] = await dispatch();
+    let resent: string | undefined;
+    answer = async () => {
+      resent = await resendDelivery(db.sql(), id!);
+      return new Response(null);
+    };
+    expect(await deliver(id!)).toBe("delivered");
+    expect(resent).toBe("in_flight");
+    expect((await rows())[0]).toMatchObject({ status: "delivered", attempts: 1 });
+    expect(await attempts()).toHaveLength(1);
+  });
+
+  test("an attempt that outlives its claim does not overwrite a delivery sent again", async () => {
+    await waiting();
+    const [id] = await dispatch();
+    const repository = deliveries();
+    const late = (await repository.claim(id!))!;
+    await db.sql()`update webhook_deliveries set claimed_until = clock_timestamp()`;
+    expect(await resendDelivery(db.sql(), id!)).toBe("due");
+
+    expect(await repository.record(late, { responseStatus: 204, error: null }, { status: "delivered" }, 1)).toBe(false);
+    expect((await rows())[0]).toMatchObject({ status: "pending", attempts: 0 });
+    expect(await attempts()).toHaveLength(0);
+    expect(await dispatch()).toEqual([id!]);
   });
 
   test("an endpoint deleted while its webhook is in flight records nothing", async () => {

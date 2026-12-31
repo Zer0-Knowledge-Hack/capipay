@@ -11,7 +11,7 @@ export interface ApiKeyRouteDeps {
 }
 
 // The scope has no default: whoever creates a key says what it may do.
-const createBody = z.object({ name: z.string().trim().min(1).max(100), scope: z.enum(API_KEY_SCOPES) });
+export const createKeyBody = z.object({ name: z.string().trim().min(1).max(100), scope: z.enum(API_KEY_SCOPES) });
 
 const apiKeyJson = (key: ApiKey) => ({
   id: key.id,
@@ -26,7 +26,7 @@ const actorOf = (c: Context<AppEnv>): KeyActor => ({ accountId: c.get("accountId
 
 export function mountApiKeyRoutes(app: Hono<AppEnv>, { merchant, keys }: ApiKeyRouteDeps): void {
   app.post("/v1/api_keys", merchant, requireOwnerKey, async (c) => {
-    const body = await readJson(c, createBody);
+    const body = await readJson(c, createKeyBody);
     const apiKey = generateApiKey();
     const key = await keys.createKey(actorOf(c), { id: newId("key"), ...body, keyHash: await hashApiKey(apiKey) });
     if (key === "actor_revoked") throw unauthorized();
@@ -34,9 +34,7 @@ export function mountApiKeyRoutes(app: Hono<AppEnv>, { merchant, keys }: ApiKeyR
     return c.json({ ...apiKeyJson(key), api_key: apiKey }, 201);
   });
 
-  app.get("/v1/api_keys", merchant, requireOwnerKey, async (c) =>
-    c.json({ data: (await keys.listKeys(c.get("accountId"))).map(apiKeyJson) }),
-  );
+  app.get("/v1/api_keys", merchant, requireOwnerKey, async (c) => c.json({ data: (await keys.listKeys(c.get("accountId"))).map(apiKeyJson) }));
 
   app.post("/v1/api_keys/:id/revoke", merchant, requireOwnerKey, async (c) => {
     const key = await keys.revokeKey(actorOf(c), c.req.param("id"));

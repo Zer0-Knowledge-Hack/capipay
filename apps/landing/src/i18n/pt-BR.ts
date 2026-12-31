@@ -4,12 +4,11 @@ import type { Dict } from "./en";
 export const ptBR: Dict = {
   meta: {
     title: "CapiPay · Pagamentos em USDC verificados na Stellar",
-    description:
-      "Links de pagamento e API em USDC na Stellar para lojistas da América Latina. Verificados na rede, direto na sua carteira.",
+    description: "Links de pagamento e API em USDC na Stellar para lojistas da América Latina. Verificados na rede, direto na sua carteira.",
   },
   header: {
     skip: "Pular para o conteúdo",
-    nav: { how: "Como funciona", pricing: "Preços", developers: "Desenvolvedores" },
+    nav: { how: "Como funciona", pricing: "Preços", developers: "Desenvolvedores", docs: "Documentação" },
     navLabel: "Principal",
     languageLabel: "Idioma",
     cta: "Testar na testnet",
@@ -38,7 +37,7 @@ export const ptBR: Dict = {
       },
       {
         title: "Seu negócio segue sozinho",
-        text: "Quando o pagamento é confirmado, o status muda sozinho. Os webhooks assinados, para o seu sistema também continuar, estão em desenvolvimento.",
+        text: "Quando o pagamento é confirmado, o status muda sozinho. Um webhook assinado avisa o seu sistema para que ele também continue.",
       },
       {
         title: "Direto na sua carteira",
@@ -76,9 +75,9 @@ export const ptBR: Dict = {
   developers: {
     eyebrow: "Para desenvolvedores",
     title: "Uma API. O mesmo motor que os links usam.",
-    text: "Crie sessões de checkout no seu SaaS e consulte o status delas. Os links de pagamento usam esta mesma API pública. Os webhooks assinados estão em desenvolvimento.",
+    text: "Crie sessões de checkout no seu SaaS e consulte o status delas. Os links de pagamento usam esta mesma API pública. Os webhooks assinados avisam você a cada mudança de status.",
     codeLabel: "Exemplo ilustrativo",
-    cta: "Ver o código",
+    cta: "Ler a documentação",
   },
   pricing: {
     eyebrow: "Preços",
@@ -93,8 +92,11 @@ export const ptBR: Dict = {
   },
   testnet: {
     title: "Veja funcionando na testnet.",
-    sub: "Um único comando faz um pagamento real na testnet da Stellar e mostra cada transação. Os passos estão no README.",
-    cta: "Abrir o repositório",
+    sub: "Pague um link de teste, encha um carrinho na loja de demonstração ou abra sua própria loja. Tudo funciona na testnet da Stellar, com dinheiro de teste.",
+    pay: "Pagar um link de teste",
+    shop: "Ver a loja de demonstração",
+    app: "Abrir o app para lojistas",
+    cta: "Para desenvolvedores: faça um pagamento com um único comando",
   },
   footer: {
     tagline: "Pagamentos em USDC verificados na Stellar · Feito na América Latina",

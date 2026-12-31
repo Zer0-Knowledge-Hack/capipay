@@ -7,8 +7,7 @@ import { hasDatabase } from "./db";
 
 describe.skipIf(!hasDatabase)("checkout sessions API", () => {
   const { db, call, newAccount, newMerchant } = useApi();
-  const create = (key: string, body: unknown, headers: Record<string, string> = {}) =>
-    call("POST", "/v1/checkout_sessions", key, body, headers);
+  const create = (key: string, body: unknown, headers: Record<string, string> = {}) => call("POST", "/v1/checkout_sessions", key, body, headers);
 
   test("creates a session in created, without payment instructions", async () => {
     const { api_key } = await newMerchant();
@@ -22,7 +21,8 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
       overpaid_amount: "0.00",
       currency: "USDC",
       payment_link_id: null,
-      store_id: null,
+      store_id: expect.stringMatching(/^store_/),
+      created_by: null,
     });
     expect(res.body.id).toMatch(/^cs_[a-z2-7]{26}$/);
     expect(res.body.memo).toMatch(/^[1-9]\d*$/);
@@ -80,9 +80,7 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
 
     test("concurrent repeats all answer 201 with one session; only the creator is not a replay", async () => {
       const { api_key } = await newMerchant();
-      const results = await Promise.all(
-        Array.from({ length: 4 }, () => create(api_key, { amount: "5.00" }, { "idempotency-key": "race" })),
-      );
+      const results = await Promise.all(Array.from({ length: 4 }, () => create(api_key, { amount: "5.00" }, { "idempotency-key": "race" })));
       expect(results.map((r) => r.status)).toEqual([201, 201, 201, 201]);
       expect(new Set(results.map((r) => r.body.id)).size).toBe(1);
       expect(results.filter((r) => r.headers.get("idempotent-replayed") === null)).toHaveLength(1);
@@ -142,6 +140,7 @@ describe.skipIf(!hasDatabase)("checkout sessions API", () => {
         accountId,
         storeId: null,
         paymentLinkId: null,
+        createdBy: null,
         amount: 10_000_000n,
         references: [stellarReference(1234567890123n)],
         expiresAt: new Date(createdAt.getTime() + 600_000),

@@ -109,7 +109,9 @@ describe("createTestnetAccount", () => {
   test("writes nothing when Friendbot refuses to fund the account", async () => {
     const file = join(dir, "refused.secret");
     const fetcher = async () => new Response("nope", { status: 503 });
-    await expect(createTestnetAccount(file, repo(), TESTNET_USDC, { fetch: fetcher, trust: async () => {} })).rejects.toThrow(/Friendbot answered 503/);
+    await expect(createTestnetAccount(file, repo(), TESTNET_USDC, { fetch: fetcher, trust: async () => {} })).rejects.toThrow(
+      /Friendbot answered 503/,
+    );
     expect(existsSync(file)).toBe(false);
   });
 

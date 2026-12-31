@@ -1,5 +1,6 @@
 import { isValidAccountId } from "@capipay/domain";
 import { z } from "zod";
+import type { QueueBinding } from "./webhook-queue";
 
 /** The Workers Rate Limiting binding: `success` is false once the key is over its limit. */
 export interface RateLimiter {
@@ -19,6 +20,7 @@ export interface Bindings {
   API_KEY_LIMITER?: RateLimiter | undefined;
   SIGN_IN_LIMITER?: RateLimiter | undefined;
   MEMBER_LIMITER?: RateLimiter | undefined;
+  PHOTO_LIMITER?: RateLimiter | undefined;
   GOOGLE_CLIENT_ID?: string | undefined;
   PIN_SECRET?: string | undefined;
   HORIZON_URL?: string | undefined;
@@ -26,12 +28,14 @@ export interface Bindings {
   PAYOUT_SENDER?: AlarmNamespace | undefined;
   /** Secret seed of RECEIVING_ACCOUNT. Left out of `Config`: only the payout sender reads it. */
   PAYOUT_SECRET?: string | undefined;
+  WEBHOOK_QUEUE?: QueueBinding | undefined;
+  WEBHOOK_DISPATCHER?: AlarmNamespace | undefined;
 }
 
 /** The namespace binding of a Durable Object with an alarm loop, as far as the Worker uses it. */
 export interface AlarmNamespace {
   idFromName(name: string): unknown;
-  get(id: unknown): { fetch(url: string): Promise<Response> };
+  get(id: unknown): { fetch(url: string, init?: RequestInit): Promise<Response> };
 }
 
 export interface Config {
@@ -57,12 +61,16 @@ export interface Config {
   signInLimiter: RateLimiter;
   /** Requests of a signed-in member: 120 a minute per IP. One screen makes several, and a store shares one IP. */
   memberLimiter: RateLimiter;
+  /** Photos of products: 300 a minute per IP. One shop page asks for many. */
+  photoLimiter: RateLimiter;
   /** The public ID of the Google client. Null when it is not set: nobody can sign in, and API keys keep working. */
   googleClientId: string | null;
   /** Keys the hashes of the PINs. Null when it is missing or shorter than 32 characters: nobody can use a PIN. */
   pinSecret: string | null;
   /** Horizon for the watcher. Testnet unless HORIZON_URL says otherwise. */
   horizonUrl: string;
+  /** The watcher's Durable Object, to move its cursor. */
+  paymentWatcher: AlarmNamespace | undefined;
 }
 
 const DEFAULT_HORIZON_URL = "https://horizon-testnet.stellar.org";
@@ -101,8 +109,10 @@ export function parseEnv(bindings: Bindings): Config {
     apiKeyLimiter: limiter(bindings.API_KEY_LIMITER, "API_KEY_LIMITER"),
     signInLimiter: limiter(bindings.SIGN_IN_LIMITER, "SIGN_IN_LIMITER"),
     memberLimiter: limiter(bindings.MEMBER_LIMITER, "MEMBER_LIMITER"),
+    photoLimiter: limiter(bindings.PHOTO_LIMITER, "PHOTO_LIMITER"),
     googleClientId: bindings.GOOGLE_CLIENT_ID || null,
     pinSecret: (bindings.PIN_SECRET?.length ?? 0) >= MIN_SECRET_LENGTH ? bindings.PIN_SECRET! : null,
     horizonUrl: parseHorizonUrl(bindings.HORIZON_URL ?? DEFAULT_HORIZON_URL),
+    paymentWatcher: bindings.PAYMENT_WATCHER,
   };
 }

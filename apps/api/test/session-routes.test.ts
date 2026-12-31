@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createApp } from "../src/app";
+import type { CatalogRepository } from "../src/catalog-repository";
 import type { PaymentLinkRepository } from "../src/link-repository";
 import type { Repository } from "../src/repository";
 import type { CheckoutSession, NewCheckoutSession, SessionRepository } from "../src/session-repository";
@@ -15,6 +16,8 @@ function setup() {
     async createSession(s: NewCheckoutSession) {
       const session: CheckoutSession = {
         ...s,
+        items: s.items ?? null,
+        storeId: s.storeId ?? "store_main",
         status: "created",
         paidTotal: 0n,
         overpaidAmount: 0n,
@@ -34,13 +37,14 @@ function setup() {
   } as unknown as Repository;
   const app = createApp((root) =>
     mountSessionRoutes(root, {
-      merchant: async (c, next) => {
+      staff: async (c, next) => {
         c.set("accountId", ACCOUNT);
         await next();
       },
       accounts,
       links: {} as PaymentLinkRepository,
       sessions,
+      catalog: {} as CatalogRepository,
       now: () => NOW,
     }),
   );

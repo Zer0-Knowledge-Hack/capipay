@@ -29,10 +29,18 @@ describe.skipIf(!hasDatabase)("settle-session", () => {
       await processPage(
         { network: STELLAR_TESTNET, payments: createPaymentRepository(db.sql()), accepted: ACCEPTED_TOKENS },
         {
-          payments: [{
-            network: STELLAR_TESTNET, operationId: `settle-${op}`, transactionHash: `tx${op}`, successful: true, asset: USDC,
-            amount: usdc(cents), reference: memoReference(BigInt(s.memo)), settledAt: new Date(),
-          }],
+          payments: [
+            {
+              network: STELLAR_TESTNET,
+              operationId: `settle-${op}`,
+              transactionHash: `tx${op}`,
+              successful: true,
+              asset: USDC,
+              amount: usdc(cents),
+              reference: memoReference(BigInt(s.memo)),
+              settledAt: new Date(),
+            },
+          ],
           nextCursor: "x",
           watermark: new Date(0),
         },
@@ -77,7 +85,8 @@ describe.skipIf(!hasDatabase)("settle-session", () => {
     ]);
 
   const owed = async (account: string, owner: string) => {
-    const [row] = await db.sql()`select coalesce(-sum(amount), 0)::text as owed from ledger_entries where account = ${account} and owner_id = ${owner}`;
+    const [row] =
+      await db.sql()`select coalesce(-sum(amount), 0)::text as owed from ledger_entries where account = ${account} and owner_id = ${owner}`;
     return BigInt(row!.owed);
   };
 
@@ -135,7 +144,8 @@ describe.skipIf(!hasDatabase)("settle-session", () => {
       runs = Promise.allSettled([settle(s.id), settle(s.id)]);
       const [me] = await tx`select pg_backend_pid() as pid`;
       for (let i = 0; ; i++) {
-        const [row] = await db.sql()`select count(*)::int as n from pg_stat_activity where ${me!.pid}::int = any(pg_blocking_pids(pid)) or wait_event = 'tuple'`;
+        const [row] =
+          await db.sql()`select count(*)::int as n from pg_stat_activity where ${me!.pid}::int = any(pg_blocking_pids(pid)) or wait_event = 'tuple'`;
         if (row!.n >= 2) break;
         if (i === 200) throw new Error("The two runs never waited for the session");
         await Bun.sleep(10);
@@ -186,7 +196,9 @@ describe.skipIf(!hasDatabase)("settle-session", () => {
     url.searchParams.set("search_path", row!.schema);
     const run = async (...args: string[]) => {
       const p = Bun.spawn([process.execPath, "run", join(import.meta.dir, "../scripts/settle-session.ts"), ...args], {
-        env: { ...process.env, DATABASE_URL: url.href }, stdout: "pipe", stderr: "pipe",
+        env: { ...process.env, DATABASE_URL: url.href },
+        stdout: "pipe",
+        stderr: "pipe",
       });
       const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
       return { out, err, code };

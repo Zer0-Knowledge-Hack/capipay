@@ -11,6 +11,7 @@ const linkSessionLimiter = fakeLimiter();
 const apiKeyLimiter = fakeLimiter();
 const signInLimiter = fakeLimiter();
 const memberLimiter = fakeLimiter();
+const photoLimiter = fakeLimiter();
 const base = {
   RECEIVING_ACCOUNT: RECEIVING,
   OPEN_LINK_LIMITER: openLinkLimiter,
@@ -20,6 +21,7 @@ const base = {
   API_KEY_LIMITER: apiKeyLimiter,
   SIGN_IN_LIMITER: signInLimiter,
   MEMBER_LIMITER: memberLimiter,
+  PHOTO_LIMITER: photoLimiter,
 };
 
 describe("parseEnv", () => {
@@ -35,9 +37,11 @@ describe("parseEnv", () => {
       apiKeyLimiter,
       signInLimiter,
       memberLimiter,
+      photoLimiter,
       googleClientId: null,
       pinSecret: null,
       horizonUrl: "https://horizon-testnet.stellar.org",
+      paymentWatcher: undefined,
     });
   });
 

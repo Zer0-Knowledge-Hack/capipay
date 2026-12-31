@@ -36,8 +36,7 @@ describe.skipIf(!hasDatabase)("payment processing", () => {
     const s = (await call("POST", "/v1/checkout_sessions", api_key, { amount })).body;
     if (open) await call("GET", `/v1/public/checkout_sessions/${s.id}`); // instructions served: pending
     const read = async () => (await call("GET", `/v1/checkout_sessions/${s.id}`, api_key)).body;
-    const timeline = async () =>
-      (await call("GET", `/v1/checkout_sessions/${s.id}/events`, api_key)).body.data.map((e: Json) => e.to_status);
+    const timeline = async () => (await call("GET", `/v1/checkout_sessions/${s.id}/events`, api_key)).body.data.map((e: Json) => e.to_status);
     return { id: s.id as string, memo: BigInt(s.memo), expiresAt: new Date(s.expires_at), read, timeline };
   }
 
