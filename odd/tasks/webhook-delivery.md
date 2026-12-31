@@ -18,7 +18,7 @@
 
 ### Design
 
-The database row is the source of truth for status, attempt count and next attempt. A Durable Object queues the due rows every ~5 s, and the consumer claims one, posts it and records the result. Delays are scheduled in the database, not with queue retries, so a lost or repeated message changes nothing.
+The database row is the source of truth for status, attempt count and next attempt. A Durable Object queues the due rows every ~5 s (~15 s while nothing is due), and the consumer claims one, posts it and records the result. Delays are scheduled in the database, not with queue retries, so a lost or repeated message changes nothing.
 
 ### Assumptions (**Proposed**, not product decisions)
 

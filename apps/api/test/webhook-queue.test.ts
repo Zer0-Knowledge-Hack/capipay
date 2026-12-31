@@ -58,13 +58,16 @@ test("the consumer acknowledges each message when it ends, without waiting for t
 describe("WebhookDispatcher", () => {
   const env = { WEBHOOK_QUEUE: { sendBatch: async () => {} } };
 
-  test("runs every few seconds, sooner with a backlog, and backs off when it fails", async () => {
+  test("waits longer while nothing is due, runs sooner with due deliveries, and backs off when it fails", async () => {
     const { state, storage: s } = storage();
     let next: () => Promise<number> = async () => 0;
     const dispatcher = new WebhookDispatcher({ storage: s }, env, { tick: () => next(), now: () => 0 });
     expect((await dispatcher.fetch(new Request("https://dispatcher/ensure"))).status).toBe(200);
     expect(state.alarm).toBe(0);
 
+    await dispatcher.alarm();
+    expect(state.alarm).toBe(15_000);
+    next = async () => 1;
     await dispatcher.alarm();
     expect(state.alarm).toBe(5_000);
     next = async () => 100;
