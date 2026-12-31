@@ -9,6 +9,9 @@ const checkoutLimiter = fakeLimiter();
 const openIpLimiter = fakeLimiter();
 const linkSessionLimiter = fakeLimiter();
 const apiKeyLimiter = fakeLimiter();
+const signInLimiter = fakeLimiter();
+const memberLimiter = fakeLimiter();
+const photoLimiter = fakeLimiter();
 const base = {
   RECEIVING_ACCOUNT: RECEIVING,
   OPEN_LINK_LIMITER: openLinkLimiter,
@@ -16,6 +19,9 @@ const base = {
   OPEN_IP_LIMITER: openIpLimiter,
   LINK_SESSION_LIMITER: linkSessionLimiter,
   API_KEY_LIMITER: apiKeyLimiter,
+  SIGN_IN_LIMITER: signInLimiter,
+  MEMBER_LIMITER: memberLimiter,
+  PHOTO_LIMITER: photoLimiter,
 };
 
 describe("parseEnv", () => {
@@ -29,13 +35,29 @@ describe("parseEnv", () => {
       linkSessionLimiter,
       checkoutLimiter,
       apiKeyLimiter,
+      signInLimiter,
+      memberLimiter,
+      photoLimiter,
+      googleClientId: null,
+      pinSecret: null,
       horizonUrl: "https://horizon-testnet.stellar.org",
+      paymentWatcher: undefined,
     });
   });
 
   test("prefers the Hyperdrive connection string when bound", () => {
     const hyperdrive = "postgres://user:pass@hyperdrive.local:5432/db";
     expect(parseEnv({ ...base, DATABASE_URL: DB, HYPERDRIVE: { connectionString: hyperdrive } }).databaseUrl).toBe(hyperdrive);
+  });
+
+  test("reads the Google client, and an empty one turns sign-in off", () => {
+    expect(parseEnv({ ...base, DATABASE_URL: DB, GOOGLE_CLIENT_ID: "client" }).googleClientId).toBe("client");
+    expect(parseEnv({ ...base, DATABASE_URL: DB, GOOGLE_CLIENT_ID: "" }).googleClientId).toBeNull();
+  });
+
+  test("turns PINs off when their secret is missing or shorter than 32 characters", () => {
+    expect(parseEnv({ ...base, DATABASE_URL: DB, PIN_SECRET: TOKEN }).pinSecret).toBe(TOKEN);
+    for (const PIN_SECRET of [undefined, "", "a".repeat(31)]) expect(parseEnv({ ...base, DATABASE_URL: DB, PIN_SECRET }).pinSecret).toBeNull();
   });
 
   test("fails without any database URL", () => {

@@ -28,7 +28,9 @@ export function generateWebhookSecret(randomBytes: RandomBytes): string {
 
 /** The `webhook-signature` header value. `timestamp` is in seconds, as in the `webhook-timestamp` header. */
 export async function signWebhook(secret: string, messageId: string, timestamp: number, payload: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", fromBase64(secret.slice(SECRET_PREFIX.length)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const key = await crypto.subtle.importKey("raw", fromBase64(secret.slice(SECRET_PREFIX.length)), { name: "HMAC", hash: "SHA-256" }, false, [
+    "sign",
+  ]);
   const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${messageId}.${timestamp}.${payload}`));
   return `v1,${toBase64(new Uint8Array(signature))}`;
 }
@@ -75,15 +77,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 /** The wait after each failed attempt. About 45 hours from the first attempt to the last. */
-export const WEBHOOK_RETRY_DELAYS_MS: readonly number[] = [
-  MINUTE,
-  5 * MINUTE,
-  30 * MINUTE,
-  2 * HOUR,
-  6 * HOUR,
-  12 * HOUR,
-  24 * HOUR,
-];
+export const WEBHOOK_RETRY_DELAYS_MS: readonly number[] = [MINUTE, 5 * MINUTE, 30 * MINUTE, 2 * HOUR, 6 * HOUR, 12 * HOUR, 24 * HOUR];
 
 /** The first attempt plus one after each delay. */
 export const MAX_WEBHOOK_ATTEMPTS = WEBHOOK_RETRY_DELAYS_MS.length + 1;
@@ -143,9 +137,10 @@ function isPublicHost(host: string): boolean {
 }
 
 /**
- * The normalized URL of a webhook endpoint: `https`, without credentials, to a public host name or address.
+ * The normalized URL of a webhook endpoint: `https`, without credentials, to a public host name or address
+ * that is not one of the gateway's own hosts, nor a subdomain of one.
  */
-export function parseWebhookUrl(input: string): string {
+export function parseWebhookUrl(input: string, ownHosts: readonly string[] = []): string {
   const reject = (why: string) => new DomainError("invalid_webhook_url", `The webhook URL ${why}`);
   let url: URL;
   try {
@@ -156,5 +151,8 @@ export function parseWebhookUrl(input: string): string {
   if (url.protocol !== "https:") throw reject("must use https");
   if (url.username !== "" || url.password !== "") throw reject("must not carry credentials");
   if (!isPublicHost(url.hostname)) throw reject("must point to a public address");
+  // The URL parser already lowercased the host. A trailing dot names the same one.
+  const host = url.hostname.replace(/\.+$/, "");
+  if (ownHosts.some((own) => host === own || host.endsWith(`.${own}`))) throw reject("must not point to CapiPay itself");
   return url.href;
 }

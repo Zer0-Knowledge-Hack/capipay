@@ -1,12 +1,9 @@
-import {
-  assertTransition,
-  buildPayUri,
-  formatUsdc,
-  isExpiredAt,
-  TESTNET_NETWORK_PASSPHRASE,
-} from "@capipay/domain";
+import { assertTransition, buildPayUri, formatUsdc, isExpiredAt, TESTNET_NETWORK_PASSPHRASE } from "@capipay/domain";
 import type { Hono } from "hono";
 import { ApiError, clientIp, enforce, type AppEnv } from "./app";
+import { itemsJson } from "./carts";
+import type { CatalogRepository } from "./catalog-repository";
+import { mountShopRoutes } from "./catalog-routes";
 import type { RateLimiter } from "./env";
 import type { PaymentLinkRepository } from "./link-repository";
 import { muxedAddress, stellarMemo, TESTNET_USDC } from "./networks";
@@ -16,6 +13,9 @@ import { insertSession } from "./sessions";
 export interface PublicRouteDeps {
   links: PaymentLinkRepository;
   sessions: SessionRepository;
+  /** The shops. Without it there are only payment links. */
+  catalog?: CatalogRepository;
+  photoLimiter?: RateLimiter;
   receivingAccount: string;
   /** Opening a link: per client IP and link. */
   openLinkLimiter: RateLimiter;
@@ -35,14 +35,14 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: PublicRouteDeps): voi
   /** What the buyer sees: status and, while the session can still be paid, how to pay what is due. */
   function publicJson(session: CheckoutSession) {
     const due = session.amount - session.paidTotal;
-    const payable =
-      (session.status === "pending" || session.status === "partially_paid") && !isExpiredAt(session.expiresAt, now()) && due > 0n;
+    const payable = (session.status === "pending" || session.status === "partially_paid") && !isExpiredAt(session.expiresAt, now()) && due > 0n;
     return {
       id: session.id,
       status: session.status,
       amount: formatUsdc(session.amount),
       paid_total: formatUsdc(session.paidTotal),
       currency: "USDC",
+      items: itemsJson(session.items),
       expires_at: session.expiresAt.toISOString(),
       instructions: payable
         ? {
@@ -91,6 +91,7 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: PublicRouteDeps): voi
         accountId: link.accountId,
         storeId: link.storeId,
         paymentLinkId: link.id,
+        createdBy: null,
         amount: link.amount,
         ttlSeconds: link.sessionTtlSeconds,
         idempotency: null,
@@ -98,6 +99,17 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: PublicRouteDeps): voi
     );
     return c.json(publicJson(await markPending(session)), 201);
   });
+
+  if (deps.catalog && deps.photoLimiter) {
+    mountShopRoutes(app, {
+      ...deps,
+      catalog: deps.catalog,
+      photoLimiter: deps.photoLimiter,
+      viewLimiter: deps.checkoutLimiter,
+      now,
+      open: async (session) => publicJson(await markPending(session)),
+    });
+  }
 
   // The view limit is 60 requests a minute per IP: a page can poll once a second, but a shared IP (an office, a
   // mobile carrier) shares that budget, so the checkout page should poll every 3 to 5 seconds and back off on 429.

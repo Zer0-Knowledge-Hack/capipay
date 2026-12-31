@@ -42,13 +42,24 @@ describe("prepare", () => {
   const [, issuer] = ACCEPTED_TOKENS[0]!.asset.split(":");
   const holding = (balance: string, asset_issuer = issuer, xlm = "5.0000000", selling_liabilities = "0.0000000") => [
     { asset_type: "native", balance: xlm, selling_liabilities },
-    { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer, balance, limit: "922337203685.4775807", buying_liabilities: "0.0000000", is_authorized: true },
+    {
+      asset_type: "credit_alphanum4",
+      asset_code: "USDC",
+      asset_issuer,
+      balance,
+      limit: "922337203685.4775807",
+      buying_liabilities: "0.0000000",
+      is_authorized: true,
+    },
   ];
   const own = `/accounts/${source.publicKey()}`;
   const merchant = `/accounts/${ADDRESS}`;
   /** With one trustline, 1.5 XLM is reserved. */
   const reserve = { subentry_count: 1, num_sponsoring: 0, num_sponsored: 0 };
-  const account = { [own]: { sequence: "41", ...reserve, balances: holding("17.8200000") }, [merchant]: { sequence: "1", balances: holding("0.0000000") } };
+  const account = {
+    [own]: { sequence: "41", ...reserve, balances: holding("17.8200000") },
+    [merchant]: { sequence: "1", balances: holding("0.0000000") },
+  };
 
   test("signs one payment of the exact amount and asset, valid for two minutes", async () => {
     const { channel, calls } = setup(account);
@@ -91,7 +102,9 @@ describe("prepare", () => {
     ["the trustline is for another issuer", { [merchant]: { sequence: "1", balances: holding("0", "GOTHER") } }, /no trustline/],
     ["CapiPay holds too little", { [own]: { sequence: "41", ...reserve, balances: holding("17.8199999") } }, /not hold enough USDC/],
   ])("does not sign when %s: only this payout waits", async (_case, routes, message) => {
-    const error = await setup({ ...account, ...routes }).channel.prepare(order, null).catch((e: unknown) => e);
+    const error = await setup({ ...account, ...routes })
+      .channel.prepare(order, null)
+      .catch((e: unknown) => e);
     expect(String(error)).toMatch(message);
     expect(error).not.toBeInstanceOf(PaymentSourceError);
   });
@@ -105,10 +118,16 @@ describe("prepare", () => {
   test.each([
     ["the payout is one unit over the trustline limit", { limit: "17.8199999" }, /limit is too low/],
     ["the balance leaves too little room", { balance: "80.0000001", limit: "97.8200000" }, /limit is too low/],
-    ["buying liabilities leave too little room", { balance: "80.0000000", limit: "100.0000000", buying_liabilities: "2.1800001" }, /limit is too low/],
+    [
+      "buying liabilities leave too little room",
+      { balance: "80.0000000", limit: "100.0000000", buying_liabilities: "2.1800001" },
+      /limit is too low/,
+    ],
     ["the trustline is not authorized", { is_authorized: false }, /not authorized/],
   ])("does not sign when %s: only this payout waits", async (_case, line, message) => {
-    const error = await setup({ ...account, ...merchantWith(line) }).channel.prepare(order, null).catch((e: unknown) => e);
+    const error = await setup({ ...account, ...merchantWith(line) })
+      .channel.prepare(order, null)
+      .catch((e: unknown) => e);
     expect(String(error)).toMatch(message);
     expect(error).not.toBeInstanceOf(PaymentSourceError);
   });
@@ -119,17 +138,34 @@ describe("prepare", () => {
   });
 
   test.each([
-    ["CapiPay cannot pay the network fee", { [own]: { sequence: "41", ...reserve, balances: holding("17.82", issuer, "1.5009999") } }, /not hold enough XLM/],
-    ["its XLM is committed to offers", { [own]: { sequence: "41", ...reserve, balances: holding("17.82", issuer, "5", "3.4990001") } }, /not hold enough XLM/],
-    ["its XLM is reserved for others", { [own]: { sequence: "41", ...reserve, num_sponsoring: 7, balances: holding("17.82") } }, /not hold enough XLM/],
+    [
+      "CapiPay cannot pay the network fee",
+      { [own]: { sequence: "41", ...reserve, balances: holding("17.82", issuer, "1.5009999") } },
+      /not hold enough XLM/,
+    ],
+    [
+      "its XLM is committed to offers",
+      { [own]: { sequence: "41", ...reserve, balances: holding("17.82", issuer, "5", "3.4990001") } },
+      /not hold enough XLM/,
+    ],
+    [
+      "its XLM is reserved for others",
+      { [own]: { sequence: "41", ...reserve, num_sponsoring: 7, balances: holding("17.82") } },
+      /not hold enough XLM/,
+    ],
   ])("does not sign when %s: every payout waits", async (_case, routes, message) => {
-    const error = await setup({ ...account, ...routes }).channel.prepare(order, null).catch((e: unknown) => e);
+    const error = await setup({ ...account, ...routes })
+      .channel.prepare(order, null)
+      .catch((e: unknown) => e);
     expect(String(error)).toMatch(message);
     expect(error).toBeInstanceOf(PaymentSourceError);
   });
 
   test("signs with exactly the fee above the reserve, which sponsors can lower", async () => {
-    for (const [over, xlm] of [[{}, "1.5010000"], [{ num_sponsored: 1 }, "1.0010000"]] as const) {
+    for (const [over, xlm] of [
+      [{}, "1.5010000"],
+      [{ num_sponsored: 1 }, "1.0010000"],
+    ] as const) {
       const { channel } = setup({ ...account, [own]: { sequence: "41", ...reserve, ...over, balances: holding("17.82", issuer, xlm) } });
       expect((await channel.prepare(order, null)).transactionHash).toHaveLength(64);
     }
@@ -144,13 +180,18 @@ describe("prepare", () => {
     const at = (sequence: string) => setup({ ...account, [own]: { sequence, ...reserve, balances: holding("17.82") } }).channel;
 
     test("does not sign when Horizon has not seen it yet: everything waits a moment", async () => {
-      const error = await at("41").prepare(order, await last()).catch((e: unknown) => e);
+      const error = await at("41")
+        .prepare(order, await last())
+        .catch((e: unknown) => e);
       expect(error).toBeInstanceOf(PaymentSourceError);
       expect(String(error)).toContain("behind");
     });
 
     test("signs once Horizon has seen it, also if the account did something else since", async () => {
-      for (const [sequence, next] of [["42", "43"], ["50", "51"]] as const) {
+      for (const [sequence, next] of [
+        ["42", "43"],
+        ["50", "51"],
+      ] as const) {
         const p = await at(sequence).prepare(order, await last());
         expect((TransactionBuilder.fromXDR(p.envelope, Networks.TESTNET) as Transaction).sequence).toBe(next);
       }
@@ -170,7 +211,9 @@ describe("prepare", () => {
   });
 
   test("a Horizon that never answers is an error, so the loop can back off", async () => {
-    const error = await setup({ ...account, [merchant]: STALLED }, { timeoutMs: 20 }).channel.prepare(order, null).catch((e: unknown) => e);
+    const error = await setup({ ...account, [merchant]: STALLED }, { timeoutMs: 20 })
+      .channel.prepare(order, null)
+      .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PaymentSourceError);
   }, 1000);
 

@@ -38,6 +38,9 @@ async function harness({ apiKeyLimiter = fakeLimiter(), lookups = [] as string[]
   probe.get("/api", () => {
     throw new ApiError(409, "conflict", "already exists");
   });
+  // As the photos of products, and as an answer passed on from a Durable Object.
+  probe.get("/public", () => new Response("x", { headers: { "cache-control": "public, max-age=60" } }));
+  probe.get("/raw", () => new Response("x"));
   probe.get("/boom", () => {
     throw new Error("secret detail");
   });
@@ -64,13 +67,18 @@ test("no answer is stored or read as another type, errors included", async () =>
   const error = console.error;
   console.error = () => {};
   try {
-    for (const path of ["/health", "/nope", "/probe/key", "/probe/api", "/probe/boom"]) {
+    for (const path of ["/health", "/nope", "/probe/key", "/probe/api", "/probe/boom", "/probe/raw"]) {
       const { headers } = await app.request(path);
       expect([path, headers.get("cache-control"), headers.get("x-content-type-options")]).toEqual([path, "no-store", "nosniff"]);
     }
   } finally {
     console.error = error;
   }
+});
+
+test("a route that says how long its answer can be kept is respected", async () => {
+  const { headers } = await (await harness()).request("/probe/public");
+  expect([headers.get("cache-control"), headers.get("x-content-type-options")]).toEqual(["public, max-age=60", "nosniff"]);
 });
 
 describe("requireApiKey", () => {

@@ -8,9 +8,7 @@ export const STELLAR_TESTNET: NetworkId = "stellar:testnet";
 export const TESTNET_USDC: StellarAsset = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
 
 /** Every token CapiPay takes. A new network adds its tokens here and its payment source to the watcher. */
-export const ACCEPTED_TOKENS: readonly Token[] = [
-  { network: STELLAR_TESTNET, symbol: "USDC", decimals: 7, asset: stellarAssetId(TESTNET_USDC) },
-];
+export const ACCEPTED_TOKENS: readonly Token[] = [{ network: STELLAR_TESTNET, symbol: "USDC", decimals: 7, asset: stellarAssetId(TESTNET_USDC) }];
 
 /** The `MEMO_ID` that pays this session on Stellar. */
 export function stellarMemo(session: CheckoutSession): bigint {

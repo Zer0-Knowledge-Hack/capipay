@@ -83,12 +83,7 @@ async function addTrustline(keypair: Keypair, usdc: StellarAsset): Promise<void>
  * written once Friendbot has funded the account (so a refused request leaves no file behind) and before
  * the trustline (so a funded account is never left without its secret).
  */
-export async function createTestnetAccount(
-  secretFile: string,
-  repoRoot: string,
-  usdc: StellarAsset,
-  io: TestnetAccountIo = {},
-): Promise<string> {
+export async function createTestnetAccount(secretFile: string, repoRoot: string, usdc: StellarAsset, io: TestnetAccountIo = {}): Promise<string> {
   assertOutsideRepo(secretFile, repoRoot);
   if (existsSync(secretFile)) throw new Error(`${secretFile} already exists; refusing to overwrite a secret`);
   const keypair = Keypair.random();

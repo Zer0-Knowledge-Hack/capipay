@@ -34,7 +34,12 @@ async function record(reference: PaymentReference | null) {
     seen = session;
     return reconcile({ payment: p, session, accepted: ACCEPTED_TOKENS });
   });
-  return { outcome, seen, lookup: queries.find((q) => q.text.includes("checkout_sessions")), insert: queries.find((q) => q.text.includes("insert into payments")) };
+  return {
+    outcome,
+    seen,
+    lookup: queries.find((q) => q.text.includes("checkout_sessions")),
+    insert: queries.find((q) => q.text.includes("insert into payments")),
+  };
 }
 
 describe("payment repository reference lookup (no database)", () => {

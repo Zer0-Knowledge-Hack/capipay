@@ -2,25 +2,24 @@
 export const en = {
   meta: {
     title: "CapiPay · USDC payments verified on Stellar",
-    description:
-      "Payment links and an API in USDC on Stellar for Latin American merchants. Verified on-chain, straight to your wallet.",
+    description: "Payment links and an API in USDC on Stellar for Latin American merchants. Verified on-chain, straight to your wallet.",
   },
   header: {
     skip: "Skip to content",
-    nav: { how: "How it works", pricing: "Pricing", developers: "Developers" },
+    nav: { how: "How it works", pricing: "Pricing", developers: "Developers", docs: "Docs" },
     navLabel: "Main",
     languageLabel: "Language",
-    cta: "Get early access",
+    cta: "Try it on testnet",
   },
   hero: {
     eyebrow: "USDC payment links and API · Stellar",
-    badge: "Testnet · coming soon",
+    badge: "Live on testnet · no real money",
     title: "Get paid in USDC. Your business keeps going.",
-    sub: "Share a link on WhatsApp or Instagram. The payment is verified on the network, not in a screenshot, and the net amount reaches your wallet in seconds.",
-    primary: "Get early access",
+    sub: "Share a link on WhatsApp or Instagram. The payment is verified on the network, not in a screenshot, and the net amount is sent to your wallet automatically.",
+    primary: "Try it on testnet",
     secondary: "See the API",
     previewLabel: "Checkout preview",
-    merchant: "Lu's Shop · Soy candles",
+    merchant: "Example · Soy candles",
     timer: "Time left to pay",
     pay: "Pay with wallet",
     paid: "Paid",
@@ -36,11 +35,11 @@ export const en = {
       },
       {
         title: "Your business keeps going",
-        text: "When the payment is confirmed, you get a webhook and a notification. Your process continues without you checking anything.",
+        text: "When the payment is confirmed, its status changes by itself. A signed webhook tells your own system, so it continues too.",
       },
       {
         title: "Straight to your wallet",
-        text: "The net amount is forwarded automatically to your payout wallet. We don't hold your money.",
+        text: "The net amount is forwarded automatically to your payout wallet. We hold money only while a problem with a payment is solved.",
       },
     ],
   },
@@ -50,7 +49,7 @@ export const en = {
     steps: [
       {
         title: "Create your link",
-        text: "Set the amount in USDC and connect your payout wallet. You start in minutes, with no paperwork.",
+        text: "Set the amount in USDC and connect your payout wallet. Sign-up is not open yet.",
       },
       {
         title: "Share it",
@@ -58,7 +57,7 @@ export const en = {
       },
       {
         title: "Get paid and keep going",
-        text: "The payment is verified on Stellar, we notify you, and the net amount reaches your wallet. You get on with your day.",
+        text: "The payment is verified on Stellar and the net amount is sent to your wallet. You get on with your day.",
       },
     ],
   },
@@ -74,37 +73,32 @@ export const en = {
   developers: {
     eyebrow: "For developers",
     title: "One API. The same engine the links use.",
-    text: "Create checkout sessions from your SaaS and get signed webhooks when the payment is confirmed. Links, dashboard and widgets all run on this same public API.",
+    text: "Create checkout sessions from your SaaS and ask for their status. The payment links run on this same public API. Signed webhooks tell you when each status changes.",
     codeLabel: "Illustrative example",
-    cta: "Read the docs",
+    cta: "Read the documentation",
   },
   pricing: {
     eyebrow: "Pricing",
     title: "1% per successful payment. No fixed fee.",
-    sub: "No setup fee, no monthly fee, no surcharge for instant payouts. The fee drops as you sell more.",
+    sub: "No setup fee, no monthly fee, no surcharge for instant payouts. Lower fees for higher volume are planned.",
     tiers: [
       { fee: "1%", range: "Up to 10,000 USDC/month" },
       { fee: "0.8%", range: "10,000–50,000 USDC/month" },
       { fee: "0.6%", range: "Over 50,000 USDC/month" },
     ],
-    note: "Tiers are monthly and automatic.",
+    note: "Today every payment has the 1% fee. The other tiers are not active yet.",
   },
-  waitlist: {
-    title: "Your first link, in minutes.",
-    sub: "Join the waitlist for the testnet.",
-    label: "Email",
-    placeholder: "you@yourbusiness.com",
-    submit: "Get early access",
-    invalid: "Enter a valid email, like you@yourbusiness.com.",
-    success: "You're on the list. We'll write when the testnet opens.",
+  testnet: {
+    title: "See it work on testnet.",
+    sub: "Pay a test link, fill a cart in the demo shop or open your own store. Everything runs on Stellar testnet, with test money.",
+    pay: "Pay a test link",
+    shop: "Visit the demo shop",
+    app: "Open the merchant app",
+    cta: "For developers: run a payment with one command",
   },
   footer: {
     tagline: "USDC payments verified on Stellar · Made in Latin America",
-    columns: [
-      { title: "Product", links: ["Payment links", "Checkout", "API"] },
-      { title: "Company", links: ["Pricing", "Security", "Contact"] },
-      { title: "Legal", links: ["Terms", "Privacy"] },
-    ],
+    source: "Source code",
     copyright: "© 2026 CapiPay",
   },
 };

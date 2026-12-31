@@ -2,7 +2,7 @@
 
 CapiPay is an API-first crypto payment gateway for stablecoins. It starts with USDC on Stellar and, once Stellar is complete, grows to USDC and USDT on the main networks. LATAM merchants can accept payments and **automate their business flows when a payment happens**, with no forged receipts, no manual bank checks and no paperwork to get started. The verified status of a payment is the source of truth, not a screenshot.
 
-> Status: core payment flow (backend sprint 1) built for Stellar testnet and merged; not deployed. Last updated: 2026-12-26.
+> Status: live on **Stellar testnet**: payment links, public shops with a cart, the hosted checkout, automatic payouts, signed webhooks and the merchant app. Not yet: refunds, identity checks, push notifications, other networks and mainnet. Nothing moves real funds yet. Last updated: 2026-12-30.
 > Decisions marked **Decided** were confirmed by the founder. Items marked **Proposed** are recommendations still awaiting explicit approval.
 
 ## Quick path (happy path)
@@ -153,6 +153,15 @@ Every transition produces a **timestamped event** and a **signed webhook**. The 
 ## 8. Observability (the core of the merchant experience)
 
 - **Account → stores (N) → products / prices → payment links → sessions → payments → events.**
+- Every sale belongs to a store. Each account has a default store, used when a sale names none.
+- **The money of a sale goes to the owner of that sale.** An account is that owner: it has its own payout address, API keys and fees. A business with several branches fits one of these cases:
+
+  | Case | Who is paid | What the brand sees | Status |
+  |---|---|---|---|
+  | Branches of one company | The company: one account with many stores | Everything, by store | Decided (2026-12-26) |
+  | Franchise | Each franchisee, with an account of its own | Reports only. Royalties are paid outside CapiPay | Proposed |
+  | Franchise with automatic royalties | Each franchisee, and the royalty goes to the brand | Reports and royalties | Proposed |
+
 - Dashboard filters: store, product, amount, date, status.
 - Per-payment timeline of every state transition.
 - CSV export (supports fiscal invoicing done outside CapiPay).

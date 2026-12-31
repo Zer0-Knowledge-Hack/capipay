@@ -10,7 +10,7 @@ function setup(limits: { openLink?: number; openIp?: number; linkSession?: numbe
   const link: PaymentLink = {
     id: "plink_1",
     accountId: "acct_1",
-    storeId: null,
+    storeId: "store_1",
     name: "Latte",
     amount: 45_000_000n,
     sessionTtlSeconds: 900,

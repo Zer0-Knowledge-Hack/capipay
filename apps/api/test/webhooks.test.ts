@@ -2,10 +2,29 @@ import { describe, expect, test } from "bun:test";
 import { memoReference, reconcile, signWebhook, type IncomingPayment } from "@capipay/domain";
 import { ACCEPTED_TOKENS, STELLAR_TESTNET } from "../src/networks";
 import { createPaymentRepository } from "../src/payment-repository";
+import { OWN_HOSTS } from "../src/webhook-url";
 import { useApi, type Json } from "./api";
 import { hasDatabase } from "./db";
 
 const URL_A = "https://example.com/hooks";
+
+/** The deployed API and checkout, and preview addresses of both. */
+const OWN_URLS = [
+  "https://capipay-testnet.pages.dev/hooks",
+  "https://CapiPay-Testnet.Pages.dev./hooks",
+  "https://1a2b3c4d.capipay-testnet.pages.dev/",
+  "https://capipay-checkout.pages.dev/",
+  "https://my-branch.capipay-checkout.pages.dev./",
+];
+
+// A Pages project added or renamed under apps/*/gateway has to be refused too.
+test("every public address in the gateway configurations is one of CapiPay's own hosts", async () => {
+  for (const app of ["api", "checkout"]) {
+    const config = await Bun.file(new URL(`../../${app}/gateway/wrangler.jsonc`, import.meta.url)).text();
+    const [, name] = /"name":\s*"([^"]+)"/.exec(config)!;
+    expect(OWN_HOSTS).toContain(`${name}.pages.dev`);
+  }
+});
 
 describe.skipIf(!hasDatabase)("webhooks", () => {
   const { db, call, newMerchant } = useApi();
@@ -45,7 +64,12 @@ describe.skipIf(!hasDatabase)("webhooks", () => {
   test("a merchant creates, lists and deletes its endpoints; the secret is shown once", async () => {
     const { api_key } = await newMerchant();
     const created = await register(api_key);
-    expect(created).toEqual({ id: expect.stringMatching(/^we_/), url: URL_A, created_at: expect.any(String), secret: expect.stringMatching(/^whsec_/) });
+    expect(created).toEqual({
+      id: expect.stringMatching(/^we_/),
+      url: URL_A,
+      created_at: expect.any(String),
+      secret: expect.stringMatching(/^whsec_/),
+    });
     // The secret is usable to sign.
     expect(await signWebhook(created.secret, "msg_1", 1, "{}")).toStartWith("v1,");
 
@@ -98,6 +122,16 @@ describe.skipIf(!hasDatabase)("webhooks", () => {
     expect((await call("GET", "/v1/webhook_endpoints", api_key)).body).toEqual({ data: [] });
   });
 
+  test("rejects a URL on CapiPay's own public hosts", async () => {
+    const { api_key } = await newMerchant();
+    for (const url of OWN_URLS) {
+      const res = await call("POST", "/v1/webhook_endpoints", api_key, { url });
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe("invalid_webhook_url");
+    }
+    expect((await call("GET", "/v1/webhook_endpoints", api_key)).body).toEqual({ data: [] });
+  });
+
   test("every status change creates one delivery per endpoint, and a repeated payment none", async () => {
     const { api_key } = await newMerchant();
     const first = await register(api_key);
@@ -124,13 +158,22 @@ describe.skipIf(!hasDatabase)("webhooks", () => {
     // Never opened by the buyer, so one payment takes it from created through pending to paid.
     const onTime = await openSession(api_key);
     await pay(onTime.id, 50_000_000n, "301");
-    expect(await events()).toEqual([["created", "0.00"], ["pending", "0.00"], ["paid", "5.00"]]);
+    expect(await events()).toEqual([
+      ["created", "0.00"],
+      ["pending", "0.00"],
+      ["paid", "5.00"],
+    ]);
 
     await db.sql()`delete from webhook_deliveries where endpoint_id = ${endpoint.id}`;
     const late = await openSession(api_key);
     // Paid an hour from now, past its expiry, before the sweep saw it.
     await pay(late.id, 50_000_000n, "302", new Date(Date.now() + 3_600_000));
-    expect(await events()).toEqual([["created", "0.00"], ["expired", "0.00"], ["late_payment", "5.00"], ["paid", "5.00"]]);
+    expect(await events()).toEqual([
+      ["created", "0.00"],
+      ["expired", "0.00"],
+      ["late_payment", "5.00"],
+      ["paid", "5.00"],
+    ]);
   });
 
   test("expiry creates a delivery", async () => {

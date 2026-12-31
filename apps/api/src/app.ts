@@ -5,9 +5,11 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
 import { adminTokenMatches, hashApiKey, isApiKeyFormat, parseBearer } from "./auth";
 import type { RateLimiter } from "./env";
+import type { Member } from "./member-repository";
 
 export interface AppEnv {
-  Variables: { accountId: string };
+  /** `member` is set only for a signed-in person, never for an API key. */
+  Variables: { accountId: string; member?: Member };
 }
 
 /** An error meant for the client: its status, code and message are sent as they are. */
@@ -41,7 +43,7 @@ export async function enforce(limiter: RateLimiter, key: string): Promise<void> 
   }
 }
 
-const unauthorized = () => new ApiError(401, "unauthorized", "Missing or invalid credentials");
+export const unauthorized = () => new ApiError(401, "unauthorized", "Missing or invalid credentials");
 
 export function requireApiKey(auth: ApiKeyDeps): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
@@ -61,6 +63,31 @@ export function requireAdmin(auth: { adminToken: string | null }): MiddlewareHan
     await next();
   };
 }
+
+/** The stores that the person can use, or null for all of them: an owner or an API key. */
+export function storeScope(c: Context<AppEnv>): string[] | null {
+  const member = c.get("member");
+  return member === undefined || member.role === "owner" ? null : member.storeIds;
+}
+
+const invalidStore = () => new ApiError(422, "invalid_store", "The store does not exist on this account");
+
+/** The store of a new sale. Null: the default one of the account, which only somebody with every store can use. */
+export async function chooseStore(c: Context<AppEnv>, requested: string | null, exists: (id: string) => Promise<boolean>): Promise<string | null> {
+  const scope = storeScope(c);
+  if (scope === null) {
+    if (requested !== null && !(await exists(requested))) throw invalidStore();
+    return requested;
+  }
+  if (requested !== null) {
+    if (!scope.includes(requested)) throw invalidStore();
+    return requested;
+  }
+  if (scope.length !== 1) throw new ApiError(422, "store_required", "Say which of your stores this is for");
+  return scope[0]!;
+}
+
+export const canSeeStore = (c: Context<AppEnv>, storeId: string): boolean => storeScope(c)?.includes(storeId) ?? true;
 
 /** Parses the JSON body against a Zod schema; anything malformed is a 400. */
 export async function readJson<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
@@ -90,15 +117,15 @@ const HTTP_ERRORS: Partial<Record<number, { code: string; message: string }>> = 
   413: { code: "payload_too_large", message: "Payload Too Large" },
 };
 
-/** On every answer. They carry payment details, and once an API key or a webhook secret: no browser or proxy may keep them. */
+/** On every answer, unless its route sets its own. They carry payment details, and once an API key or a webhook secret: no browser or proxy may keep them. */
 export const ANSWER_HEADERS = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
 /** The root app: error format, 404s and health. `mount` adds the routes. */
 export function createApp(mount: (app: Hono<AppEnv>) => void = () => {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   app.use(async (c, next) => {
-    for (const [name, value] of Object.entries(ANSWER_HEADERS)) c.header(name, value);
     await next();
+    for (const [name, value] of Object.entries(ANSWER_HEADERS)) if (!c.res.headers.has(name)) c.header(name, value);
   });
   app.onError((error, c) => {
     if (error instanceof ApiError) return c.json(errorBody(error.code, error.message), error.status);

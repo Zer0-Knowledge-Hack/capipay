@@ -47,9 +47,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.title = t.meta.title;
-    document.querySelector('meta[name="description"]')?.setAttribute("content", t.meta.description);
-  }, [lang, t]);
+  }, [lang]);
 
   const setLang = useCallback((next: Lang) => {
     setLangState(next);
@@ -64,6 +62,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return <I18nContext.Provider value={{ lang, t, setLang }}>{children}</I18nContext.Provider>;
+}
+
+/** Each page has its own, in the language of the visitor. */
+export function usePageMeta({ title, description }: { title: string; description: string }): void {
+  useEffect(() => {
+    document.title = title;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", description);
+  }, [title, description]);
 }
 
 export function useI18n(): I18n {

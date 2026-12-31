@@ -12,32 +12,48 @@
   "vars": {
     "HORIZON_URL": "https://horizon-testnet.stellar.org",
     // Public key of the deployed testnet receiving account. A local .dev.vars overrides it.
-    "RECEIVING_ACCOUNT": "GDB2WKAOAP4CZPWTOCBRIRKWBMGFQJ4NC42UGNGHTPHUIJ67TBBNKZNH"
+    "RECEIVING_ACCOUNT": "GDB2WKAOAP4CZPWTOCBRIRKWBMGFQJ4NC42UGNGHTPHUIJ67TBBNKZNH",
+    // Public ID of the Google web client of the merchant app. It is not a secret.
+    "GOOGLE_CLIENT_ID": "16404912714-09rqdoeh82sh5cku3j9tslnab3e3qn50.apps.googleusercontent.com"
   },
   // Public endpoints. Keys: client IP plus link for opening a link, client IP alone for opening any link,
   // the link alone for sessions created from it, client IP for the checkout view.
-  // API_KEY_LIMITER covers every route that takes an API key, by client IP.
+  // API_KEY_LIMITER covers every route that takes an API key, by client IP. SIGN_IN_LIMITER covers signing in,
+  // and MEMBER_LIMITER the requests of signed-in people, also by client IP. PHOTO_LIMITER covers the photos of the shops.
   // The view allows 60 a minute per IP: poll every 3 to 5 seconds (12 to 20 a minute), not every second.
   "ratelimits": [
     { "name": "OPEN_LINK_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "CHECKOUT_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } },
     { "name": "OPEN_IP_LIMITER", "namespace_id": "1003", "simple": { "limit": 30, "period": 60 } },
     { "name": "LINK_SESSION_LIMITER", "namespace_id": "1004", "simple": { "limit": 120, "period": 60 } },
-    { "name": "API_KEY_LIMITER", "namespace_id": "1005", "simple": { "limit": 30, "period": 60 } }
+    { "name": "API_KEY_LIMITER", "namespace_id": "1005", "simple": { "limit": 30, "period": 60 } },
+    { "name": "SIGN_IN_LIMITER", "namespace_id": "1006", "simple": { "limit": 20, "period": 60 } },
+    { "name": "MEMBER_LIMITER", "namespace_id": "1007", "simple": { "limit": 120, "period": 60 } },
+    { "name": "PHOTO_LIMITER", "namespace_id": "1008", "simple": { "limit": 300, "period": 60 } }
   ],
   // One payment watcher. Its alarm polls Horizon every ~5 s; the cron restarts the loop if it ever stops.
   // One payout sender, started by the cron only when PAYOUT_SECRET is set.
+  // One webhook dispatcher, which queues the due deliveries every ~5 s, or ~15 s while nothing is due.
   "durable_objects": {
     "bindings": [
       { "name": "PAYMENT_WATCHER", "class_name": "PaymentWatcher" },
-      { "name": "PAYOUT_SENDER", "class_name": "PayoutSender" }
+      { "name": "PAYOUT_SENDER", "class_name": "PayoutSender" },
+      { "name": "WEBHOOK_DISPATCHER", "class_name": "WebhookDispatcher" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["PaymentWatcher"] },
-    { "tag": "v2", "new_sqlite_classes": ["PayoutSender"] }
+    { "tag": "v2", "new_sqlite_classes": ["PayoutSender"] },
+    { "tag": "v3", "new_sqlite_classes": ["WebhookDispatcher"] }
   ],
   "triggers": { "crons": ["* * * * *"] },
+  // Webhooks. The queue must exist before the first deploy. One message per batch, so a slow endpoint never holds
+  // the deliveries queued behind it: the queue adds consumers instead. Retries are scheduled in the
+  // database, so the consumer acknowledges every message.
+  "queues": {
+    "producers": [{ "binding": "WEBHOOK_QUEUE", "queue": "capipay-webhooks" }],
+    "consumers": [{ "queue": "capipay-webhooks", "max_batch_size": 1, "max_batch_timeout": 1 }]
+  },
   // The Neon testnet database. Query caching must stay off: a cached read would show an old payment status.
   // `wrangler dev` uses localConnectionString instead: the Postgres of compose.yaml.
   "hyperdrive": [
@@ -47,5 +63,5 @@
       "localConnectionString": "postgres://capipay:capipay@127.0.0.1:54329/capipay"
     }
   ]
-  // Secrets (never in this file): wrangler secret put ADMIN_TOKEN, wrangler secret put PAYOUT_SECRET
+  // Secrets (never in this file): wrangler secret put ADMIN_TOKEN, wrangler secret put PAYOUT_SECRET, wrangler secret put PIN_SECRET
 }

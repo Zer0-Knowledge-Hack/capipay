@@ -10,7 +10,13 @@ const REPO_ROOT = join(import.meta.dir, "..", "..", "..");
 const [command, ...rest] = process.argv.slice(2);
 const { values } = parseArgs({
   args: rest,
-  options: { "secret-file": { type: "string" }, to: { type: "string" }, amount: { type: "string" }, memo: { type: "string" }, xlm: { type: "boolean" } },
+  options: {
+    "secret-file": { type: "string" },
+    to: { type: "string" },
+    amount: { type: "string" },
+    memo: { type: "string" },
+    xlm: { type: "boolean" },
+  },
 });
 const secretFile = values["secret-file"];
 if (!secretFile) throw new Error("--secret-file is required");
