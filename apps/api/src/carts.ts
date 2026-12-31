@@ -1,10 +1,15 @@
-import { cartTotal, discounted, formatUsdc, MAX_CART_LINES } from "@capipay/domain";
+import { cartTotal, discounted, formatUsdc, MAX_CART_LINES, MAX_ITEM_QUANTITY } from "@capipay/domain";
 import { z } from "zod";
 import { ApiError } from "./app";
 import type { CatalogRepository, Offer } from "./catalog-repository";
 import type { SessionItem } from "./session-repository";
 
-export const cartBody = z.array(z.object({ variant_id: z.string().max(64), quantity: z.number() })).max(MAX_CART_LINES);
+// `cartTotal` checks these limits, so `meta` only describes them and the API answers the same errors.
+const quantity = z.number().meta({ type: "integer", minimum: 1, maximum: MAX_ITEM_QUANTITY });
+export const cartBody = z
+  .array(z.object({ variant_id: z.string().max(64), quantity }))
+  .max(MAX_CART_LINES)
+  .meta({ minItems: 1 });
 export type Cart = z.infer<typeof cartBody>;
 
 /** The discount that applies at this moment, and the price with it. */

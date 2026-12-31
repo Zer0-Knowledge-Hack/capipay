@@ -2,3 +2,5 @@
 *.sh text eol=lf
 .env.example text eol=lf
 .dev.vars.example text eol=lf
+# Written by `bun run openapi`. A test compares it byte by byte, and GitHub folds it in the diffs.
+apps/api/openapi.json text eol=lf linguist-generated=true

@@ -42,7 +42,9 @@ bun run test
 
 `bun run demo` makes real payments on Stellar testnet against the deployed API. It is not part of the checks: run it only to try the whole flow.
 
-`bun run format` applies the formatting. Biome (`biome.jsonc`) covers `apps/`, `packages/` and the root JSON files, including `apps/landing`; `.github/scripts`, `docs/` and `odd/` are out of scope.
+`bun run format` applies the formatting. Biome (`biome.jsonc`) covers `apps/`, `packages/` and the root JSON files, including `apps/landing`; `.github/scripts`, `docs/`, `odd/` and the generated `apps/api/openapi.json` are out of scope.
+
+`apps/api/openapi.json` describes the API. After changing a route, its body, its answer or its errors, update `apps/api/openapi/` and run `bun run openapi` in `apps/api`. A test fails if they differ.
 
 The checkout is part of the root workspace: `cd apps/checkout && bun run build`. `bun run dev` needs the API running (`apps/api`). The merchant app works the same way (`cd apps/merchant`), on port 5174; its sign-in needs `GOOGLE_CLIENT_ID` and `PIN_SECRET` in the API.
 

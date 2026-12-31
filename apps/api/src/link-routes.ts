@@ -1,4 +1,4 @@
-import { formatUsdc, parsePaymentAmount, validateSessionTtl } from "@capipay/domain";
+import { formatUsdc, MAX_SESSION_TTL_SECONDS, MIN_SESSION_TTL_SECONDS, parsePaymentAmount, validateSessionTtl } from "@capipay/domain";
 import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { ApiError, canSeeStore, chooseStore, readJson, storeScope, type AppEnv } from "./app";
@@ -14,12 +14,18 @@ export interface LinkRouteDeps {
   links: PaymentLinkRepository;
 }
 
-const createBody = z.object({
+/** `validateSessionTtl` checks these limits: this only describes them. */
+export const sessionTtlLimits = { type: "integer", minimum: MIN_SESSION_TTL_SECONDS, maximum: MAX_SESSION_TTL_SECONDS } as const;
+
+export const createLinkBody = z.object({
   name: z.string().trim().min(1).max(100),
   // A decimal string, never a JSON number, so no amount passes through a float.
   amount: z.string(),
   store_id: z.string().nullable().optional(),
-  session_ttl_seconds: z.number().optional(),
+  session_ttl_seconds: z
+    .number()
+    .optional()
+    .meta({ ...sessionTtlLimits, description: "How long a buyer has to pay: from 300 to 86400 seconds." }),
 });
 
 export const paymentLinkJson = (link: PaymentLink) => ({
@@ -47,7 +53,7 @@ export async function assertCanReceive(accounts: Repository, accountId: string):
 export function mountLinkRoutes(app: Hono<AppEnv>, { manager, accounts, links }: LinkRouteDeps): void {
   app.post("/v1/payment_links", manager, async (c) => {
     const accountId = c.get("accountId");
-    const body = await readJson(c, createBody);
+    const body = await readJson(c, createLinkBody);
     const amount = parsePaymentAmount(body.amount);
     const sessionTtlSeconds = validateSessionTtl(body.session_ttl_seconds);
     const storeId = await chooseStore(c, body.store_id ?? null, (id) => links.storeBelongsTo(accountId, id));

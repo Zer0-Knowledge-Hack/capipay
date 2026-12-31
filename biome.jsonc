@@ -2,7 +2,8 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   // One config for the backend workspace and apps/landing. .github/scripts, docs and odd are out of scope.
-  "files": { "includes": ["apps/**/*.{ts,tsx,js,css,json,jsonc}", "packages/**/*.{ts,json}", "*.{json,jsonc}"] },
+  // openapi.json is written by `bun run openapi`, and a test compares it byte by byte.
+  "files": { "includes": ["apps/**/*.{ts,tsx,js,css,json,jsonc}", "packages/**/*.{ts,json}", "*.{json,jsonc}", "!apps/api/openapi.json"] },
   "formatter": {
     "indentStyle": "space",
     "indentWidth": 2,

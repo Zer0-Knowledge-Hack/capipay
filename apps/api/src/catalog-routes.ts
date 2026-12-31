@@ -1,4 +1,4 @@
-import { discounted, formatUsdc, MAX_ITEM_QUANTITY, parsePaymentAmount, parseUsdc, validateSessionTtl } from "@capipay/domain";
+import { discounted, formatUsdc, MAX_DISCOUNT_PERCENT, MAX_ITEM_QUANTITY, parsePaymentAmount, parseUsdc, validateSessionTtl } from "@capipay/domain";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -27,11 +27,12 @@ export interface CatalogRouteDeps {
 
 const MAX_PHOTO_BYTES = 400_000;
 
-const productBody = z.object({
+export const productBody = z.object({
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().max(1000).default(""),
   category: z.string().trim().max(50).nullable().default(null),
-  discount_percent: z.number().default(0),
+  // `discounted` checks it: this only describes it.
+  discount_percent: z.number().meta({ type: "integer", minimum: 0, maximum: MAX_DISCOUNT_PERCENT }).default(0),
   discount_ends_at: z.iso.datetime({ offset: true }).nullable().default(null),
   variants: z
     .array(z.object({ id: z.string().optional(), name: z.string().trim().max(60), price: z.string() }))
@@ -39,13 +40,16 @@ const productBody = z.object({
     .max(20),
 });
 
-const settingsBody = z.object({
+export const settingsBody = z.object({
   price: z.string().nullable().optional(),
   stock: z.number().int().min(0).max(1_000_000).nullable().optional(),
   /** The count that the person saw. A sale may have changed it since. */
   expected_stock: z.number().int().nullable().optional(),
   available: z.boolean().optional(),
 });
+
+/** What a buyer sends from the shop. */
+export const shopSessionBody = z.object({ items: cartBody, expected_total: z.string().optional() });
 
 function toInput(body: z.infer<typeof productBody>): ProductInput {
   // Refuses a discount that is out of range.
@@ -232,7 +236,7 @@ export function mountShopRoutes(app: Hono<AppEnv>, deps: ShopRouteDeps): void {
     const id = c.req.param("id");
     await enforce(deps.openIpLimiter, ip);
     await enforce(deps.openLinkLimiter, `${ip}:${id}`);
-    const body = await readJson(c, z.object({ items: cartBody, expected_total: z.string().optional() }));
+    const body = await readJson(c, shopSessionBody);
     const shop = await findShop(id);
     await enforce(deps.linkSessionLimiter, shop.storeId);
     const { accountId, storeId } = shop;
